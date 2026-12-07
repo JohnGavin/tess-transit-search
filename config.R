@@ -559,8 +559,11 @@ CONFIG <- list(
   metrics_csv = "plans/pipeline_metrics.csv", # committed per-run, per-target-family summary
   metrics_seconds = 5, # seconds between crew worker memory/CPU samples
   # Refuse to start unless free space minus the run's projected growth stays at
-  # or above this (GiB). 40 is the machine-wide floor of disk_headroom_check.sh.
-  disk_min_free_gib = 40,
+  # or above this (GiB). Owner set it to 25 on 2026-11-12 (was 40, briefly 15).
+  # A run starts only if free space minus projected growth is >= 25 GiB, and
+  # stops cleanly below disk_hard_floor_gib during the run. The machine-wide
+  # check uses its own floor.
+  disk_min_free_gib = 25,
   # During the run: stop tar_make cleanly if free space falls below this (GiB).
   disk_hard_floor_gib = 15,
   disk_poll_seconds = 30, # seconds between free-space samples during a run
