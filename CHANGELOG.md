@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-07 (branch disk-min-wording as a PR: disk start minimum 25 GiB, config-literal audit)
+
+### Completed
+- `config.R`: `disk_min_free_gib` 40 -> 25 (owner decision 2026-11-12; 40 blocked every pipeline run, 15 was set briefly), with a rewritten comment. `disk_hard_floor_gib` stays 15. Tests that use 40 set it explicitly in `scratch_cfg()` as a fixture, so they do not depend on the config.
+- Left out (owner decision 2026-12-07): the branch's clearer "too wide" reason in `R/forecast.R`. Test 18 of `test-quiz-pages.R` keeps `R/forecast*.R` identical to main until the Sector 110 forecast is scored; the wording change can come back after that.
+- `scripts/archive/extrapolate_ccd.R`: the disk floor in a label is derived from `cfg$disk_min_free_gib`, not typed.
+- New `scripts/audit_config_literals.R`: lists literals outside `config.R` that copy a config value (one home per value). Output `plans/config_literal_audit.csv`; judged-coincidental matches are in `plans/config_literal_allow.csv`, each with a reason. Re-run against the merged tree: 73 suspects, 14 new coincidental ones allow-listed, 57 remain. The suspects are listed, not fixed.
+- Searched for other statements of a 40 GiB minimum: only dated historical notes (`ISSUES.md`, `plans/0019-ccd-slice.md`) and test fixtures remain; left as they are.
+- `VERSION` 0.1.3 to 0.1.4; the rendered `README.md` shows it.
+
 ## 2026-12-05 (GitHub Actions shard pilot: result of run 47533762038, verdict GO; refs GitHub #10)
 
 ### Completed
