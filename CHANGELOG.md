@@ -13,6 +13,13 @@
 - The static namespace walk now also starts from `scripts/s110_watch_issue.R` (string literals ignored, because the issue body names `s110_fetch` and `s110_score` in prose).
 - `VERSION` 0.1.4 to 0.1.5 (patch); the rendered `README.md` shows it.
 
+## 2026-12-08 (README links the public Transit Search Dashboard; fixes GitHub #57)
+
+### Completed
+- `README.qmd` (and the rendered `README.md`): a short line near the top links the public Transit Search Dashboard (https://claude.ai/artifact/JuvD1D6XtviczaW8a5ScVQ) and says it is the only rendered view, since the repo has no GitHub Pages site. HTTP 200 on 2026-12-08.
+- The URL had no home in code or config before (only dated mentions in this changelog and `ISSUES.md`), so it is typed once, in `README.qmd`.
+- `VERSION` 0.1.4 to 0.1.5.
+
 ## 2026-12-07 (branch disk-min-wording as a PR: disk start minimum 25 GiB, config-literal audit)
 
 ### Completed

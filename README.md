@@ -9,6 +9,11 @@ A reusable pipeline for finding periodic transit-like dips in large sets
 of public stellar light curves, with statistical vetting and a
 drill-down dashboard.
 
+The public dashboard is the [Transit Search
+Dashboard](https://claude.ai/artifact/JuvD1D6XtviczaW8a5ScVQ). This
+repository has no GitHub Pages site, so that page is the only rendered
+view of the results.
+
 This is the TESS transit-search subproject of an astrostatistics
 umbrella of projects, kept fully separate from its siblings.
 
