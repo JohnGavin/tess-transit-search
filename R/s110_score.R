@@ -328,6 +328,10 @@ s110_reweight <- function(src, observed, cfg, cfg_s110) {
     return(no("INDETERMINATE", "Sector 110 has no sector epoch with a time"))
   }
   cy <- ep$cycle[1]
+  # an NA cycle among our frozen components makes `cycle == cy` NA, which would keep an all-NA row for that alias: refuse
+  if (anyNA(src$components$cycle[src$components$source == "ours"])) {
+    return(no("INDETERMINATE", "a frozen component of ours has an NA cycle: the epoch's cycle and the alias periods are not defined"))
+  }
   cm <- src$components[src$components$source == "ours" & src$components$cycle == cy, , drop = FALSE]
   if (nrow(cm) == 0L) {
     return(no("INDETERMINATE", sprintf("the sector epoch's cycle %d has no frozen component of ours", cy)))

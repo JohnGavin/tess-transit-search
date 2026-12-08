@@ -531,6 +531,26 @@ test_that("6i. an alias with two or more cycles and a step that cannot be comput
   expect_true(all(is.na(chk3$table$period)))
 })
 
+test_that("6j. an NA cycle on the epoch's OWN cycle is INDETERMINATE with the reason, never status ok with an all-NA posterior", {
+  src <- real_sources()
+  obs <- list(status = "observed", obs = one_epoch_obs(903L, 4346.6))
+  expect_identical(s110_reweight(src, obs, cfg_fc(), cfg_s1())$status, "ok") # control: the unchanged file is scored
+  na_own <- src
+  i <- which(na_own$components$source == "ours" & na_own$components$alias == 3L & na_own$components$cycle == 903L)
+  expect_length(i, 1L)
+  na_own$components$cycle[i] <- NA_integer_
+  rw <- s110_reweight(na_own, obs, cfg_fc(), cfg_s1())
+  expect_identical(rw$status, "INDETERMINATE")
+  expect_match(rw$reason, "NA", fixed = TRUE)
+  expect_match(rw$reason, "cycle", fixed = TRUE)
+  expect_identical(nrow(rw$table), 0L)
+  # an NA cycle on another cycle (907) is refused the same way
+  na_other <- src
+  j <- which(na_other$components$source == "ours" & na_other$components$alias == 3L & na_other$components$cycle == 907L)
+  na_other$components$cycle[j] <- NA_integer_
+  expect_identical(s110_reweight(na_other, obs, cfg_fc(), cfg_s1())$status, "INDETERMINATE")
+})
+
 test_that("6c. the sigma_obs sensitivity rescores the epoch at factor 1 and at the frozen scale s, labelled unjudged", {
   src <- real_sources()
   t <- src$forecasts$median[src$forecasts$source == "ours" & src$forecasts$cycle == 903L]

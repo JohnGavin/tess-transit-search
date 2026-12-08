@@ -214,9 +214,11 @@ test_that("scripts/s110_watch.R writes its own exit status to $S110_WATCH_STATUS
   expect_identical(readLines(f), "3")
   # no variable set: no file, and the exit status is unchanged
   expect_identical(run_probe_script(stub_probe_root(1L)), 1L)
-  # a file that cannot be written is an error: not exit 1 with nothing to show for it... R exits 1, and the CI script reads
-  # "no status file" as INDETERMINATE
-  expect_false(identical(run_probe_script(stub_probe_root(1L), file.path(d, "no", "such", "dir.txt")), 0L))
+  # a file that cannot be written is an error: the stub run itself returns 0, so a status of 0 here would mean the failed write
+  # was ignored; R exits non-zero instead, and the CI script reads "no status file" as INDETERMINATE
+  expect_false(identical(run_probe_script(stub_probe_root(0L), file.path(d, "no", "such", "dir.txt")), 0L))
+  # control: the same stub with a writable file exits 0 (the assertion above can go red)
+  expect_identical(run_probe_script(stub_probe_root(0L), file.path(d, "ok0.txt")), 0L)
 })
 
 # ---- the weekly workflow (.github/workflows/s110-watch.yml) and the issue it opens (plan 0037, dated note of 2026-12-04) --------
@@ -308,6 +310,7 @@ ci_script <- function() file.path(project_root, "scripts", "s110_watch_ci.sh")
 #                exit status (a real probe), NULL nothing (a probe that never reached its own code), or any other text
 #   stale:       text of a status file left by an EARLIER run in the same folder (NULL: none)
 #   runner_temp: FALSE runs with RUNNER_TEMP empty (a local run); TMPDIR is then `tmp_dir` (default: a fresh folder)
+#   actions:     FALSE runs with GITHUB_ACTIONS empty (a local run: `issue` refuses)
 #   issues:      the stub repository's issues, as "<state>\t<author>\t<title>" lines; the stub gh answers `issue list` like the real one
 #                for the arguments it gets (only the --state asked for, at most --limit rows, 30 without --limit; `--jq` is not run:
 #                it prints "<author>\t<title>" lines, which is what the script asks for) and REFUSES --search
@@ -315,7 +318,7 @@ ci_script <- function() file.path(project_root, "scripts", "s110_watch_ci.sh")
 #   files:       the title and body files the probe step leaves in RUNNER_TEMP for the issue step (NULL: not there)
 run_ci <- function(mode, probe = 0L, issue_fail = FALSE, issues = character(), create = 0L, list_fail = FALSE,
                    files = list(title = "A title", body = "A body"), wrote = "exit", stale = NULL, runner_temp = TRUE,
-                   tmp_dir = NULL) {
+                   tmp_dir = NULL, actions = TRUE) {
   stubs <- withr::local_tempdir(.local_envir = parent.frame())
   tmp <- if (is.null(tmp_dir)) file.path(stubs, "runner_tmp") else tmp_dir
   dir.create(tmp, showWarnings = FALSE)
@@ -360,10 +363,11 @@ run_ci <- function(mode, probe = 0L, issue_fail = FALSE, issues = character(), c
                                           paste0("STUB_ISSUES=", file.path(stubs, "issues.tsv")),
                                           paste0("STUB_ISSUE_FAIL=", as.integer(issue_fail)),
                                           paste0("STUB_LIST_FAIL=", as.integer(list_fail)), paste0("STUB_CREATE=", create),
-                                          paste0("STUB_LOG=", log), paste0("GITHUB_OUTPUT=", gh_out))))
+                                          paste0("STUB_LOG=", log), paste0("GITHUB_OUTPUT=", gh_out),
+                                          paste0("GITHUB_ACTIONS=", if (actions) "true" else ""))))
   calls <- if (file.exists(log)) readLines(log) else character()
   list(status = if (is.null(attr(out, "status"))) 0L else attr(out, "status"), out = out, calls = calls,
-       output = readLines(gh_out), title_file = file.path(tmp, "s110_title.txt"), body_file = file.path(tmp, "s110_body.md"))
+       output = readLines(gh_out), tmp = tmp, title_file = file.path(tmp, "s110_title.txt"), body_file = file.path(tmp, "s110_body.md"))
 }
 issue_rows <- function(state, titles, author = "app/github-actions") {
   if (length(titles) == 0L) character() else paste0(state, "\t", author, "\t", titles)
@@ -388,7 +392,7 @@ test_that("probe: exit 1 without the probe's own status file is NOT absent: a fa
   expect_false(any(grepl("result=(present|absent)", r$output)))
   expect_match(paste(r$out, collapse = "\n"), "INDETERMINATE", fixed = TRUE)
   expect_identical(r$calls, character())
-  # a status file left by an EARLIER run in the same folder is not this run's: the probe step clears it first
+  # a status file left by an EARLIER run in the same folder is not this run's: each run reads only its own mktemp file
   old <- run_ci("probe", probe = 1L, files = list(), wrote = NULL, stale = "1")
   expect_identical(old$status, 3L)
   expect_false(any(grepl("result=(present|absent)", old$output)))
@@ -496,19 +500,46 @@ test_that("issue: only an issue that github-actions opened counts: the same titl
   expect_identical(full$status, 3L)
 })
 
-test_that("a local run without RUNNER_TEMP: `issue` finds the files `probe` wrote (the fallback folder TMPDIR/s110_watch)", {
+test_that("a local run without RUNNER_TEMP: `probe` still runs and writes its files under TMPDIR/s110_watch", {
   d <- withr::local_tempdir()
-  p <- run_ci("probe", probe = 0L, files = list(), runner_temp = FALSE, tmp_dir = d)
+  p <- run_ci("probe", probe = 0L, files = list(), runner_temp = FALSE, tmp_dir = d, actions = FALSE)
   expect_identical(p$status, 0L)
   expect_true(file.exists(file.path(d, "s110_watch", "s110_title.txt")))
-  # a second process, the same environment: it reads what the first wrote and opens the issue
-  i <- run_ci("issue", files = list(), runner_temp = FALSE, tmp_dir = d)
-  expect_identical(i$status, 0L)
-  expect_length(grep("^issue create", i$calls), 1L)
-  # control: in another TMPDIR nothing was written, so the issue step cannot run
-  other <- run_ci("issue", files = list(), runner_temp = FALSE)
-  expect_identical(other$status, 3L)
-  expect_match(paste(other$out, collapse = "\n"), "missing or empty")
+})
+
+test_that("issue: outside GitHub Actions (GITHUB_ACTIONS is not 'true') it refuses with exit 3 and opens nothing, even with the files and no issue present", {
+  r <- run_ci("issue", actions = FALSE)
+  expect_identical(r$status, 3L)
+  expect_identical(r$calls, character()) # not even `gh issue list`
+  expect_match(paste(r$out, collapse = "\n"), "GitHub Actions", fixed = TRUE)
+  # control: the same call in Actions opens the issue
+  ok <- run_ci("issue", actions = TRUE)
+  expect_identical(ok$status, 0L)
+  expect_length(grep("^issue create", ok$calls), 1L)
+})
+
+test_that("probe: exit 0 counts as present only when the probe's own status file says 0; otherwise exit 3, no result=present", {
+  none <- run_ci("probe", probe = 0L, files = list(), wrote = NULL)
+  expect_identical(none$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", none$output)))
+  expect_match(paste(none$out, collapse = "\n"), "INDETERMINATE", fixed = TRUE)
+  odd <- run_ci("probe", probe = 0L, files = list(), wrote = "1")
+  expect_identical(odd$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", odd$output)))
+  ok <- run_ci("probe", probe = 0L, files = list())
+  expect_identical(ok$status, 0L)
+  expect_identical(ok$output, "result=present")
+})
+
+test_that("probe: the status file is made per run (mktemp) and removed on exit, so a fixed path is never shared", {
+  r <- run_ci("probe", probe = 1L, files = list())
+  expect_identical(r$status, 0L)
+  expect_identical(list.files(r$tmp, pattern = "^s110_probe_status"), character())
+  # a leftover file at the old fixed name does not vouch for a run whose probe wrote nothing
+  old <- run_ci("probe", probe = 1L, files = list(), wrote = NULL, stale = "1")
+  expect_identical(old$status, 3L)
+  # and the script is not left holding the file after a red run either
+  expect_identical(setdiff(list.files(old$tmp, pattern = "^s110_probe_status"), "s110_probe_status.txt"), character())
 })
 
 test_that("issue: an unreadable list, missing or empty title and body files, and a failed create are all exit 3, never a pass", {

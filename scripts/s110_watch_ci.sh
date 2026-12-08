@@ -13,16 +13,19 @@
 #      written; issue: files missing or empty, the issue list could not be read or is as long as the limit (the title cannot be
 #      shown absent), or the issue could not be opened
 # The probe's exit 1 means "absent", but R also exits 1 on any failure outside the probe's own tryCatch (a parse error in
-# scripts/s110_watch.R). So exit 1 counts as absent only when the probe wrote its own status, 1, to the status file named by
-# S110_WATCH_STATUS_FILE; the file is deleted before the probe runs, so a file left by an earlier run cannot vouch for this one.
-# The issue step counts only issues that github-actions opened: the same title from any other author does not suppress it.
+# scripts/s110_watch.R). So the probe's exit status counts only when it agrees with the status the probe wrote itself to the status
+# file named by S110_WATCH_STATUS_FILE: exit 1 is absent only if the file says 1, exit 0 is present only if it says 0, otherwise
+# exit 3. The file is made per run (mktemp) and removed on exit, so a file left by another run cannot vouch for this one.
+# The issue step counts only issues that github-actions opened: the same title from any other author does not suppress it. So
+# `issue` runs only in GitHub Actions (GITHUB_ACTIONS=true): a local run would open the issue as its user, later runs would not
+# count it, and a second issue would follow. Outside Actions it exits 3.
 #   2  usage: no mode, or an unknown one
 # The probe appends its row to plans/s110_watch_log.csv in this checkout only: nothing is committed or pushed (no push to
 # main). A "present" result becomes the committed row the fetch gate reads when a session runs scripts/s110_watch.R and opens a
 # pull request with that row.
 # Needs on PATH: Rscript (both modes), gh (issue mode, with GH_TOKEN and GH_REPO set; permission issues: write).
-# RUNNER_TEMP and GITHUB_OUTPUT are used when set. Without RUNNER_TEMP (a local run) the files go to ${TMPDIR:-/tmp}/s110_watch, the
-# same folder for both modes, so `issue` finds what `probe` wrote. Without GITHUB_OUTPUT the result line goes to stdout.
+# RUNNER_TEMP and GITHUB_OUTPUT are used when set. A local `probe` run (no RUNNER_TEMP) writes its files to ${TMPDIR:-/tmp}/s110_watch;
+# `issue` needs RUNNER_TEMP. Without GITHUB_OUTPUT the result line goes to stdout.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="${RUNNER_TEMP:-${TMPDIR:-/tmp}/s110_watch}"
@@ -30,20 +33,32 @@ mkdir -p "$tmp"
 out="${GITHUB_OUTPUT:-/dev/stdout}"
 title_file="$tmp/s110_title.txt"
 body_file="$tmp/s110_body.md"
-status_file="$tmp/s110_probe_status.txt"
+status_file=""
 # `gh issue list` returns at most this many issues; a list that is this long may be missing the issue we look for
 limit=1000
 
 probe() {
   local status=0
   # nothing of an earlier run may stand in for this one
-  rm -f "$title_file" "$body_file" "$status_file"
+  rm -f "$title_file" "$body_file"
+  status_file="$(mktemp "$tmp/s110_probe_status.XXXXXX")"
+  trap 'rm -f "$status_file"' EXIT
   S110_WATCH_STATUS_FILE="$status_file" Rscript --vanilla "$root/scripts/s110_watch.R" || status=$?
+  # the status the probe wrote itself (empty: it never reached its own code)
+  local said
+  said="$(cat "$status_file" 2>/dev/null)" || said=""
   case "$status" in
-    0) ;;
+    0)
+      # R's exit 0 must be the probe's own: present only when the probe said 0
+      if [ "$said" != "0" ]; then
+        echo "::error::INDETERMINATE: the probe ended with status 0 but did not report its own status 0"
+        echo "result=indeterminate" >>"$out"
+        return 3
+      fi
+      ;;
     1)
       # R's exit 1 is also any failure the probe did not catch: absent only when the probe itself said so
-      if [ "$(cat "$status_file" 2>/dev/null)" != "1" ]; then
+      if [ "$said" != "1" ]; then
         echo "::error::INDETERMINATE: the probe ended with status 1 but did not report absent (R also exits 1 on a failure such as a parse error)"
         echo "result=indeterminate" >>"$out"
         return 3
@@ -68,6 +83,15 @@ probe() {
 }
 
 issue() {
+  # only github-actions issues count in the dedupe below, so only the job may open one
+  if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+    echo "::error::the issue step runs only in GitHub Actions (GITHUB_ACTIONS=true): an issue opened here would be by another author and not counted by later runs"
+    return 3
+  fi
+  if [ -z "${RUNNER_TEMP:-}" ]; then
+    echo "::error::INDETERMINATE: RUNNER_TEMP is not set, so the title and body files of the probe step cannot be found"
+    return 3
+  fi
   if [ ! -s "$title_file" ] || [ ! -s "$body_file" ]; then
     echo "::error::INDETERMINATE: the title or body file of the issue is missing or empty (the probe step writes them)"
     return 3

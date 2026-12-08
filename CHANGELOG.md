@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-08 (review follow-up to the Sector 110 watch fix, PR #59)
+
+### Completed
+- Merged origin/main (the README dashboard link, version 0.1.5) into this branch; the changelog keeps both entries, this branch's on top.
+- `R/s110_score.R`, `s110_reweight()`: any NA cycle among our frozen components is now INDETERMINATE with the reason. Before, an NA on the epoch's own cycle kept an all-NA row for that alias, dropped it from the period check, and gave status `ok` with every posterior weight NA. New test 6j puts the NA on the epoch's cycle (903) and on another (907); it was red against the previous code.
+- `scripts/s110_watch_ci.sh issue` is CI-only: exit 3 unless `GITHUB_ACTIONS` is `true` (and it needs `RUNNER_TEMP`). Only github-actions issues count in the duplicate check, so a local run would open an issue that later runs ignored, and a duplicate would follow. The shared `${TMPDIR:-/tmp}/s110_watch` fallback now serves a local `probe` run only.
+- `scripts/s110_watch_ci.sh probe`: the status file is made per run with `mktemp` and removed on exit (no shared predictable path); exit 0 now counts as present only when the file says 0, otherwise exit 3 (tests for both).
+- Test fix: the unwritable-status-file assertion used a stub that exits 1, so it passed whether or not the write failed; it now uses a stub that exits 0 and goes red when the write error is swallowed (shown by temporarily wrapping the write in `try()`).
+- `plans/0037-s110-scoring.md`: dated note 2026-12-08 for the four behaviour points.
+- Version file 0.1.5 to 0.1.6 (patch); the rendered `README.md` shows it.
+
 ## 2026-12-08 (Sector 110 watch: a failed probe is INDETERMINATE, not absent; review points from GitHub #53)
 
 ### Completed
@@ -8,8 +19,8 @@
 - Issue-list limit: tests for 999 issues (the issue is created) and 1000 (exit 3).
 - Title spoofing: the existing-issue check counts only issues authored by `github-actions` (shown as `app/github-actions` by current `gh`); the same title from another author no longer suppresses the real one.
 - Workflow comments (`.github/workflows/s110-watch.yml`, an auto-merge exclusion path): no longer say that no step before the last has a token; they say the probe's run step is not handed one and that `actions/checkout` uses the job token by default.
-- Local run without `RUNNER_TEMP`: both modes use `${TMPDIR:-/tmp}/s110_watch`, so `issue` finds what `probe` wrote; the probe step clears old files first.
-- `R/s110_score.R`: `s110_alias_period_check()` no longer errors on an NA cycle; it returns not-ok with the reason (INDETERMINATE downstream). The file is not hash-pinned; `R/forecast*.R` and `R/signal_b.R` are unchanged.
+- Local run without `RUNNER_TEMP`: both modes used `${TMPDIR:-/tmp}/s110_watch`, so `issue` found what `probe` wrote (superseded: `issue` is now CI-only, see the follow-up entry above).
+- `R/s110_score.R`: `s110_alias_period_check()` no longer errors on an NA cycle; it returns not-ok with the reason (INDETERMINATE downstream); that did not cover an NA on the epoch's own cycle, now refused up front (see the follow-up entry above). The file is not hash-pinned; `R/forecast*.R` and `R/signal_b.R` are unchanged.
 - The static namespace walk now also starts from `scripts/s110_watch_issue.R` (string literals ignored, because the issue body names `s110_fetch` and `s110_score` in prose).
 - `VERSION` 0.1.4 to 0.1.5 (patch); the rendered `README.md` shows it.
 
