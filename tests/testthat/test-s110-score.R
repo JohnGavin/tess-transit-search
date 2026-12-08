@@ -514,6 +514,15 @@ test_that("6i. an alias with two or more cycles and a step that cannot be comput
   expect_match(chk2$reason, "alias 3")
   expect_identical(s110_reweight(dup, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())$status,
                    "INDETERMINATE")
+  # an NA cycle for one alias (it sorts last, so the last cycle is NA): INDETERMINATE with the reason, never an error
+  na_cyc <- src
+  na_cyc$components$cycle[i] <- NA_integer_
+  chk4 <- expect_no_error(s110_alias_period_check(ours_of(na_cyc$components), tol))
+  expect_false(chk4$ok)
+  expect_match(chk4$reason, "alias 3")
+  expect_match(chk4$reason, "cannot be computed")
+  expect_identical(s110_reweight(na_cyc, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())$status,
+                   "INDETERMINATE")
   # one frozen cycle only: no step to compare, still ok (the period is NA and the shift is 0), as before
   one <- ours_of(src$components)
   one <- one[one$cycle == one$cycle[1], , drop = FALSE]

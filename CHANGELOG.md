@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-08 (Sector 110 watch: a failed probe is INDETERMINATE, not absent; review points from GitHub #53)
+
+### Completed
+- Main fix: R exits 1 on any failure outside the probe's own error handling (a parse error in `scripts/s110_watch.R`, say), the same status the probe uses for "absent", so a broken probe made the weekly run green. `scripts/s110_watch.R` now writes its own exit status to the file named by `S110_WATCH_STATUS_FILE`; `scripts/s110_watch_ci.sh probe` deletes that file first and counts exit 1 as absent only when the file says 1. Any other case is `result=indeterminate`, exit 3 (red). Chosen over reading the last row of the probe log: no CSV parsing in the shell, and no clock comparison.
+- Fixed-string match: a test with a title holding `.` and `[` against near-miss titles (it goes red when `-F` is removed from the `grep`).
+- Issue-list limit: tests for 999 issues (the issue is created) and 1000 (exit 3).
+- Title spoofing: the existing-issue check counts only issues authored by `github-actions` (shown as `app/github-actions` by current `gh`); the same title from another author no longer suppresses the real one.
+- Workflow comments (`.github/workflows/s110-watch.yml`, an auto-merge exclusion path): no longer say that no step before the last has a token; they say the probe's run step is not handed one and that `actions/checkout` uses the job token by default.
+- Local run without `RUNNER_TEMP`: both modes use `${TMPDIR:-/tmp}/s110_watch`, so `issue` finds what `probe` wrote; the probe step clears old files first.
+- `R/s110_score.R`: `s110_alias_period_check()` no longer errors on an NA cycle; it returns not-ok with the reason (INDETERMINATE downstream). The file is not hash-pinned; `R/forecast*.R` and `R/signal_b.R` are unchanged.
+- The static namespace walk now also starts from `scripts/s110_watch_issue.R` (string literals ignored, because the issue body names `s110_fetch` and `s110_score` in prose).
+- `VERSION` 0.1.4 to 0.1.5 (patch); the rendered `README.md` shows it.
+
 ## 2026-12-07 (branch disk-min-wording as a PR: disk start minimum 25 GiB, config-literal audit)
 
 ### Completed
