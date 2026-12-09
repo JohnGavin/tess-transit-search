@@ -4,8 +4,8 @@
 # QLP Sector 110 light curve of the star exists. When the answer is present it opens ONE issue (found by its exact title, so a
 # later run opens no second one, open or closed). The scoring of Sector 110 stays switched off until the owner switches it on.
 #
-# Two steps (scripts/s110_watch_ci.sh): `probe` has no token and writes its result to the step output; `issue` is the only step
-# with GH_TOKEN and runs only on result=present. Probe exit 0 present -> the issue step opens ONE issue, green; 1 absent -> green,
+# Two steps (scripts/s110_watch_ci.sh): `probe` is handed no token and writes its result to the step output; `issue` is the only
+# step handed GH_TOKEN and runs only on result=present. Probe exit 0 present -> the issue step opens ONE issue, green; 1 absent -> green,
 # the issue step is skipped; 3 INDETERMINATE (or any other status, or a failure to write the issue text) -> the probe step fails
 # and the run is red; a failure to read the issue list, a list as long as its limit, or a failed create -> red. A red run means
 # "could not decide", never "absent".
@@ -26,7 +26,8 @@
 # a package cannot change the result; the install step fails, naming the package, when one did not install.
 #
 # Runs on a GitHub-hosted runner (public repo, free minutes), every action pinned to a full commit SHA, no stored credentials in
-# the checkout, the only token is GITHUB_TOKEN with `issues: write`, handed to the last step only. GitHub switches a scheduled workflow off
+# the checkout, the only token handed to a step is GITHUB_TOKEN with `issues: write`, handed to the last step only (actions/checkout
+# uses the job token by default to fetch the code, and persist-credentials: false removes it from the checkout afterwards). GitHub switches a scheduled workflow off
 # after 60 days without repository activity; a manual run (workflow_dispatch) or any commit switches it on again.
 
 name: s110-watch
@@ -77,8 +78,10 @@ jobs:
           }
         shell: Rscript {0}
 
-      # No token in this step (nor in any step before the last): the probe runs the repository's R code and calls no `gh`.
+      # The probe's run step is not handed a token: it runs the repository's R code and calls no `gh`. (actions/checkout uses the job
+      # token by default, and does not keep it in the checkout; no other step before the last is handed one.)
       # It writes result=present|absent|indeterminate to the step output and, when present, the issue text to RUNNER_TEMP.
+      # Exit 1 of the probe counts as absent only when the probe says so itself in a status file; R's own exit 1 for a failure is red.
       - name: Probe Sector 110
         id: probe
         run: bash scripts/s110_watch_ci.sh probe

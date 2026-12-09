@@ -352,3 +352,20 @@ Nothing above this heading is edited. Each note is dated and only appended.
    elsewhere in the file do not count.
 6. **The issue text** now says to disable the `s110-watch` workflow once the scoring is on, and shows the other products of the sector in
    backticks.
+
+### 2026-12-08: a failed probe is INDETERMINATE, not absent (GitHub #53); review follow-up
+
+1. **The probe's exit status is checked against its own status file.** R exits 1 on any failure outside the probe's own error handling
+   (a parse error in `scripts/s110_watch.R`), the same status the probe uses for "absent". `scripts/s110_watch.R` writes its own exit
+   status to the file named by `S110_WATCH_STATUS_FILE`. Exit 1 counts as absent only when that file says 1, otherwise the step is
+   INDETERMINATE (exit 3, red). Exit 0 counts as present only when the file says 0, otherwise exit 3. The file is made per run with
+   `mktemp` and removed on exit, so a file left by another run cannot vouch for this one.
+2. **The duplicate check counts only issues that github-actions opened.** The same title from any other author does not suppress the real
+   issue (a title could otherwise be taken by someone else).
+3. **The `issue` step is CI-only.** Because of item 2, an issue opened by a local run would be by the owner and later runs would not
+   count it, so a second issue would follow. `scripts/s110_watch_ci.sh issue` exits 3 outside GitHub Actions (`GITHUB_ACTIONS` not
+   `true`), and needs `RUNNER_TEMP`; the shared `${TMPDIR:-/tmp}/s110_watch` fallback now serves a local `probe` run only.
+4. **An NA cycle among our frozen components is refused up front.** `s110_reweight()` returns INDETERMINATE with the reason when any
+   `ours` component has an NA cycle. Before, an NA on the epoch's own cycle made `cycle == cy` NA, kept an all-NA row for that alias,
+   dropped the alias from the period check, and gave status `ok` with every posterior weight NA. The test now has the NA on the epoch's
+   cycle (903) as well as on another cycle (907).

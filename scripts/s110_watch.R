@@ -5,6 +5,9 @@
 # Exit codes: 0 present (a QLP Sector 110 light curve of the star is on MAST); 1 absent; 3 INDETERMINATE (the query failed, the
 # reply could not be read or failed the positive control -- the row is still appended, with the reason -- or any error at all:
 # an error is never "absent"); 2 usage.
+# When the environment variable S110_WATCH_STATUS_FILE names a file, the script writes its own exit status there (one line) just
+# before it exits. R exits 1 on any failure outside the tryCatch below (a parse error in this file, say), the same as "absent", so
+# scripts/s110_watch_ci.sh accepts exit 1 as "absent" only when that file says 1.
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 0L) {
   message("usage: s110_watch.R (no arguments)")
@@ -25,4 +28,8 @@ status <- tryCatch({
   message("INDETERMINATE: the probe could not start: ", conditionMessage(e))
   3L
 })
+status_file <- Sys.getenv("S110_WATCH_STATUS_FILE")
+if (nzchar(status_file)) {
+  writeLines(as.character(status), status_file)
+}
 quit(status = status)

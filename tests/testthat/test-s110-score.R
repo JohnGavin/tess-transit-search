@@ -514,12 +514,41 @@ test_that("6i. an alias with two or more cycles and a step that cannot be comput
   expect_match(chk2$reason, "alias 3")
   expect_identical(s110_reweight(dup, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())$status,
                    "INDETERMINATE")
+  # an NA cycle for one alias (it sorts last, so the last cycle is NA): INDETERMINATE with the reason, never an error
+  na_cyc <- src
+  na_cyc$components$cycle[i] <- NA_integer_
+  chk4 <- expect_no_error(s110_alias_period_check(ours_of(na_cyc$components), tol))
+  expect_false(chk4$ok)
+  expect_match(chk4$reason, "alias 3")
+  expect_match(chk4$reason, "cannot be computed")
+  expect_identical(s110_reweight(na_cyc, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())$status,
+                   "INDETERMINATE")
   # one frozen cycle only: no step to compare, still ok (the period is NA and the shift is 0), as before
   one <- ours_of(src$components)
   one <- one[one$cycle == one$cycle[1], , drop = FALSE]
   chk3 <- s110_alias_period_check(one, tol)
   expect_true(chk3$ok)
   expect_true(all(is.na(chk3$table$period)))
+})
+
+test_that("6j. an NA cycle on the epoch's OWN cycle is INDETERMINATE with the reason, never status ok with an all-NA posterior", {
+  src <- real_sources()
+  obs <- list(status = "observed", obs = one_epoch_obs(903L, 4346.6))
+  expect_identical(s110_reweight(src, obs, cfg_fc(), cfg_s1())$status, "ok") # control: the unchanged file is scored
+  na_own <- src
+  i <- which(na_own$components$source == "ours" & na_own$components$alias == 3L & na_own$components$cycle == 903L)
+  expect_length(i, 1L)
+  na_own$components$cycle[i] <- NA_integer_
+  rw <- s110_reweight(na_own, obs, cfg_fc(), cfg_s1())
+  expect_identical(rw$status, "INDETERMINATE")
+  expect_match(rw$reason, "NA", fixed = TRUE)
+  expect_match(rw$reason, "cycle", fixed = TRUE)
+  expect_identical(nrow(rw$table), 0L)
+  # an NA cycle on another cycle (907) is refused the same way
+  na_other <- src
+  j <- which(na_other$components$source == "ours" & na_other$components$alias == 3L & na_other$components$cycle == 907L)
+  na_other$components$cycle[j] <- NA_integer_
+  expect_identical(s110_reweight(na_other, obs, cfg_fc(), cfg_s1())$status, "INDETERMINATE")
 })
 
 test_that("6c. the sigma_obs sensitivity rescores the epoch at factor 1 and at the frozen scale s, labelled unjudged", {

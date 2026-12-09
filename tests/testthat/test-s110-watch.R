@@ -180,6 +180,47 @@ test_that("scripts/s110_watch.R: an error before the probe (a broken config.R) e
   expect_false(file.exists(file.path(root, "plans")))
 })
 
+# a project root with stub files, so scripts/s110_watch.R runs without network: s110_watch_run() returns `status`
+stub_probe_root <- function(status, .env = parent.frame()) {
+  root <- withr::local_tempdir(.local_envir = .env)
+  dir.create(file.path(root, "scripts"))
+  dir.create(file.path(root, "R"))
+  file.copy(file.path(project_root, "scripts", "s110_watch.R"), file.path(root, "scripts", "s110_watch.R"))
+  writeLines('CONFIG <- list(control_claims_file = "claims.csv", plans_dir = "plans", s110_watch_stem = "log")', file.path(root, "config.R"))
+  writeLines("", file.path(root, "R", "other_years.R"))
+  writeLines("read_control_claims <- function(f) data.frame(tic_id = 1, sector = 2)", file.path(root, "R", "control.R"))
+  writeLines(sprintf("s110_watch_run <- function(...) %dL", status), file.path(root, "R", "s110_watch.R"))
+  root
+}
+run_probe_script <- function(root, status_file = NULL) {
+  out <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", shQuote(file.path(root, "scripts", "s110_watch.R"))),
+                                  stdout = TRUE, stderr = TRUE,
+                                  env = if (is.null(status_file)) "S110_WATCH_STATUS_FILE=" else paste0("S110_WATCH_STATUS_FILE=", status_file)))
+  if (is.null(attr(out, "status"))) 0L else attr(out, "status")
+}
+
+test_that("scripts/s110_watch.R writes its own exit status to $S110_WATCH_STATUS_FILE (the CI script tells absent from a failed R by it)", {
+  d <- withr::local_tempdir()
+  for (st in c(0L, 1L, 3L)) {
+    f <- file.path(d, paste0("status", st, ".txt"))
+    expect_identical(run_probe_script(stub_probe_root(st), f), st)
+    expect_identical(readLines(f), as.character(st))
+  }
+  # a broken config.R: exit 3, and the file says 3 (never 1)
+  broken <- stub_probe_root(1L)
+  writeLines('stop("broken")', file.path(broken, "config.R"))
+  f <- file.path(d, "broken.txt")
+  expect_identical(suppressMessages(run_probe_script(broken, f)), 3L)
+  expect_identical(readLines(f), "3")
+  # no variable set: no file, and the exit status is unchanged
+  expect_identical(run_probe_script(stub_probe_root(1L)), 1L)
+  # a file that cannot be written is an error: the stub run itself returns 0, so a status of 0 here would mean the failed write
+  # was ignored; R exits non-zero instead, and the CI script reads "no status file" as INDETERMINATE
+  expect_false(identical(run_probe_script(stub_probe_root(0L), file.path(d, "no", "such", "dir.txt")), 0L))
+  # control: the same stub with a writable file exits 0 (the assertion above can go red)
+  expect_identical(run_probe_script(stub_probe_root(0L), file.path(d, "ok0.txt")), 0L)
+})
+
 # ---- the weekly workflow (.github/workflows/s110-watch.yml) and the issue it opens (plan 0037, dated note of 2026-12-04) --------
 
 # a probe row with this outcome: the committed log's first row with its outcome (and the fields that follow from it) replaced
@@ -265,27 +306,38 @@ ci_script <- function() file.path(project_root, "scripts", "s110_watch_ci.sh")
 
 # The job's shell script (modes `probe` and `issue`) run with stub Rscript and gh first on PATH.
 #   probe:       the exit status the probe (scripts/s110_watch.R) gives; issue_fail: scripts/s110_watch_issue.R exits 3
-#   issues:      the stub repository's issues, as "<state>\t<title>" lines; the stub gh answers `issue list` like the real one for the
-#                arguments it gets (only the --state asked for, at most --limit rows, 30 without --limit) and REFUSES --search
+#   wrote:       what the stub probe writes to $S110_WATCH_STATUS_FILE (the file the real scripts/s110_watch.R writes): "exit" its own
+#                exit status (a real probe), NULL nothing (a probe that never reached its own code), or any other text
+#   stale:       text of a status file left by an EARLIER run in the same folder (NULL: none)
+#   runner_temp: FALSE runs with RUNNER_TEMP empty (a local run); TMPDIR is then `tmp_dir` (default: a fresh folder)
+#   actions:     FALSE runs with GITHUB_ACTIONS empty (a local run: `issue` refuses)
+#   issues:      the stub repository's issues, as "<state>\t<author>\t<title>" lines; the stub gh answers `issue list` like the real one
+#                for the arguments it gets (only the --state asked for, at most --limit rows, 30 without --limit; `--jq` is not run:
+#                it prints "<author>\t<title>" lines, which is what the script asks for) and REFUSES --search
 #   create:      the exit status of `gh issue create`; list_fail: `gh issue list` fails
 #   files:       the title and body files the probe step leaves in RUNNER_TEMP for the issue step (NULL: not there)
 run_ci <- function(mode, probe = 0L, issue_fail = FALSE, issues = character(), create = 0L, list_fail = FALSE,
-                   files = list(title = "A title", body = "A body")) {
+                   files = list(title = "A title", body = "A body"), wrote = "exit", stale = NULL, runner_temp = TRUE,
+                   tmp_dir = NULL, actions = TRUE) {
   stubs <- withr::local_tempdir(.local_envir = parent.frame())
-  tmp <- file.path(stubs, "runner_tmp")
-  dir.create(tmp)
+  tmp <- if (is.null(tmp_dir)) file.path(stubs, "runner_tmp") else tmp_dir
+  dir.create(tmp, showWarnings = FALSE)
   log <- file.path(stubs, "gh.log")
   gh_out <- file.path(stubs, "github_output")
   file.create(gh_out)
   writeLines(issues, file.path(stubs, "issues.tsv"))
   if (!is.null(files$title)) writeLines(files$title, file.path(tmp, "s110_title.txt"))
   if (!is.null(files$body)) writeLines(files$body, file.path(tmp, "s110_body.md"))
+  if (!is.null(stale)) writeLines(stale, file.path(tmp, "s110_probe_status.txt"))
   writeLines(c("#!/bin/sh",
                "case \"$*\" in",
                "  *s110_watch_issue.R*)",
                "    [ \"$STUB_ISSUE_FAIL\" = 1 ] && exit 3",
                "    printf 'A title\\n' > \"$3\"; printf 'A body\\n' > \"$4\"; exit 0 ;;",
-               "  *s110_watch.R*) exit \"$STUB_PROBE\" ;;",
+               "  *s110_watch.R*)",
+               "    [ \"$STUB_WROTE\" = exit ] && echo \"$STUB_PROBE\" > \"$S110_WATCH_STATUS_FILE\"",
+               "    [ -n \"$STUB_WROTE\" ] && [ \"$STUB_WROTE\" != exit ] && echo \"$STUB_WROTE\" > \"$S110_WATCH_STATUS_FILE\"",
+               "    exit \"$STUB_PROBE\" ;;",
                "esac", "exit 99"), file.path(stubs, "Rscript"))
   writeLines(c("#!/bin/sh", "echo \"$*\" >> \"$STUB_LOG\"",
                "case \"$*\" in",
@@ -298,22 +350,28 @@ run_ci <- function(mode, probe = 0L, issue_fail = FALSE, issues = character(), c
                "      [ \"$prev\" = --state ] && state=$a",
                "      prev=$a",
                "    done",
-               "    awk -F'\\t' -v s=\"$state\" 's == \"all\" || $1 == s { print $2 }' \"$STUB_ISSUES\" | head -n \"$limit\"",
+               "    awk -F'\\t' -v s=\"$state\" 's == \"all\" || $1 == s { print $2 \"\\t\" $3 }' \"$STUB_ISSUES\" | head -n \"$limit\"",
                "    exit 0 ;;",
                "  'issue create'*) echo https://example.invalid/issues/1; exit \"$STUB_CREATE\" ;;",
                "esac", "exit 98"), file.path(stubs, "gh"))
   Sys.chmod(file.path(stubs, c("Rscript", "gh")), "0755")
+  # a local run has no RUNNER_TEMP: it is set empty here (the script treats empty as unset) and TMPDIR points at a fresh folder
+  temp_env <- if (runner_temp) paste0("RUNNER_TEMP=", tmp) else c("RUNNER_TEMP=", paste0("TMPDIR=", tmp))
   out <- suppressWarnings(system2("bash", c(shQuote(ci_script()), mode), stdout = TRUE, stderr = TRUE,
                                   env = c(paste0("PATH=", stubs, ":", Sys.getenv("PATH")), paste0("STUB_PROBE=", probe),
+                                          paste0("STUB_WROTE=", if (is.null(wrote)) "" else wrote), temp_env,
                                           paste0("STUB_ISSUES=", file.path(stubs, "issues.tsv")),
                                           paste0("STUB_ISSUE_FAIL=", as.integer(issue_fail)),
                                           paste0("STUB_LIST_FAIL=", as.integer(list_fail)), paste0("STUB_CREATE=", create),
-                                          paste0("STUB_LOG=", log), paste0("RUNNER_TEMP=", tmp), paste0("GITHUB_OUTPUT=", gh_out))))
+                                          paste0("STUB_LOG=", log), paste0("GITHUB_OUTPUT=", gh_out),
+                                          paste0("GITHUB_ACTIONS=", if (actions) "true" else ""))))
   calls <- if (file.exists(log)) readLines(log) else character()
   list(status = if (is.null(attr(out, "status"))) 0L else attr(out, "status"), out = out, calls = calls,
-       output = readLines(gh_out), title_file = file.path(tmp, "s110_title.txt"), body_file = file.path(tmp, "s110_body.md"))
+       output = readLines(gh_out), tmp = tmp, title_file = file.path(tmp, "s110_title.txt"), body_file = file.path(tmp, "s110_body.md"))
 }
-issue_rows <- function(state, titles) if (length(titles) == 0L) character() else paste0(state, "\t", titles)
+issue_rows <- function(state, titles, author = "app/github-actions") {
+  if (length(titles) == 0L) character() else paste0(state, "\t", author, "\t", titles)
+}
 
 test_that("the job script has no unset-variable, pipe or error escape: set -euo pipefail", {
   expect_true(any(grepl("^set -euo pipefail$", readLines(ci_script()))))
@@ -325,6 +383,23 @@ test_that("probe: exit 1 (absent) is a green step with result=absent, no issue f
   expect_identical(r$output, "result=absent")
   expect_false(file.exists(r$title_file))
   expect_identical(r$calls, character())
+})
+
+test_that("probe: exit 1 without the probe's own status file is NOT absent: a failed R (a parse error) also exits 1 (red, exit 3)", {
+  # the probe never reached its own code: nothing written
+  r <- run_ci("probe", probe = 1L, files = list(), wrote = NULL)
+  expect_identical(r$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", r$output)))
+  expect_match(paste(r$out, collapse = "\n"), "INDETERMINATE", fixed = TRUE)
+  expect_identical(r$calls, character())
+  # a status file left by an EARLIER run in the same folder is not this run's: each run reads only its own mktemp file
+  old <- run_ci("probe", probe = 1L, files = list(), wrote = NULL, stale = "1")
+  expect_identical(old$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", old$output)))
+  # a status file that does not say 1 (the probe's own status disagrees with its exit)
+  odd <- run_ci("probe", probe = 1L, files = list(), wrote = "3")
+  expect_identical(odd$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", odd$output)))
 })
 
 test_that("probe: exit 3 (INDETERMINATE), any other status, and a script error are red (exit 3), never result=present or absent", {
@@ -385,6 +460,86 @@ test_that("issue: a list that fills the limit cannot show the title is absent: e
   expect_identical(many$status, 3L)
   expect_identical(grep("^issue create", many$calls), integer())
   expect_match(paste(many$out, collapse = "\n"), "limit")
+})
+
+test_that("issue: the limit is a boundary: 999 issues (no title among them) opens the issue, 1000 is exit 3", {
+  below <- run_ci("issue", issues = issue_rows("open", paste("other", 1:999)))
+  expect_identical(below$status, 0L)
+  expect_length(grep("^issue create", below$calls), 1L)
+  at <- run_ci("issue", issues = issue_rows("open", paste("other", 1:1000)))
+  expect_identical(at$status, 3L)
+  expect_identical(grep("^issue create", at$calls), integer())
+})
+
+test_that("issue: the title is matched as a fixed string: '.' and '[' are not patterns, and only a whole-line match counts", {
+  title <- "Sector 1.10 [watch] a QLP light curve (TIC 5) is on MAST"
+  near <- c("Sector 1x10 x a QLP light curve (TIC 5) is on MAST", # '.' and a [..] class read as a pattern would match this
+            "Sector 1.10 [watch] a QLP light curve (TIC 5) is on MAST, again", # a longer title that contains ours
+            "Re: Sector 1.10 [watch] a QLP light curve (TIC 5) is on MAST")
+  files <- list(title = title, body = "A body")
+  miss <- run_ci("issue", issues = issue_rows("open", near), files = files)
+  expect_identical(miss$status, 0L)
+  expect_length(grep("^issue create", miss$calls), 1L)
+  hit <- run_ci("issue", issues = issue_rows("open", c(near, title)), files = files)
+  expect_identical(hit$status, 0L)
+  expect_identical(grep("^issue create", hit$calls), integer())
+})
+
+test_that("issue: only an issue that github-actions opened counts: the same title from anyone else does not suppress the real one", {
+  spoof <- run_ci("issue", issues = issue_rows("open", "A title", author = "someone-else"))
+  expect_identical(spoof$status, 0L)
+  expect_length(grep("^issue create", spoof$calls), 1L)
+  # the bot's author as gh shows it ("app/github-actions", or "github-actions" on older gh) still counts, open or closed
+  for (a in c("app/github-actions", "github-actions")) {
+    bot <- run_ci("issue", issues = issue_rows("closed", "A title", author = a))
+    expect_identical(bot$status, 0L, info = a)
+    expect_identical(grep("^issue create", bot$calls), integer(), info = a)
+  }
+  # a list that holds spoofed rows still counts them toward the limit (they fill the list as well)
+  full <- run_ci("issue", issues = issue_rows("open", paste("other", 1:1000), author = "someone-else"))
+  expect_identical(full$status, 3L)
+})
+
+test_that("a local run without RUNNER_TEMP: `probe` still runs and writes its files under TMPDIR/s110_watch", {
+  d <- withr::local_tempdir()
+  p <- run_ci("probe", probe = 0L, files = list(), runner_temp = FALSE, tmp_dir = d, actions = FALSE)
+  expect_identical(p$status, 0L)
+  expect_true(file.exists(file.path(d, "s110_watch", "s110_title.txt")))
+})
+
+test_that("issue: outside GitHub Actions (GITHUB_ACTIONS is not 'true') it refuses with exit 3 and opens nothing, even with the files and no issue present", {
+  r <- run_ci("issue", actions = FALSE)
+  expect_identical(r$status, 3L)
+  expect_identical(r$calls, character()) # not even `gh issue list`
+  expect_match(paste(r$out, collapse = "\n"), "GitHub Actions", fixed = TRUE)
+  # control: the same call in Actions opens the issue
+  ok <- run_ci("issue", actions = TRUE)
+  expect_identical(ok$status, 0L)
+  expect_length(grep("^issue create", ok$calls), 1L)
+})
+
+test_that("probe: exit 0 counts as present only when the probe's own status file says 0; otherwise exit 3, no result=present", {
+  none <- run_ci("probe", probe = 0L, files = list(), wrote = NULL)
+  expect_identical(none$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", none$output)))
+  expect_match(paste(none$out, collapse = "\n"), "INDETERMINATE", fixed = TRUE)
+  odd <- run_ci("probe", probe = 0L, files = list(), wrote = "1")
+  expect_identical(odd$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", odd$output)))
+  ok <- run_ci("probe", probe = 0L, files = list())
+  expect_identical(ok$status, 0L)
+  expect_identical(ok$output, "result=present")
+})
+
+test_that("probe: the status file is made per run (mktemp) and removed on exit, so a fixed path is never shared", {
+  r <- run_ci("probe", probe = 1L, files = list())
+  expect_identical(r$status, 0L)
+  expect_identical(list.files(r$tmp, pattern = "^s110_probe_status"), character())
+  # a leftover file at the old fixed name does not vouch for a run whose probe wrote nothing
+  old <- run_ci("probe", probe = 1L, files = list(), wrote = NULL, stale = "1")
+  expect_identical(old$status, 3L)
+  # and the script is not left holding the file after a red run either
+  expect_identical(setdiff(list.files(old$tmp, pattern = "^s110_probe_status"), "s110_probe_status.txt"), character())
 })
 
 test_that("issue: an unreadable list, missing or empty title and body files, and a failed create are all exit 3, never a pass", {
@@ -458,6 +613,16 @@ test_that("the workflow: the probe step has no token; only the issue step has GH
   # no token at the workflow or job level either (the job's `permissions` make one available only where a step asks for it)
   expect_false(grepl(token_pattern, yaml::as.yaml(wf$env)))
   expect_false(grepl(token_pattern, yaml::as.yaml(job$env)))
+})
+
+test_that("the workflow comments do not claim that no step before the last has a token (the checkout uses the job token by default)", {
+  # comment lines are joined, so a wrapped sentence is still one sentence
+  txt <- gsub("\\s*\n\\s*#?\\s*", " ", paste(readLines(wf_path()), collapse = "\n"))
+  expect_false(grepl("nor in any step before the last", txt, fixed = TRUE))
+  expect_false(grepl("no token in this step", txt, ignore.case = TRUE))
+  # the true statement: only the issue step is handed a token, and checkout's own use of the job token is said
+  expect_match(txt, "actions/checkout uses the job token by default", fixed = TRUE)
+  expect_match(txt, "the probe's run step is not handed a token", ignore.case = TRUE)
 })
 
 watch_packages <- c("jsonlite", "curl", "tibble", "dplyr", "cli")
@@ -552,7 +717,9 @@ r_function_table <- function(dir = file.path(project_root, "R")) {
 
 # From `start`, every function of the table the walk reaches (a name that appears in a definition's text and is a function of the
 # table; an over-approximation, so a miss cannot hide a package), and the `pkg::` namespaces and files of those definitions.
-reached_by <- function(tab, start) {
+# With drop_strings = TRUE the text inside string literals is ignored: a name in prose (the issue body names s110_fetch() and
+# s110_score) is not a call.
+reached_by <- function(tab, start, drop_strings = FALSE) {
   reached <- character()
   queue <- start
   while (length(queue) > 0L) {
@@ -561,12 +728,14 @@ reached_by <- function(tab, start) {
     if (f %in% reached) next
     reached <- c(reached, f)
     for (d in tab[[f]]) {
-      words <- unique(unlist(regmatches(d$text, gregexpr("[A-Za-z.][A-Za-z0-9._]*", d$text))))
+      txt <- if (drop_strings) gsub("\"([^\"\\\\]|\\\\.)*\"", "\"\"", d$text) else d$text
+      words <- unique(unlist(regmatches(txt, gregexpr("[A-Za-z.][A-Za-z0-9._]*", txt))))
       queue <- c(queue, setdiff(intersect(words, names(tab)), reached))
     }
   }
   defs <- unlist(lapply(reached, function(f) tab[[f]]), recursive = FALSE)
-  ns <- unlist(lapply(defs, function(d) regmatches(d$text, gregexpr("[A-Za-z][A-Za-z0-9.]*(?=:::?)", d$text, perl = TRUE))[[1]]))
+  strip <- function(t) if (drop_strings) gsub("\"([^\"\\\\]|\\\\.)*\"", "\"\"", t) else t
+  ns <- unlist(lapply(defs, function(d) regmatches(strip(d$text), gregexpr("[A-Za-z][A-Za-z0-9.]*(?=:::?)", strip(d$text), perl = TRUE))[[1]]))
   list(functions = reached, namespaces = sort(unique(ns)), files = sort(unique(vapply(defs, function(d) d$file, character(1)))))
 }
 
@@ -580,6 +749,14 @@ test_that("the walker finds the namespaces of the functions a start function rea
   expect_setequal(r$functions, c("start", "mid", "helper_default"))
   expect_identical(r$namespaces, c("jsonlite", "utils", "withr"))
   expect_identical(r$files, "a.R")
+  # a name inside a string is prose, not a call, when drop_strings is on
+  d2 <- withr::local_tempdir()
+  writeLines(c("start <- function() { cat(\"call other() and purrr::map\"); utils::head(1) }",
+               "other <- function() jsonlite::fromJSON('')"), file.path(d2, "b.R"))
+  expect_setequal(reached_by(r_function_table(d2), "start")$functions, c("start", "other"))
+  r2 <- reached_by(r_function_table(d2), "start", drop_strings = TRUE)
+  expect_identical(r2$functions, "start")
+  expect_identical(r2$namespaces, "utils")
 })
 
 test_that("every namespace the probe's functions use is one of the five packages, base or utils (static, from the script's own calls)", {
@@ -595,4 +772,19 @@ test_that("every namespace the probe's functions use is one of the five packages
   # the files the walk reached are the files the script sources (read from the script, not typed here)
   sourced <- eval(parse(text = regmatches(script, regexpr("c\\(\"R/[^)]*\\)", script))))
   expect_identical(setdiff(r$files, basename(sourced)), character(0))
+})
+
+test_that("scripts/s110_watch_issue.R: the namespaces its functions use are within the five packages, base or utils; it sources only R/s110_watch.R", {
+  tab <- r_function_table()
+  issue_script <- paste(readLines(file.path(project_root, "scripts", "s110_watch_issue.R")), collapse = "\n")
+  # the start: every project function the script names, outside strings (the issue body's prose names s110_fetch and s110_score)
+  code <- gsub("\"([^\"\\\\]|\\\\.)*\"", "\"\"", issue_script)
+  start <- intersect(unique(unlist(regmatches(code, gregexpr("[A-Za-z.][A-Za-z0-9._]*", code)))), names(tab))
+  expect_true("s110_watch_issue_text" %in% start)
+  r <- reached_by(tab, start, drop_strings = TRUE)
+  expect_identical(setdiff(r$namespaces, c(watch_packages, "base", "utils")), character(0))
+  # the files it reaches are the one it sources (read from the script)
+  sourced <- unlist(regmatches(issue_script, gregexpr("source\\(\"R/[A-Za-z0-9_]+\\.R\"\\)", issue_script)))
+  expect_length(sourced, 1L)
+  expect_identical(setdiff(r$files, basename(gsub("source\\(\"|\"\\)", "", sourced))), character(0))
 })

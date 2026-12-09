@@ -274,7 +274,7 @@ s110_alias_period_check <- function(ours, tol) {
     x <- ours[ours$alias == a, , drop = FALSE]
     x <- x[order(x$cycle), , drop = FALSE]
     n <- nrow(x)
-    if (n < 2L || x$cycle[n] == x$cycle[1]) {
+    if (n < 2L || isTRUE(x$cycle[n] == x$cycle[1])) { # an NA cycle is not "the same cycle": it falls through to spread NA (INDETERMINATE)
       return(tibble::tibble(alias = a, n_cycles = n, period = NA_real_, spread = NA_real_))
     }
     st <- diff(x$mean) / diff(x$cycle)
@@ -292,7 +292,7 @@ s110_alias_period_check <- function(ours, tol) {
               paste(tab$alias[moved], collapse = ", "), paste(format(tab$spread[moved], digits = 3), collapse = ", "), tol)
     },
     if (any(broken)) {
-      sprintf("the per-cycle step of alias %s cannot be computed across its %s frozen cycles (an NA mean or a cycle listed twice): the alias period is not defined",
+      sprintf("the per-cycle step of alias %s cannot be computed across its %s frozen cycles (an NA mean or cycle, or a cycle listed twice): the alias period is not defined",
               paste(tab$alias[broken], collapse = ", "), paste(tab$n_cycles[broken], collapse = ", "))
     })
   bad <- tab[moved | broken, , drop = FALSE]
@@ -328,6 +328,10 @@ s110_reweight <- function(src, observed, cfg, cfg_s110) {
     return(no("INDETERMINATE", "Sector 110 has no sector epoch with a time"))
   }
   cy <- ep$cycle[1]
+  # an NA cycle among our frozen components makes `cycle == cy` NA, which would keep an all-NA row for that alias: refuse
+  if (anyNA(src$components$cycle[src$components$source == "ours"])) {
+    return(no("INDETERMINATE", "a frozen component of ours has an NA cycle: the epoch's cycle and the alias periods are not defined"))
+  }
   cm <- src$components[src$components$source == "ours" & src$components$cycle == cy, , drop = FALSE]
   if (nrow(cm) == 0L) {
     return(no("INDETERMINATE", sprintf("the sector epoch's cycle %d has no frozen component of ours", cy)))
