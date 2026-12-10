@@ -551,6 +551,29 @@ test_that("6j. an NA cycle on the epoch's OWN cycle is INDETERMINATE with the re
   expect_identical(s110_reweight(na_other, obs, cfg_fc(), cfg_s1())$status, "INDETERMINATE")
 })
 
+test_that("6k. an epoch row with no cycle number (the fit across all sectors failed) is INDETERMINATE in the reweight and in the score, never an error (GitHub #60)", {
+  src <- real_sources()
+  na_cycle <- one_epoch_obs(NA_integer_, 4346.6)
+  obs <- list(status = "observed", reason = NA_character_, obs = na_cycle)
+  rw <- s110_reweight(src, obs, cfg_fc(), cfg_s1())
+  expect_identical(rw$status, "INDETERMINATE")
+  expect_match(rw$reason, "no cycle number", fixed = TRUE)
+  expect_identical(nrow(rw$table), 0L)
+  sc <- s110_score(src, obs, real_period(), cfg_fc())
+  expect_identical(sc$status, "scored")
+  e <- sc$scores[sc$scores$kind == "epoch" & sc$scores$source == "ours", , drop = FALSE]
+  expect_identical(nrow(e), 1L)
+  expect_identical(e$outcome, "INDETERMINATE")
+  expect_match(e$reason, "no cycle number", fixed = TRUE)
+  expect_false(any(sc$scores$outcome %in% c("PASS", "FAIL")))
+  # the sensitivity has nothing to rescore: an empty table, not an error
+  expect_identical(nrow(s110_sensitivity(src, obs, real_period(), cfg_fc())), 0L)
+  # control: the same epoch with its cycle is scored, so the assertions above can go red
+  ok <- list(status = "observed", reason = NA_character_, obs = one_epoch_obs(903L, 4346.6))
+  expect_identical(s110_reweight(src, ok, cfg_fc(), cfg_s1())$status, "ok")
+  expect_gt(nrow(s110_sensitivity(src, ok, real_period(), cfg_fc())), 0L)
+})
+
 test_that("6c. the sigma_obs sensitivity rescores the epoch at factor 1 and at the frozen scale s, labelled unjudged", {
   src <- real_sources()
   t <- src$forecasts$median[src$forecasts$source == "ours" & src$forecasts$cycle == 903L]
