@@ -10,6 +10,12 @@
 # and the run is red; a failure to read the issue list, a list as long as its limit, or a failed create -> red. A red run means
 # "could not decide", never "absent".
 #
+# Exit 0 of the probe is not taken at its word either: it counts as present only when the probe's own status file (made per run, see
+# scripts/s110_watch_ci.sh) says 0, as exit 1 counts as absent only when that file says 1. And a temp folder or status file that
+# cannot be made is exit 3 (red), never exit 1 (absent). The `issue` step's check that it runs inside GitHub Actions
+# (GITHUB_ACTIONS=true) is a convenience that stops a local run opening an issue later runs would not count; it is not a security
+# control (whoever can set the variable can set it to true): the control is that only this workflow's job is handed a token.
+#
 # The workflow commits nothing and pushes nothing (no push to main; contents is read-only). The probe's log row is written in the
 # runner's checkout only and is discarded. A "present" result becomes the committed log row the fetch gate (s110_fetch(), which reads
 # the last row of plans/s110_watch_log.csv) needs in this way: a session runs `Rscript --vanilla scripts/s110_watch.R` and opens a
@@ -53,7 +59,10 @@ jobs:
       issues: write
     # hosted-ok: public repo
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 30 minutes (was 10): the scheduled run of 2026-12-08 was cancelled at exactly 10 minutes inside the "Install R" step, before it
+    # probed anything. The probe itself takes seconds; the limit is for a slow R install. A run that is cancelled anyway is caught by
+    # .github/workflows/s110-watch-staleness.yml, which goes red when no scheduled run has completed lately.
+    timeout-minutes: 30
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

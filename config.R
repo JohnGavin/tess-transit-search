@@ -732,6 +732,15 @@ CONFIG_NOT_IN_TARGETS <- c("n_workers", "hf_repo",
                            "disk_min_free_gib", "disk_hard_floor_gib",
                            "disk_poll_seconds", "disk_per_star_parents")
 
+# The staleness check of the weekly Sector 110 release watch (scripts/s110_watch_staleness.R, run daily by
+# .github/workflows/s110-watch-staleness.yml; plans/0037-s110-scoring.md, dated note of 2026-12-10). Its own list, as the pilot's
+# is: no target reads these, so they are not stage settings of CONFIG.
+CONFIG_S110_STALENESS <- list(
+  workflow = "s110-watch.yml", # the workflow file whose scheduled runs are checked
+  max_age_days = 8, # the last completed, not cancelled, scheduled run may be at most this old (the watch is weekly: 7 days and a day of slack); older is stale
+  runs_limit = 50L # how many of the newest scheduled runs `gh run list` is asked for; a list this long with no counted run cannot show there was none
+)
+
 # R/followup.R and R/glossary.R read the planet-size limit and the duration
 # factor as INSPECT$rjup_max and INSPECT$duration_factor. They are the same two
 # values as inspect_rjup_max and inspect_duration_factor above, derived here and

@@ -10,7 +10,7 @@
 # Exit status (the step's colour):
 #   0  green: probe: absent (nothing to report) or present; issue: the issue exists or was just opened
 #   3  red: probe: INDETERMINATE (exit 3), or ended any other way (an error is never "absent"), or the issue text could not be
-#      written; issue: files missing or empty, the issue list could not be read or is as long as the limit (the title cannot be
+#      written, or the folder or the status file for its files could not be made (GitHub #60: never exit 1, which means absent); issue: files missing or empty, the issue list could not be read or is as long as the limit (the title cannot be
 #      shown absent), or the issue could not be opened
 # The probe's exit 1 means "absent", but R also exits 1 on any failure outside the probe's own tryCatch (a parse error in
 # scripts/s110_watch.R). So the probe's exit status counts only when it agrees with the status the probe wrote itself to the status
@@ -29,8 +29,13 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="${RUNNER_TEMP:-${TMPDIR:-/tmp}/s110_watch}"
-mkdir -p "$tmp"
 out="${GITHUB_OUTPUT:-/dev/stdout}"
+# A folder that cannot be made is "could not decide" (3), never the exit 1 that `set -e` would give (1 means "absent")
+if ! mkdir -p "$tmp"; then
+  echo "::error::INDETERMINATE: the folder for the probe's files could not be made: $tmp"
+  echo "result=indeterminate" >>"$out"
+  exit 3
+fi
 title_file="$tmp/s110_title.txt"
 body_file="$tmp/s110_body.md"
 status_file=""
@@ -40,8 +45,18 @@ limit=1000
 probe() {
   local status=0
   # nothing of an earlier run may stand in for this one
-  rm -f "$title_file" "$body_file"
-  status_file="$(mktemp "$tmp/s110_probe_status.XXXXXX")"
+  # (a leftover that cannot be removed is "could not decide" (3) too, never the exit 1 that `set -e` would give)
+  rm -f "$title_file" "$body_file" || {
+    echo "::error::INDETERMINATE: an earlier run's files could not be removed from $tmp"
+    echo "result=indeterminate" >>"$out"
+    return 3
+  }
+  # a status file that cannot be made is "could not decide" (3), never the exit 1 that `set -e` would give (1 means "absent")
+  status_file="$(mktemp "$tmp/s110_probe_status.XXXXXX")" || {
+    echo "::error::INDETERMINATE: the probe's status file could not be made in $tmp"
+    echo "result=indeterminate" >>"$out"
+    return 3
+  }
   trap 'rm -f "$status_file"' EXIT
   S110_WATCH_STATUS_FILE="$status_file" Rscript --vanilla "$root/scripts/s110_watch.R" || status=$?
   # the status the probe wrote itself (empty: it never reached its own code)
@@ -83,7 +98,8 @@ probe() {
 }
 
 issue() {
-  # only github-actions issues count in the dedupe below, so only the job may open one
+  # only github-actions issues count in the dedupe below, so only the job may open one. This check is a convenience against a
+  # local run that would open a second issue; it is NOT a security control (anyone who can set the variable can set it to true).
   if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
     echo "::error::the issue step runs only in GitHub Actions (GITHUB_ACTIONS=true): an issue opened here would be by another author and not counted by later runs"
     return 3

@@ -1,0 +1,65 @@
+# Staleness check for the weekly Sector 110 release watch (.github/workflows/s110-watch.yml; plans/0037-s110-scoring.md, dated
+# note of 2026-12-10).
+#
+# What it does: once a day (and on demand) it runs scripts/s110_watch_staleness.R, which asks GitHub for the newest scheduled runs of
+# the watch and goes RED when the last one that completed and was not cancelled is older than the age limit (the number of days is
+# CONFIG_S110_STALENESS$max_age_days in config.R, its one home; this file does not repeat it). Exit 0 fresh, 1 stale, 3 could not decide
+# (`gh` failed, a reply was unreadable, or the watch is too young to call stale); every exit but 0 is a red run. It opens no issue
+# and changes nothing on GitHub (`gh run list` and one `gh api` GET).
+#
+# Why a workflow of its own, and why a cron: on 2026-12-08 the watch's only scheduled run was cancelled by its time limit inside the
+# "Install R" step, before it probed anything, and nothing reported a missed week. A check inside the watch's own workflow cannot
+# catch that (that workflow may not run at all), and a step in the `tests` workflow runs only when a file that affects the tests
+# changes, so it would stay silent exactly while the watch is broken and nobody pushes. A separate scheduled workflow fires on its own
+# clock. It is also a separate FILE because the check lists the scheduled runs of s110-watch.yml: a staleness run inside that file
+# would count itself as a run of the watch.
+#
+# A red scheduled run is the signal (GitHub emails the person whose commit last changed the cron). GitHub switches a scheduled
+# workflow off after 60 days without repository activity, which silences this check too; a manual run or any commit switches it on again.
+#
+# Runs on a GitHub-hosted runner (public repo, free minutes), every action pinned to a full commit SHA, no stored credentials in
+# the checkout. The only token is the job's GITHUB_TOKEN with `actions: read`, handed to the check step only. R is installed with no
+# packages: the check uses base R and the `gh` command that the runner image has.
+
+name: s110-watch-staleness
+
+on:
+  # schedule-ok: a missed weekly watch run is silent unless something else notices, and only a scheduled run notices it without a push
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s110-watch-staleness
+  cancel-in-progress: true
+
+jobs:
+  staleness:
+    name: staleness
+    permissions:
+      contents: read
+      actions: read
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install R
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: "4.5.2"
+          use-public-rspm: false
+
+      # The only step handed a token. Red when the watch is stale or the check could not decide.
+      - name: Check that the watch ran lately
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: Rscript --vanilla scripts/s110_watch_staleness.R

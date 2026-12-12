@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-12 (PR #61 CI fix: README file count; plan 0039 step 4)
+
+### Completed
+- `README.md` re-rendered from `README.qmd`: adding `plans/0039-s110-outstanding.md` made the project-structure count `plans/  (321 files)`, and `tests/testthat/test-readme-structure.R:29` failed against the stale `(320 files)`.
+- `plans/0039-s110-outstanding.md`: step 4 now disables both the watch and the daily staleness workflow; the premise line records the red test and its fix.
+- Version file 0.1.7 to 0.1.8 (patch); the rendered `README.md` shows it.
+
+## 2026-12-10 (Sector 110 watch: staleness check, 30-minute limit, NA epoch cycle; GitHub #60)
+
+### Completed
+- `.github/workflows/s110-watch.yml`: the job time limit is 30 minutes (was 10); the scheduled run of 2026-12-08 was cancelled at 10 minutes inside "Install R".
+- Staleness check: `.github/workflows/s110-watch-staleness.yml` (daily cron, a file of its own) runs `scripts/s110_watch_staleness.R` (logic in `R/s110_watch_staleness.R`, base R only). Red (exit 1) when the last completed, real scheduled run of the watch is more than 8 days old; exit 3 when it cannot decide (`gh` failed, an unreadable reply, a list as long as its limit, a watch too young to call). Cancelled, `timed_out`, `startup_failure` and `skipped` runs are not real runs. The 8 days live only in `CONFIG_S110_STALENESS` in `config.R`. It opens no issue. Expect it red (first exit 3 "too young", then possibly stale) until the scheduled run of 2026-12-15 succeeds; a manual dispatch does not clear it.
+- `R/s110_score.R`: an epoch row with an NA cycle (the fit across all sectors failed) is INDETERMINATE in `s110_score()` (the row never reaches scoring), `s110_reweight()` and `s110_sensitivity()`, not an error.
+- `scripts/s110_watch_ci.sh`: a folder that cannot be made, leftovers that cannot be removed, or a status file `mktemp` cannot make is exit 3, never exit 1 (absent).
+- Tests: 6k (score), wrapper cases for mkdir, rm, mktemp and an empty `RUNNER_TEMP`, and a new file for the staleness check; each was made red once on purpose and restored.
+- `plans/0037-s110-scoring.md`: dated note 2026-12-10. Version file 0.1.6 to 0.1.7 (patch); the rendered `README.md` shows it.
+
 ## 2026-12-08 (review follow-up to the Sector 110 watch fix, PR #59)
 
 ### Completed
