@@ -7,7 +7,16 @@
 - New `R/dashboard_staleness.R`: `dashboard_source_hash()`, `dashboard_timing_staleness()` (FRESH, STALE or INDETERMINATE; a missing, empty or unparseable recorded value, or two hashes in the newest batch, is INDETERMINATE) and `dashboard_staleness_exit()` (0, 1, 3). New command `scripts/check_dashboard_timing_fresh.R`. New `tests/testthat/test-dashboard-staleness.R`; seen red against a missing implementation, and again red (6 failures) against a copy that left css out of the hash and skipped the format check.
 - `plans/run_log.csv` gains a last column `source_hash` (`RUN_LOG_COLUMNS`, `run_log_row()`, `dashboard_timing_rows()`, `scripts/record_dashboard_timing.R`). New `read_run_log()` reads a log written before the column existed without a warning. The committed rows keep their old shape until rows are next appended.
 - The last timing (2026-10-29) gives INDETERMINATE (exit 3): no hash was recorded then. The re-time needs a real Chrome and the network, so it was not run; nothing was closed.
-- `VERSION` 0.1.6 to 0.1.7 (patch); the rendered `README.md` shows it and the new files.
+- `VERSION` 0.1.7 to 0.1.8 (patch); the rendered `README.md` shows it and the new files.
+
+## 2026-12-12 (hand-entered constants: recorded waivers and tests; refs GitHub #51 and #34)
+
+### Completed
+- `config.R`: the `# MANUAL` comments for the four-outcome constants (3, 0.95, 10, 100) and for `pilot_projection_jobs` (20 and 256) are now recorded waivers (a waiver is a decision to keep a hand-typed value, with its reason and the address of its documentation). Each names the source, the reason and `#51`. Values unchanged.
+- Premise check: the kept copy of the pre-registered record's ZIP has Python code with `SENS_MIN = 0.95` and `MIN_POOL = 100` as named constants, but 3 and 10 only inline; the ZIP is gitignored, so no parser test could run in CI. Waiver chosen; building a parser is left to the owner.
+- Tests, each seen red on a scratch edit and green after: `test-s110-score.R` 5b (the comment block holds the record's address, derived from `CONFIG$prereg_record_url`, plus WAIVER and `#51`); `test-pilot-record.R` job-count test (the line holds WAIVER and a docs.github.com address). Red: `TOTALS failed=4` before the config edit, `failed=2` with the addresses removed; green `failed=0`.
+- `plans/0040-manual-constants-and-rename.md`: dated revision note; #34 item d recorded as resolved, the user-agent rename dropped. Neither issue is closed here.
+- Version file 0.1.6 to 0.1.7 (patch); the rendered `README.md` shows it.
 
 ## 2026-12-08 (review follow-up to the Sector 110 watch fix, PR #59)
 
