@@ -4,7 +4,10 @@ testthat::local_edition(3)
 # The timing rows record a SHA-256 hash of the dashboard sources; the check compares it with the hash of the sources now.
 # Three outcomes: FRESH (same hash), STALE (different hash), INDETERMINATE (nothing usable recorded, or nothing to compare).
 
-# A small fake project: dashboard/lib, dashboard/css, a page, and a tests folder that must not count.
+git_in <- function(root, ...) stopifnot(system2("git", c("-C", shQuote(root), ...)) == 0L)
+
+# A small fake project (a git work tree, nothing committed): dashboard/lib, dashboard/css, a page, a tests folder that
+# must not count, and the ignore rule for Quarto's per-page render folders.
 fake_dashboard <- function(env = parent.frame()) {
   root <- withr::local_tempdir(.local_envir = env)
   for (d in c("dashboard/lib", "dashboard/css", "dashboard/tests")) dir.create(file.path(root, d), recursive = TRUE)
@@ -12,6 +15,8 @@ fake_dashboard <- function(env = parent.frame()) {
   writeLines("body { color: black; }", file.path(root, "dashboard/css/dashboard.css"))
   writeLines("# Star", file.path(root, "dashboard/star.qmd"))
   writeLines("test('x')", file.path(root, "dashboard/tests/a.test.mjs"))
+  writeLines("dashboard/*_files/", file.path(root, ".gitignore"))
+  git_in(root, "init", "-q")
   root
 }
 
@@ -42,9 +47,43 @@ test_that("the source hash is a SHA-256, covers lib, css and pages, and ignores 
   expect_false(identical(dashboard_source_hash(root), h_css))
   writeLines("# Star 2", file.path(root, "dashboard/star.qmd"))
   expect_false(identical(dashboard_source_hash(root), h_css))
+  h_before <- dashboard_source_hash(root)
   file.rename(file.path(root, "dashboard/star.qmd"), file.path(root, "dashboard/signal.qmd"))   # a rename changes it too
   h_rename <- dashboard_source_hash(root)
   expect_match(h_rename, "^[0-9a-f]{64}$")
+  expect_false(identical(h_rename, h_before))
+})
+
+test_that("gitignored render output and OS clutter do not change the hash; a new, uncommitted source does", {
+  root <- fake_dashboard()
+  h0 <- dashboard_source_hash(root)
+  dir.create(file.path(root, "dashboard/star_files"))
+  writeLines("rendered", file.path(root, "dashboard/star_files/x.js"))
+  expect_identical(dashboard_source_hash(root), h0)
+  writeLines("finder", file.path(root, "dashboard/.DS_Store"))
+  writeLines("finder", file.path(root, "dashboard/lib/.DS_Store"))
+  expect_identical(dashboard_source_hash(root), h0)
+  writeLines("export const b = 1;", file.path(root, "dashboard/lib/b.js"))   # untracked, not ignored: a source
+  expect_false(identical(dashboard_source_hash(root), h0))
+})
+
+test_that("a tracked source deleted on disk is dropped from the list", {
+  root <- fake_dashboard()
+  git_in(root, "add", "-A")
+  h0 <- dashboard_source_hash(root)
+  unlink(file.path(root, "dashboard/lib/a.js"))
+  expect_false("lib/a.js" %in% dashboard_source_files(root))
+  h1 <- dashboard_source_hash(root)
+  expect_match(h1, "^[0-9a-f]{64}$")
+  expect_false(identical(h1, h0))
+})
+
+test_that("when git cannot list the sources the check is INDETERMINATE, never FRESH or STALE", {
+  root <- fake_dashboard()
+  h <- dashboard_source_hash(root)
+  unlink(file.path(root, ".git"), recursive = TRUE)   # the same files, no longer a git work tree
+  expect_true(is.na(dashboard_source_hash(root)))
+  expect_identical(dashboard_timing_staleness(log_with(h), dashboard_source_hash(root))$status, "INDETERMINATE")
 })
 
 test_that("a project with no dashboard sources has no hash (NA), never a hash of nothing", {

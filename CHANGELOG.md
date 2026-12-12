@@ -8,6 +8,7 @@
 - `plans/run_log.csv` gains a last column `source_hash` (`RUN_LOG_COLUMNS`, `run_log_row()`, `dashboard_timing_rows()`, `scripts/record_dashboard_timing.R`). New `read_run_log()` reads a log written before the column existed without a warning. The committed rows keep their old shape until rows are next appended.
 - The last timing (2026-10-29) gives INDETERMINATE (exit 3): no hash was recorded then. The re-time needs a real Chrome and the network, so it was not run; nothing was closed.
 - `VERSION` 0.1.7 to 0.1.8 (patch); the rendered `README.md` shows it and the new files.
+- Review follow-up (roborev job 17141): the hashed list now comes from `git ls-files` (tracked plus new files that are not ignored), so ignored render output and `.DS_Store` no longer change the hash, tracked files deleted on disk are dropped, and a folder git cannot list gives INDETERMINATE. The rename test now asserts that the hash changes.
 
 ## 2026-12-12 (hand-entered constants: recorded waivers and tests; refs GitHub #51 and #34)
 

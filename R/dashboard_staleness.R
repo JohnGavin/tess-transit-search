@@ -8,23 +8,35 @@
 DASHBOARD_STALENESS_VERDICTS <- c("FRESH", "STALE", "INDETERMINATE")
 DASHBOARD_HASH_PATTERN <- "^[0-9a-f]{64}$"
 
-# Every file under dashboard/ except its tests, the Quarto cache and the artifact build output: pages, lib, css, data
-# files and includes. Relative paths, sorted in the C locale so the order never depends on the machine.
+# The dashboard sources as git sees them: tracked files plus new files that no ignore rule covers, so render output and
+# other ignored files never count. Excludes the tests, the Quarto cache, the artifact build output and .DS_Store (macOS
+# Finder clutter); files listed by git but deleted on disk are dropped. Relative paths, sorted in the C locale so the
+# order never depends on the machine. NA when git cannot answer (not a work tree, or git fails).
 dashboard_source_files <- function(root = getwd()) {
-  base <- file.path(root, "dashboard")
-  if (!dir.exists(base)) {
+  if (!dir.exists(file.path(root, "dashboard"))) {
     return(character())
   }
-  f <- list.files(base, recursive = TRUE, all.files = TRUE, include.dirs = FALSE)
-  skip <- grepl("^(tests|\\.quarto|_artifact|_site)/", f) | grepl("\\.quarto_ipynb$", f)
+  out <- tempfile()
+  on.exit(unlink(out))
+  status <- system2("git", c("-C", shQuote(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                             "--", "dashboard"), stdout = out, stderr = FALSE)
+  if (!identical(as.integer(status), 0L)) {
+    return(NA_character_)
+  }
+  f <- readBin(out, "character", n = file.size(out))   # reads the NUL-terminated names that -z writes
+  Encoding(f) <- "UTF-8"
+  f <- unique(sub("^dashboard/", "", f))
+  path <- file.path(root, "dashboard", f)
+  skip <- grepl("^(tests|\\.quarto|_artifact|_site)/", f) | grepl("\\.quarto_ipynb$", f) |
+    grepl("(^|/)\\.DS_Store$", f) | !file.exists(path) | dir.exists(path)
   sort(f[!skip], method = "radix")
 }
 
 # One hash over "relative path <tab> file hash" lines, so a rename, an added file or a changed byte all change it.
-# NA when there are no sources (a hash of nothing would look like a value).
+# NA when there are no sources (a hash of nothing would look like a value) or git cannot list them.
 dashboard_source_hash <- function(root = getwd()) {
   f <- dashboard_source_files(root)
-  if (length(f) == 0L) {
+  if (length(f) == 0L || anyNA(f)) {
     return(NA_character_)
   }
   one <- function(p) {
@@ -43,7 +55,8 @@ indeterminate_staleness <- function(reason, recorded = NA_character_, current = 
 dashboard_timing_staleness <- function(run_log, current_hash) {
   if (!is.character(current_hash) || length(current_hash) != 1L || is.na(current_hash) ||
       !grepl(DASHBOARD_HASH_PATTERN, current_hash)) {
-    return(indeterminate_staleness("there is no valid hash of the current dashboard sources to compare with"))
+    return(indeterminate_staleness(paste("there is no valid hash of the current dashboard sources to compare with",
+                                       "(no sources, or git cannot list them)")))
   }
   rows <- run_log[run_log$stage %in% "dashboard" & startsWith(as.character(run_log$step), "page:"), , drop = FALSE]
   if (nrow(rows) == 0L) {
