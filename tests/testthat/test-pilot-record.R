@@ -312,8 +312,10 @@ test_that("the projection's job counts: the pilot's own number comes from pilot_
   line <- grep("^CONFIG_PILOT\\$pilot_projection_jobs", src, value = TRUE)
   expect_length(line, 1L)
   expect_match(line, "CONFIG_PILOT$pilot_shards", fixed = TRUE) # no second typed copy of the 4
-  expect_match(line, "MANUAL: no machine-readable source", fixed = TRUE)
+  expect_match(line, "MANUAL", fixed = TRUE)
   expect_match(line, "#51", fixed = TRUE)
+  expect_match(line, "WAIVER", fixed = TRUE) # a recorded waiver, not only a marker
+  expect_match(line, "https://docs.github.com/", fixed = TRUE) # where 20 and 256 are documented
   expect_false(any(grepl("pilot_projection_jobs = c\\(", src))) # the old typed list inside the config object is gone
 })
 

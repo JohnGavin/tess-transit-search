@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-12 (hand-entered constants: recorded waivers and tests; refs GitHub #51 and #34)
+
+### Completed
+- `config.R`: the `# MANUAL` comments for the four-outcome constants (3, 0.95, 10, 100) and for `pilot_projection_jobs` (20 and 256) are now recorded waivers (a waiver is a decision to keep a hand-typed value, with its reason and the address of its documentation). Each names the source, the reason and `#51`. Values unchanged.
+- Premise check: the kept copy of the pre-registered record's ZIP has Python code with `SENS_MIN = 0.95` and `MIN_POOL = 100` as named constants, but 3 and 10 only inline; the ZIP is gitignored, so no parser test could run in CI. Waiver chosen; building a parser is left to the owner.
+- Tests, each seen red on a scratch edit and green after: `test-s110-score.R` 5b (the comment block holds the record's address, derived from `CONFIG$prereg_record_url`, plus WAIVER and `#51`); `test-pilot-record.R` job-count test (the line holds WAIVER and a docs.github.com address). Red: `TOTALS failed=4` before the config edit, `failed=2` with the addresses removed; green `failed=0`.
+- `plans/0040-manual-constants-and-rename.md`: dated revision note; #34 item d recorded as resolved, the user-agent rename dropped. Neither issue is closed here.
+- Version file 0.1.6 to 0.1.7 (patch); the rendered `README.md` shows it.
+
 ## 2026-12-08 (review follow-up to the Sector 110 watch fix, PR #59)
 
 ### Completed
