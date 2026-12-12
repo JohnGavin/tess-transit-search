@@ -360,6 +360,27 @@ test_that("5. the rule's settings are the values of the quote in plan 0037 (read
   expect_identical(num("≤ ([0-9]+) √"), CONFIG$s110_prereg_timing_k)
 })
 
+test_that("5b. the four typed settings carry a recorded waiver: source, reason, issue, and the record's address derived from the config (#51)", {
+  src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
+  at <- grep("^\\s*s110_prereg_timing_k = ", src)
+  expect_length(at, 1L)
+  # the contiguous comment lines directly above the first of the four settings
+  first <- at
+  while (first > 1L && grepl("^\\s*#", src[first - 1L])) first <- first - 1L
+  block <- paste(src[first:(at - 1L)], collapse = "\n")
+  record <- sub("/api/records/", "/records/", CONFIG$prereg_record_url, fixed = TRUE) # one home: prereg_record_url
+  expect_true(startsWith(record, "https://"))
+  expect_match(block, "MANUAL", fixed = TRUE)
+  expect_match(block, "WAIVER", fixed = TRUE)
+  expect_match(block, record, fixed = TRUE)
+  expect_match(block, "#51", fixed = TRUE)
+  # the four settings sit directly under that block, with no other setting between
+  expect_identical(
+    sub("^\\s*(s110_prereg_[a-z_]+) = .*$", "\\1", src[at:(at + 3L)]),
+    c("s110_prereg_timing_k", "s110_prereg_min_sensitivity", "s110_prereg_min_cadences", "s110_prereg_min_pool_windows")
+  )
+})
+
 # ---- 6. the alias reweight -----------------------------------------------------------------------------------------------
 
 synthetic_src <- function(prereg_time = 100.49) {

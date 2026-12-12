@@ -383,7 +383,10 @@ CONFIG <- list(
   # The pre-registered record's four-outcome rule (Zenodo 23175179 v1.1, PREREG_S110_FINAL.pdf, Table 4 and Section 4.4), quoted
   # verbatim in plan 0037; a test reads each value back from that quote. The record's PDF and frozen code are their only source;
   # the quote in the plan is their home in this repository.
-  # MANUAL: no machine-readable source; see #51
+  # MANUAL, WAIVER (2026-12-12, #51): kept as typed constants. Source: https://zenodo.org/records/23175179 (the record's
+  # PREREG_S110_FINAL.pdf, Table 4 and Section 4.4; DOI 10.5281/zenodo.23175179). Reason: the rule is in the PDF as prose; the
+  # record's frozen Python code holds 0.95 and 100 as named constants but 3 and 10 only inline (`3 * s_tot`, `< 10`), and its
+  # ZIP is not committed (data/ is gitignored), so a parser could not run in CI; the plan 0037 quote is their repository home.
   s110_prereg_timing_k = 3, # the timing is consistent if |dt| <= this times sqrt(sigma_pred^2 + sigma_meas^2)
   s110_prereg_min_sensitivity = 0.95, # O3 needs S at or above this
   s110_prereg_min_cadences = 10L, # fewer usable cadences than this: O4
@@ -933,7 +936,7 @@ CONFIG_PILOT <- utils::modifyList(CONFIG_CCD_SEARCH, list(
 ))
 # Reported, not judged: the projected wall time of the sector at these numbers of concurrent jobs. The first is the
 # pilot's own number of shards (one home: pilot_shards); the other two are GitHub limits.
-CONFIG_PILOT$pilot_projection_jobs <- c(CONFIG_PILOT$pilot_shards, 20L, 256L) # MANUAL: no machine-readable source for 20 (free-plan concurrent jobs) or 256 (matrix limit); see #51
+CONFIG_PILOT$pilot_projection_jobs <- c(CONFIG_PILOT$pilot_shards, 20L, 256L) # MANUAL, WAIVER (2026-12-12, #51): 20 (free-plan concurrent jobs) and 256 (matrix limit) come from GitHub's prose page https://docs.github.com/en/actions/learn-github-actions/usage-limits-billing-and-administration (no data file; page not re-read on this date)
 CONFIG_STAGES_PILOT <- list(
   list_file = CONFIG_STAGES$list_file,
   ccd_sample = c("ccd_training_file", "ccd_k"),

@@ -85,3 +85,27 @@ Needs the owner:
 ## Results
 
 (To be added in a separate commit after the work, with the red-then-green evidence of each test.)
+
+## Revision 2026-12-12 (after a review of this plan; the text above is left as written)
+
+Terms. A waiver is a recorded decision to keep a hand-typed value, with its reason and the address of its documentation.
+The frozen code is the pre-registered record's own Python scripts.
+
+- **#51 goes ahead on the waiver path only.** The four-outcome constants (3, 0.95, 10, 100) and the two GitHub limits (20, 256)
+  keep their values; each `# MANUAL` comment in `config.R` now says "WAIVER", names the source, the reason and `#51`.
+- **Premise check on the frozen code (the question the plan left open).** The kept copy of the record's ZIP
+  (`data/prereg/tic4206066_S110_prereg_final.zip`, plan 0028, read locally, no request) holds Python code for the rule. In
+  `s110_final.py`, `SENS_MIN = 0.95` and `MIN_POOL = 100` are named constants; the factor 3 appears only inline
+  (`tolerance_min=3 * s_tot`) and the 10 only inline (`len(lc["t"]) < 10`). So a parser would read two named constants and
+  scrape two inline numbers from source text. Not built: the ZIP is gitignored, so such a test would need `data/`, which CI
+  does not have, and a skip is not allowed. The values agree with the plan 0037 quote. Whether to build the parser anyway is
+  the owner's call.
+- **Tests (no dependence on `data/`).** `test-s110-score.R` test 5b: the comment block above the four settings contains
+  "WAIVER", "MANUAL", `#51` and the record's address, derived from `CONFIG$prereg_record_url` (not typed twice).
+  `test-pilot-record.R` (job counts): the `pilot_projection_jobs` line contains "WAIVER" and a `https://docs.github.com/` address.
+  Each was seen failing on a scratch edit (address removed), then green after restoring.
+- **#34 item d is RESOLVED, and the user-agent rename is dropped.** The comments of #34 record the inventory (2026-12-05) and the
+  re-key, rename and move as done; the two user-agent strings in `config.R` are deliberately unchanged, because changing a
+  config value would make fetch targets outdated. Only `scripts/migrate_issues_to_github.R:17` could remain, and the inventory
+  lists it as a one-off record: not changed here. This change does not close either issue.
+- Open for the owner: the docs.github.com address in the comment was not re-read in this change (no network); please confirm it.
