@@ -5,7 +5,7 @@
     Output
        [1] "stage"            "run"              "step"             "n_stars"         
        [5] "n_workers"        "seconds_sum"      "seconds_per_star" "bytes_in"        
-       [9] "bytes_out"        "timestamp_utc"    "git_sha"         
+       [9] "bytes_out"        "timestamp_utc"    "git_sha"          "source_hash"     
 
 ---
 

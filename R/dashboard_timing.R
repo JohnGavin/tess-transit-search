@@ -7,7 +7,8 @@
 #   seconds_sum = ms / 1000, bytes_in = bytes fetched until the page was ready.
 # One run label per cold load, so every run is kept, not just the median. A run
 # that produced no time (the page never became ready, or showed an error) is
-# recorded with an empty seconds_sum, never dropped.
+# recorded with an empty seconds_sum, never dropped. source_hash (R/dashboard_staleness.R) is a hash of the
+# dashboard sources the pages were timed on; it is what a later staleness check compares, not git_sha.
 
 DASHBOARD_TIMING_VERDICTS <- c("PASS", "FAIL", "INDETERMINATE")
 
@@ -43,7 +44,7 @@ read_dashboard_timing <- function(path) {
   res
 }
 
-dashboard_timing_rows <- function(res, git_sha, timestamp_utc) {
+dashboard_timing_rows <- function(res, git_sha, timestamp_utc, source_hash = NA_character_) {
   stamp <- gsub("[-:]", "", res$started_utc)
   rows <- list()
   for (p in res$pages) {
@@ -57,7 +58,7 @@ dashboard_timing_rows <- function(res, git_sha, timestamp_utc) {
         n_stars = NA_integer_, n_workers = NA_integer_,
         seconds_sum = as.numeric(ms) / 1000,
         bytes_in = as.numeric(r$bytes %||% NA_real_),
-        timestamp_utc = timestamp_utc, git_sha = git_sha
+        timestamp_utc = timestamp_utc, git_sha = git_sha, source_hash = source_hash
       )
     }
   }

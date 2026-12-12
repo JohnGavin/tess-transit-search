@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-12 (dashboard timing: staleness check on a hash of the sources; refs GitHub #9)
+
+### Completed
+- Plan 0041 got a dated revision section for three review points. F3: a commit id cannot date a timing (the recorder writes HEAD, and squash merges drop branch commit ids from main), so a timing row now records a SHA-256 (a 64-character fingerprint of file contents) of the dashboard sources. F4: the rule "fewer than 3 successful runs is INDETERMINATE" is dropped, because the unchanged judge `scripts/dashboard_timing_judge.mjs` already decides it; the 1 ms limit and no-time tests it listed as unwritten already exist in `test-dashboard-timing.R`. F5: the hashed set is all of `dashboard/` (lib, css, pages, includes, data files) except `dashboard/tests/` and build caches.
+- New `R/dashboard_staleness.R`: `dashboard_source_hash()`, `dashboard_timing_staleness()` (FRESH, STALE or INDETERMINATE; a missing, empty or unparseable recorded value, or two hashes in the newest batch, is INDETERMINATE) and `dashboard_staleness_exit()` (0, 1, 3). New command `scripts/check_dashboard_timing_fresh.R`. New `tests/testthat/test-dashboard-staleness.R`; seen red against a missing implementation, and again red (6 failures) against a copy that left css out of the hash and skipped the format check.
+- `plans/run_log.csv` gains a last column `source_hash` (`RUN_LOG_COLUMNS`, `run_log_row()`, `dashboard_timing_rows()`, `scripts/record_dashboard_timing.R`). New `read_run_log()` reads a log written before the column existed without a warning. The committed rows keep their old shape until rows are next appended.
+- The last timing (2026-10-29) gives INDETERMINATE (exit 3): no hash was recorded then. The re-time needs a real Chrome and the network, so it was not run; nothing was closed.
+- `VERSION` 0.1.6 to 0.1.7 (patch); the rendered `README.md` shows it and the new files.
+
 ## 2026-12-08 (review follow-up to the Sector 110 watch fix, PR #59)
 
 ### Completed
