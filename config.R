@@ -936,7 +936,7 @@ CONFIG_PILOT <- utils::modifyList(CONFIG_CCD_SEARCH, list(
 ))
 # Reported, not judged: the projected wall time of the sector at these numbers of concurrent jobs. The first is the
 # pilot's own number of shards (one home: pilot_shards); the other two are GitHub limits.
-CONFIG_PILOT$pilot_projection_jobs <- c(CONFIG_PILOT$pilot_shards, 20L, 256L) # MANUAL, WAIVER (2026-12-12, #51): 20 (free-plan concurrent jobs) and 256 (matrix limit) come from GitHub's prose page https://docs.github.com/en/actions/learn-github-actions/usage-limits-billing-and-administration (no data file; page not re-read on this date)
+CONFIG_PILOT$pilot_projection_jobs <- c(CONFIG_PILOT$pilot_shards, 20L, 256L) # MANUAL, WAIVER (2026-12-12, #51): 20 (free-plan concurrent jobs) and 256 (matrix limit) come from GitHub's prose page https://docs.github.com/en/actions/reference/limits (no data file; page read 2026-12-12: Free plan 20 concurrent jobs, 256 jobs per matrix)
 CONFIG_STAGES_PILOT <- list(
   list_file = CONFIG_STAGES$list_file,
   ccd_sample = c("ccd_training_file", "ccd_k"),
