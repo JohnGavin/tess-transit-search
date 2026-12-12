@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-12 (PR #61 CI fix: README file count; plan 0039 step 4)
+
+### Completed
+- `README.md` re-rendered from `README.qmd`: adding `plans/0039-s110-outstanding.md` made the project-structure count `plans/  (321 files)`, and `tests/testthat/test-readme-structure.R:29` failed against the stale `(320 files)`.
+- `plans/0039-s110-outstanding.md`: step 4 now disables both the watch and the daily staleness workflow; the premise line records the red test and its fix.
+- Version file 0.1.7 to 0.1.8 (patch); the rendered `README.md` shows it.
+
 ## 2026-12-10 (Sector 110 watch: staleness check, 30-minute limit, NA epoch cycle; GitHub #60)
 
 ### Completed

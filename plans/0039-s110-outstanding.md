@@ -21,7 +21,9 @@ external data.
 | Smaller: `GITHUB_ACTIONS` guard "is not a security control" comment | RESOLVED | workflow line 16; `scripts/s110_watch_ci.sh` lines 101-102 |
 | Beyond #60: 30-minute limit and staleness check (2026-12-08 run cancelled) | RESOLVED in the PR, not yet proven in production | commit d7c9a587; the first real test is the scheduled run of 2026-12-15 |
 
-PR #61: mergeable, `tests` check SUCCESS. Merge class C (touches `.github/workflows`): needs the owner's "merge". #60 closes on
+PR #61: mergeable. The `tests` check was RED at head 719771c: adding this plan file raised the `plans/` file count, and the README
+structure test failed (`plans/  (320 files)` vs `plans/  (321 files)`, test-readme-structure.R:29). Fixed by re-rendering README.md
+from README.qmd (version 0.1.8); it is green only once the checks on the new head finish. Merge class C (touches `.github/workflows`): needs the owner's "merge". #60 closes on
 merge (`Fixes #60`). Nothing else is left on #60.
 
 ## Premise check: #11
@@ -44,7 +46,8 @@ unobserved.) The only date in the record is 2027-02-28, by which a QLP file is e
    second PR sets `s110_score` TRUE in `config.R` (the fetch gate reads the last committed log row, plan 0037 note 2026-12-04).
 4. **Scoring run (plan 0037, no new plan needed):** run the unchanged pipeline; commit `plans/<s110_stem>_scores.csv`, the alias
    reweight, the sigma_obs sensitivity. Our outcome will be INDETERMINATE (too wide) by design; the informative parts are the log
-   score per source and the reweight. Disable the `s110-watch` workflow in this PR.
+   score per source and the reweight. Disable BOTH the `s110-watch` workflow and the daily `s110-watch-staleness` workflow in this PR: the staleness check has no
+   handling for a disabled watch and would go red every day.
 5. **Plan 0032 step 2 (after QLP target list exists):** null fetch, cutoff table, pre-registration file, committed and pushed.
    Needs the 8000-star QLP fetch, so it must run on a remote service, not the laptop (owner rule).
 6. **Plan 0032 step 3, after steps 4 and 5 are committed:** set `b110_step3` TRUE in its own commit; fetch B's light curve; write
