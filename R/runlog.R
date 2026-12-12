@@ -14,7 +14,8 @@ HF_READ_LOG_STAGE <- "1c-hf-read"
 
 RUN_LOG_COLUMNS <- c(
   "stage", "run", "step", "n_stars", "n_workers", "seconds_sum",
-  "seconds_per_star", "bytes_in", "bytes_out", "timestamp_utc", "git_sha"
+  "seconds_per_star", "bytes_in", "bytes_out", "timestamp_utc", "git_sha",
+  "source_hash"
 )
 
 # Seconds from tar_make output: sums every "ended pipeline [1m 2.3s, ...]"
@@ -39,14 +40,15 @@ parse_tar_wall_seconds <- function(lines) {
 
 run_log_row <- function(stage, run, step, n_stars, n_workers, seconds_sum,
                         bytes_in = NA_real_, bytes_out = NA_real_,
-                        timestamp_utc, git_sha) {
+                        timestamp_utc, git_sha, source_hash = NA_character_) {
   tibble::tibble(
     stage = stage, run = run, step = step,
     n_stars = as.integer(n_stars), n_workers = as.integer(n_workers),
     seconds_sum = seconds_sum,
     seconds_per_star = if (isTRUE(n_stars > 0)) seconds_sum / n_stars else NA_real_,
     bytes_in = as.numeric(bytes_in), bytes_out = as.numeric(bytes_out),
-    timestamp_utc = timestamp_utc, git_sha = git_sha
+    timestamp_utc = timestamp_utc, git_sha = git_sha,
+    source_hash = as.character(source_hash)
   )
 }
 
@@ -92,17 +94,19 @@ build_run_log_rows <- function(stage, run, n_workers, manifest, summary,
   dplyr::bind_rows(rows)
 }
 
+# Read the run-log CSV with the text columns kept as text. Only columns the file has get a class, so a log written
+# before a column was added (source_hash) reads without a warning; that column is then absent, not NA-filled.
+read_run_log <- function(csv) {
+  header <- names(utils::read.csv(csv, nrows = 0L, check.names = FALSE))
+  text <- c("stage", "run", "step", "git_sha", "timestamp_utc", "source_hash")
+  cls <- stats::setNames(rep("character", sum(header %in% text)), header[header %in% text])
+  utils::read.csv(csv, stringsAsFactors = FALSE, colClasses = cls)
+}
+
 # Append rows to the CSV; refuses to overwrite an existing (stage, run).
 # Rewrites the derived parquet from the whole CSV.
 append_run_log <- function(rows, csv, parquet_dir) {
-  old <- if (file.exists(csv)) {
-    utils::read.csv(csv, stringsAsFactors = FALSE,
-                    colClasses = c(stage = "character", run = "character",
-                                   git_sha = "character",
-                                   timestamp_utc = "character"))
-  } else {
-    NULL
-  }
+  old <- if (file.exists(csv)) read_run_log(csv) else NULL
   key <- paste(rows$stage, rows$run)
   if (!is.null(old) && any(paste(old$stage, old$run) %in% key)) {
     cli::cli_abort(c(
