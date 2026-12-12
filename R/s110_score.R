@@ -221,13 +221,17 @@ s110_score <- function(src, observed, period_d, cfg) {
     return(c(s110_status("no_data", observed$reason), list(scores = s110_indeterminate_row(example, sector, observed$reason))))
   }
   obs <- observed$obs
-  have <- is.finite(obs$t_obs)
+  # a row with no cycle number never reaches scoring (`cycle == NA` would give all-NA junk rows); the epoch's own is reported below
+  have <- is.finite(obs$t_obs) & !is.na(obs$cycle)
   scores <- if (any(have)) s110_score_all(src$forecasts, src$components, obs[have, , drop = FALSE], cfg, period_d) else s110_empty_scores()
   ep <- obs[obs$kind == "epoch", , drop = FALSE]
   extra <- list()
   for (i in seq_len(nrow(ep))) {
     if (!is.finite(ep$t_obs[i])) {
       extra[[length(extra) + 1L]] <- s110_indeterminate_row(example, sector, paste("Sector 110 has no sector epoch:", ep$status[i]))
+    } else if (is.na(ep$cycle[i])) {
+      # the fit across all sectors failed, so the epoch row has no cycle number (plan 0037, dated note of 2026-12-10; GitHub #60)
+      extra[[length(extra) + 1L]] <- s110_indeterminate_row(example, sector, "the sector epoch has no cycle number (the fit across all sectors gave none)")
     } else if (!any(src$forecasts$source == "ours" & src$forecasts$cycle == ep$cycle[i])) {
       extra[[length(extra) + 1L]] <- s110_indeterminate_row(example, sector,
                                                              sprintf("the sector epoch's cycle %d has no forecast of ours", ep$cycle[i]))
@@ -245,6 +249,10 @@ s110_sensitivity <- function(src, observed, period_d, cfg) {
   }
   ep <- observed$obs[observed$obs$kind == "epoch" & is.finite(observed$obs$t_obs), , drop = FALSE]
   if (nrow(ep) == 0L) {
+    return(empty)
+  }
+  # no cycle number (the fit across all sectors failed): nothing to rescore (GitHub #60)
+  if (is.na(ep$cycle[1])) {
     return(empty)
   }
   s <- src$forecasts$scale_s[src$forecasts$source == "ours" & src$forecasts$cycle == ep$cycle[1]]
@@ -328,6 +336,11 @@ s110_reweight <- function(src, observed, cfg, cfg_s110) {
     return(no("INDETERMINATE", "Sector 110 has no sector epoch with a time"))
   }
   cy <- ep$cycle[1]
+  # the epoch's own cycle is NA when the fit across all sectors failed: `cycle == cy` would be NA and the table below would have a
+  # zero-length shift (plan 0037, dated note of 2026-12-10; GitHub #60)
+  if (is.na(cy)) {
+    return(no("INDETERMINATE", "the sector epoch has no cycle number (the fit across all sectors gave none)"))
+  }
   # an NA cycle among our frozen components makes `cycle == cy` NA, which would keep an all-NA row for that alias: refuse
   if (anyNA(src$components$cycle[src$components$source == "ours"])) {
     return(no("INDETERMINATE", "a frozen component of ours has an NA cycle: the epoch's cycle and the alias periods are not defined"))

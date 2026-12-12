@@ -316,9 +316,10 @@ ci_script <- function() file.path(project_root, "scripts", "s110_watch_ci.sh")
 #                it prints "<author>\t<title>" lines, which is what the script asks for) and REFUSES --search
 #   create:      the exit status of `gh issue create`; list_fail: `gh issue list` fails
 #   files:       the title and body files the probe step leaves in RUNNER_TEMP for the issue step (NULL: not there)
+#   mktemp_fail: TRUE puts a `mktemp` that exits 1 first on PATH (the status file cannot be made)
 run_ci <- function(mode, probe = 0L, issue_fail = FALSE, issues = character(), create = 0L, list_fail = FALSE,
                    files = list(title = "A title", body = "A body"), wrote = "exit", stale = NULL, runner_temp = TRUE,
-                   tmp_dir = NULL, actions = TRUE) {
+                   tmp_dir = NULL, actions = TRUE, mktemp_fail = FALSE) {
   stubs <- withr::local_tempdir(.local_envir = parent.frame())
   tmp <- if (is.null(tmp_dir)) file.path(stubs, "runner_tmp") else tmp_dir
   dir.create(tmp, showWarnings = FALSE)
@@ -354,6 +355,10 @@ run_ci <- function(mode, probe = 0L, issue_fail = FALSE, issues = character(), c
                "    exit 0 ;;",
                "  'issue create'*) echo https://example.invalid/issues/1; exit \"$STUB_CREATE\" ;;",
                "esac", "exit 98"), file.path(stubs, "gh"))
+  if (mktemp_fail) {
+    writeLines(c("#!/bin/sh", "echo 'stub mktemp: refused' >&2", "exit 1"), file.path(stubs, "mktemp"))
+    Sys.chmod(file.path(stubs, "mktemp"), "0755")
+  }
   Sys.chmod(file.path(stubs, c("Rscript", "gh")), "0755")
   # a local run has no RUNNER_TEMP: it is set empty here (the script treats empty as unset) and TMPDIR points at a fresh folder
   temp_env <- if (runner_temp) paste0("RUNNER_TEMP=", tmp) else c("RUNNER_TEMP=", paste0("TMPDIR=", tmp))
@@ -559,7 +564,7 @@ test_that("issue: an unreadable list, missing or empty title and body files, and
 
 wf_path <- function() file.path(project_root, ".github", "workflows", "s110-watch.yml")
 
-test_that("the workflow: weekly schedule plus workflow_dispatch, a stated reason, hosted-ok, small timeout, cancel-in-progress", {
+test_that("the workflow: weekly schedule plus workflow_dispatch, a stated reason, hosted-ok, a bounded timeout, cancel-in-progress", {
   wf <- yaml::read_yaml(wf_path())
   trig <- ci_budget_trigger_block(wf)
   expect_setequal(trig$names, c("schedule", "workflow_dispatch"))
@@ -569,7 +574,8 @@ test_that("the workflow: weekly schedule plus workflow_dispatch, a stated reason
   expect_true(ci_budget_schedule_ok(lines))
   expect_equal(nrow(ci_budget_check(wf_path())), 0L)
   job <- wf$jobs[[1]]
-  expect_lte(job[["timeout-minutes"]], 10)
+  # 30 minutes: the 2026-12-08 scheduled run was cancelled at 10 inside "Install R"; the probe takes seconds, so the limit stays small
+  expect_identical(job[["timeout-minutes"]], 30L)
   expect_true(isTRUE(wf$concurrency[["cancel-in-progress"]]))
 })
 
@@ -787,4 +793,41 @@ test_that("scripts/s110_watch_issue.R: the namespaces its functions use are with
   sourced <- unlist(regmatches(issue_script, gregexpr("source\\(\"R/[A-Za-z0-9_]+\\.R\"\\)", issue_script)))
   expect_length(sourced, 1L)
   expect_identical(setdiff(r$files, basename(gsub("source\\(\"|\"\\)", "", sourced))), character(0))
+})
+
+test_that("probe: a folder, a leftover file or a status file that cannot be made or removed is exit 3 (never 1, which means absent), no result=present or absent (GitHub #60)", {
+  # (a) mkdir fails: RUNNER_TEMP lies beneath a regular file
+  d <- withr::local_tempdir()
+  blocker <- file.path(d, "a_file")
+  writeLines("x", blocker)
+  a <- run_ci("probe", probe = 1L, files = list(), tmp_dir = file.path(blocker, "sub"))
+  expect_identical(a$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", a$output)))
+  expect_match(paste(a$out, collapse = "\n"), "INDETERMINATE", fixed = TRUE)
+  # (b) mktemp fails
+  b <- run_ci("probe", probe = 1L, files = list(), mktemp_fail = TRUE)
+  expect_identical(b$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", b$output)))
+  expect_match(paste(b$out, collapse = "\n"), "INDETERMINATE", fixed = TRUE)
+  # (d) leftover files in a folder that cannot be written: `rm -f` fails, still exit 3
+  # control: the same call in a writable folder is absent (exit 0), so the reds above can be told from a pass
+  ok <- run_ci("probe", probe = 1L, files = list())
+  expect_identical(ok$status, 0L)
+  expect_identical(ok$output, "result=absent")
+  skip_if(identical(Sys.info()[["user"]], "root"), "root can remove files from a read-only folder")
+  ro <- file.path(d, "ro")
+  dir.create(ro)
+  writeLines("old", file.path(ro, "s110_title.txt"))
+  Sys.chmod(ro, "0555")
+  withr::defer(Sys.chmod(ro, "0755"))
+  r <- run_ci("probe", probe = 1L, files = list(), tmp_dir = ro)
+  expect_identical(r$status, 3L)
+  expect_false(any(grepl("result=(present|absent)", r$output)))
+})
+
+test_that("issue: GITHUB_ACTIONS=true with RUNNER_TEMP empty is exit 3 and opens nothing (GitHub #60)", {
+  r <- run_ci("issue", runner_temp = FALSE, actions = TRUE)
+  expect_identical(r$status, 3L)
+  expect_identical(grep("^issue create", r$calls), integer())
+  expect_match(paste(r$out, collapse = "\n"), "RUNNER_TEMP", fixed = TRUE)
 })

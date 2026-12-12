@@ -369,3 +369,19 @@ Nothing above this heading is edited. Each note is dated and only appended.
    `ours` component has an NA cycle. Before, an NA on the epoch's own cycle made `cycle == cy` NA, kept an all-NA row for that alias,
    dropped the alias from the period check, and gave status `ok` with every posterior weight NA. The test now has the NA on the epoch's
    cycle (903) as well as on another cycle (907).
+
+### 2026-12-10: a staleness check for the watch, a longer time limit, and an NA cycle is INDETERMINATE (GitHub #60)
+
+1. **The watch's time limit is 30 minutes (was 10).** The only scheduled run of 2026-12-08 was cancelled at exactly 10 minutes inside the
+   "Install R" step, before it probed anything, and nothing said a week had been missed.
+2. **A staleness check.** `scripts/s110_watch_staleness.R`, run daily by `.github/workflows/s110-watch-staleness.yml` (a file of its own,
+   so it does not count itself as a run of the watch), asks `gh` for the newest scheduled runs of the watch and is red when the last
+   one that completed and was a real run is more than 8 days old (the number lives only in `CONFIG_S110_STALENESS` in `config.R`).
+   Cancelled, `timed_out`, `startup_failure` and `skipped` runs are not real runs. Exit 0 fresh, 1 stale, 3 could not decide (`gh`
+   failed, a reply was unreadable, the list is as long as its limit, or the watch is younger than the limit with no real run). It opens
+   no issue. Only runs started by the schedule count, so a manual dispatch does not clear a red check.
+3. **An epoch row with no cycle number is INDETERMINATE, never an error.** When the fit across all sectors fails, the epoch row's cycle
+   is NA. `s110_score()` kept the row out of scoring (it had given all-NA junk rows) and reports one INDETERMINATE epoch row;
+   `s110_reweight()` returns INDETERMINATE; `s110_sensitivity()` returns its empty table.
+4. **The CI wrapper never turns "could not decide" into "absent".** A folder that cannot be made, leftover files that cannot be removed,
+   or a status file that `mktemp` cannot make is exit 3 (red), not the exit 1 that `set -e` would give (1 means absent).
