@@ -38,7 +38,7 @@ sha <- tryCatch(
   warning = function(w) NA_character_
 )
 now <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-rows <- dashboard_timing_rows(res, git_sha = sha, timestamp_utc = now)
+rows <- dashboard_timing_rows(res, git_sha = sha, timestamp_utc = now, source_hash = dashboard_source_hash(root))
 if (dry_run) {
   print(as.data.frame(rows[, c("run", "step", "seconds_sum", "bytes_in")]), row.names = FALSE)
 } else {

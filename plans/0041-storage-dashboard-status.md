@@ -150,6 +150,38 @@ rate. A term with no entry gets an entry first (same commit), through the repo's
 3. Does the owner want #5's "sector" reading kept as written, or amended to "one detector" (a charter change, so the owner's
    decision, as for the 2026-11-14 amendment)?
 
+## Revision 2026-12-12: the staleness test in Step 2 (review points F3, F4, F5)
+
+A review of this plan found Step 1 sound and Step 2's staleness test wrong in three ways. The original text above is kept
+as written; where it disagrees with this section, this section governs.
+
+- **F3 (supersedes Step 2 item 1, and the first row of "Tests that must fail first"):** the recorder writes the commit it
+  runs on (`git rev-parse HEAD`), not the newest dashboard commit, and a squash merge drops a branch's commit ids from
+  main (the id `80759ada0bad` in the 2026-10-29 rows is not in the repository). So a commit id cannot say whether the
+  dashboard changed. A timing row now records a SHA-256 (a 64-character fingerprint of file contents) of the dashboard
+  sources, in a new last column `source_hash` of `plans/run_log.csv`, and the check compares it with the hash of the
+  sources now. FRESH = same hash; STALE = different hash; INDETERMINATE (exit 3) = the recorded value is missing, empty,
+  not a 64-character lower-case hex string, or the newest batch holds two different hashes. It is never a pass or a fail.
+  Code: `R/dashboard_staleness.R`; command: `scripts/check_dashboard_timing_fresh.R`; tests:
+  `tests/testthat/test-dashboard-staleness.R`.
+- **F4 (supersedes Step 2 item 3's clause "a page with fewer than 3 successful runs is INDETERMINATE", and the third row of
+  the test table):** dropped. The unchanged judge `scripts/dashboard_timing_judge.mjs` already decides it ("the verdict
+  holds whatever they took", around line 63), and a second rule here would contradict it. The other two tests the table
+  listed as "not yet written" already exist: the 1 ms limit (`test-dashboard-timing.R`, "an impossible limit gives 1": the
+  harness exits 1 and prints `verdict: FAIL` on `--limit star=1`) and "no time" (the same test file: a page that never
+  becomes ready gives exit 3 and `verdict: INDETERMINATE`; a run with no time is kept with an empty value). The staleness
+  check does not look at run counts: it dates a timing, it does not judge it.
+- **F5:** the hashed source set is every file under `dashboard/` except `dashboard/tests/`, the Quarto cache
+  (`.quarto/`), the artifact build output (`_artifact/`, `_site/`) and `*.quarto_ipynb`. That covers `dashboard/lib/`,
+  `dashboard/css/`, every `.qmd`, the includes (`_head.html`, `_nav.html` and the other `_*` files), `glossary.json` and
+  `catalogue.csv`, not only `lib/` and `*.qmd`. A test changes one css file and sees the hash change.
+
+Applied to the existing last timing (2026-10-29, nine rows): INDETERMINATE (exit 3). Those rows were written before the
+column existed, so no source hash was recorded, and the commit id they carry cannot be compared (F3). It is not STALE,
+because nothing recorded can show the sources differ; it is not FRESH. The next timing run (needs the owner, Step 2 item
+2) records the hash, after which the check gives FRESH or STALE. The `source_hash` column is added to the file the first
+time rows are appended; the committed rows are not rewritten by this revision.
+
 ## Results
 
 Not yet run.
