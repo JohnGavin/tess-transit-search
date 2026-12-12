@@ -5,7 +5,26 @@
 ### Completed
 - `README.md` re-rendered from `README.qmd`: adding `plans/0039-s110-outstanding.md` made the project-structure count `plans/  (321 files)`, and `tests/testthat/test-readme-structure.R:29` failed against the stale `(320 files)`.
 - `plans/0039-s110-outstanding.md`: step 4 now disables both the watch and the daily staleness workflow; the premise line records the red test and its fix.
-- Version file 0.1.7 to 0.1.8 (patch); the rendered `README.md` shows it.
+- Version file 0.1.8 to 0.1.9 (patch, after merging origin/main); the rendered `README.md` shows it.
+
+## 2026-12-12 (dashboard timing: staleness check on a hash of the sources; refs GitHub #9)
+
+### Completed
+- Plan 0041 got a dated revision section for three review points. F3: a commit id cannot date a timing (the recorder writes HEAD, and squash merges drop branch commit ids from main), so a timing row now records a SHA-256 (a 64-character fingerprint of file contents) of the dashboard sources. F4: the rule "fewer than 3 successful runs is INDETERMINATE" is dropped, because the unchanged judge `scripts/dashboard_timing_judge.mjs` already decides it; the 1 ms limit and no-time tests it listed as unwritten already exist in `test-dashboard-timing.R`. F5: the hashed set is all of `dashboard/` (lib, css, pages, includes, data files) except `dashboard/tests/` and build caches.
+- New `R/dashboard_staleness.R`: `dashboard_source_hash()`, `dashboard_timing_staleness()` (FRESH, STALE or INDETERMINATE; a missing, empty or unparseable recorded value, or two hashes in the newest batch, is INDETERMINATE) and `dashboard_staleness_exit()` (0, 1, 3). New command `scripts/check_dashboard_timing_fresh.R`. New `tests/testthat/test-dashboard-staleness.R`; seen red against a missing implementation, and again red (6 failures) against a copy that left css out of the hash and skipped the format check.
+- `plans/run_log.csv` gains a last column `source_hash` (`RUN_LOG_COLUMNS`, `run_log_row()`, `dashboard_timing_rows()`, `scripts/record_dashboard_timing.R`). New `read_run_log()` reads a log written before the column existed without a warning. The committed rows keep their old shape until rows are next appended.
+- The last timing (2026-10-29) gives INDETERMINATE (exit 3): no hash was recorded then. The re-time needs a real Chrome and the network, so it was not run; nothing was closed.
+- `VERSION` 0.1.7 to 0.1.8 (patch); the rendered `README.md` shows it and the new files.
+- Review follow-up (roborev job 17141): the hashed list now comes from `git ls-files` (tracked plus new files that are not ignored), so ignored render output and `.DS_Store` no longer change the hash, tracked files deleted on disk are dropped, and a folder git cannot list gives INDETERMINATE. The rename test now asserts that the hash changes.
+
+## 2026-12-12 (hand-entered constants: recorded waivers and tests; refs GitHub #51 and #34)
+
+### Completed
+- `config.R`: the `# MANUAL` comments for the four-outcome constants (3, 0.95, 10, 100) and for `pilot_projection_jobs` (20 and 256) are now recorded waivers (a waiver is a decision to keep a hand-typed value, with its reason and the address of its documentation). Each names the source, the reason and `#51`. Values unchanged.
+- Premise check: the kept copy of the pre-registered record's ZIP has Python code with `SENS_MIN = 0.95` and `MIN_POOL = 100` as named constants, but 3 and 10 only inline; the ZIP is gitignored, so no parser test could run in CI. Waiver chosen; building a parser is left to the owner.
+- Tests, each seen red on a scratch edit and green after: `test-s110-score.R` 5b (the comment block holds the record's address, derived from `CONFIG$prereg_record_url`, plus WAIVER and `#51`); `test-pilot-record.R` job-count test (the line holds WAIVER and a docs.github.com address). Red: `TOTALS failed=4` before the config edit, `failed=2` with the addresses removed; green `failed=0`.
+- `plans/0040-manual-constants-and-rename.md`: dated revision note; #34 item d recorded as resolved, the user-agent rename dropped. Neither issue is closed here.
+- Version file 0.1.6 to 0.1.7 (patch); the rendered `README.md` shows it.
 
 ## 2026-12-10 (Sector 110 watch: staleness check, 30-minute limit, NA epoch cycle; GitHub #60)
 
@@ -15,7 +34,7 @@
 - `R/s110_score.R`: an epoch row with an NA cycle (the fit across all sectors failed) is INDETERMINATE in `s110_score()` (the row never reaches scoring), `s110_reweight()` and `s110_sensitivity()`, not an error.
 - `scripts/s110_watch_ci.sh`: a folder that cannot be made, leftovers that cannot be removed, or a status file `mktemp` cannot make is exit 3, never exit 1 (absent).
 - Tests: 6k (score), wrapper cases for mkdir, rm, mktemp and an empty `RUNNER_TEMP`, and a new file for the staleness check; each was made red once on purpose and restored.
-- `plans/0037-s110-scoring.md`: dated note 2026-12-10. Version file 0.1.6 to 0.1.7 (patch); the rendered `README.md` shows it.
+- `plans/0037-s110-scoring.md`: dated note 2026-12-10. The version bump for this PR (0.1.8 to 0.1.9) is in the 2026-12-12 entry above.
 
 ## 2026-12-08 (review follow-up to the Sector 110 watch fix, PR #59)
 
