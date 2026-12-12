@@ -152,7 +152,7 @@ test_that("appending to a log written before the column existed keeps the old ro
 })
 
 test_that("the committed run log gives INDETERMINATE for its last timing: no hash was recorded in 2026-10", {
-  skip_if(!file.exists(file.path(project_root, CONFIG$run_log_csv)), "no run log")
+  expect_true(file.exists(file.path(project_root, CONFIG$run_log_csv)))
   log <- read_run_log(file.path(project_root, CONFIG$run_log_csv))
   r <- dashboard_timing_staleness(log[log$timestamp_utc <= "2026-10-29T23:59:59Z", ], HASH_A)
   expect_identical(r$status, "INDETERMINATE")
