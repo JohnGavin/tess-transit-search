@@ -91,6 +91,46 @@ test_that("the preflight refuses a full disk, a switched-on step 3 and an existi
   expect_error(go(), "already")
 })
 
+test_that("the step-2 disk threshold is the footprint of one shard on a runner, not the laptop's 20 GB", {
+  job <- CONFIG_B110_STEP2
+  plans <- file.path(project_root, "plans")
+  n <- s2_stage("b110")$b110_n
+  rec <- utils::read.csv(file.path(plans, "ccd_slice_run.csv"))
+  bytes <- rec$value[rec$quantity == "file_bytes_mean"]
+  got <- b110_step2_min_free_gib(job, n, plans)
+  expect_equal(got, ceiling(n / job$b110_step2_shards) * bytes * job$b110_step2_disk_copies / 1024^3)
+  expect_lt(got, 14e9 / 1024^3) # the SSD GitHub documents for a standard hosted runner
+  expect_null(job$b110_step2_min_free_gib) # derived, never typed
+  job$b110_step2_size_quantity <- "no_such_quantity"
+  expect_error(b110_step2_min_free_gib(job, n, plans), "no_such_quantity")
+})
+
+test_that("a fetch job checks free disk before anything else", {
+  skip_on_os("windows")
+  # a stand-in `df` sets the free space. No network: with enough space the job stops at the missing target list.
+  run <- function(free_kib) {
+    bin <- withr::local_tempdir()
+    df <- file.path(bin, "df")
+    writeLines(c("#!/bin/sh", "echo 'Filesystem 1024-blocks Used Available Capacity Mounted-on'",
+                 sprintf("echo 'fake 99999999 1 %.0f 1%% /'", free_kib)), df)
+    Sys.chmod(df, "755")
+    res <- withr::with_envvar(
+      c(PATH = paste(bin, Sys.getenv("PATH"), sep = .Platform$path.sep), B110_LIST_SHA256 = ""),
+      processx::run(file.path(R.home("bin"), "Rscript"),
+                    c("--vanilla", file.path(project_root, "scripts", "b110_step2.R"), "--phase=fetch", "--shard=1"),
+                    error_on_status = FALSE, timeout = 300)
+    )
+    list(status = res$status, text = paste(res$stdout, res$stderr))
+  }
+  low <- run(1024) # 1 MiB
+  expect_identical(low$status, 3L)
+  expect_match(low$text, "Not enough free disk")
+  enough <- run(50 * 1024^2) # 50 GiB
+  expect_identical(enough$status, 3L)
+  expect_match(enough$text, "target list")
+  expect_no_match(enough$text, "Not enough free disk")
+})
+
 test_that("a slow or incomplete fetch stops the shard", {
   dir <- withr::local_tempdir()
   cf <- s2_cfgs(n = 8L)
@@ -217,6 +257,8 @@ test_that("the workflow is started by hand only, can write nothing and fetches o
   code <- paste(grep("^\\s*#", readLines(workflow_path()), value = TRUE, invert = TRUE), collapse = "\n")
   expect_identical(ci_budget_trigger_block(wf)$names, "workflow_dispatch")
   expect_identical(wf$permissions, list(contents = "read"))
+  # a second dispatch waits; it must not cancel a run hours into its shards
+  expect_identical(wf$concurrency, list(group = "b110-step2", "cancel-in-progress" = FALSE))
   expect_false(any(vapply(wf$jobs, function(j) !is.null(j$permissions), logical(1))))
   expect_false(grepl("secrets\\.|GH_TOKEN|github\\.token|git (commit|push)|HF_TOKEN", code))
   expect_identical(names(wf$jobs), c("preflight", "fetch", "stats", "combine"))

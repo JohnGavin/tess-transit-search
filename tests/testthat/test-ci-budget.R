@@ -70,6 +70,22 @@ test_that("a workflow with no trigger block or no jobs is reported, not passed",
   expect_true("runs-on" %in% ci_budget_check(f)$rule)
 })
 
+test_that("cancel-in-progress: false is allowed only for a dispatch-only workflow with a `# no-cancel-ok:` reason", {
+  f <- withr::local_tempfile(fileext = ".yml")
+  rules <- function(marker = "# no-cancel-ok: a cancelled run loses hours", on = "  workflow_dispatch:",
+                    conc = c("  group: x", "  cancel-in-progress: false")) {
+    writeLines(c("name: x", "on:", on, marker, "concurrency:", conc, "jobs:", "  a:", "    # hosted-ok: public repo",
+                 "    runs-on: ubuntu-24.04", "    timeout-minutes: 5"), f)
+    ci_budget_check(f)$rule
+  }
+  expect_identical(rules(), character())
+  expect_identical(rules(marker = "# a comment"), "concurrency")
+  expect_identical(rules(marker = "# no-cancel-ok: short"), "concurrency")
+  expect_identical(rules(marker = "# no-cancel-ok: <reason>"), "concurrency")
+  expect_identical(rules(on = c("  workflow_dispatch:", "  pull_request:", "    branches: [main]")), "concurrency")
+  expect_identical(rules(conc = "  cancel-in-progress: false"), "concurrency") # no group: nothing waits
+})
+
 test_that("a schedule trigger is allowed only with a `# schedule-ok: <reason>` comment line that has a reason", {
   expect_equal(nrow(ci_budget_check(fx("pass-schedule-ok.yml"))), 0L)
   none <- ci_budget_check(fx("fail-schedule.yml"))

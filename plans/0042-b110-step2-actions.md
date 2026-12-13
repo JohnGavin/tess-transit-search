@@ -76,3 +76,22 @@ Tests in `tests/testthat/test-b110-step2.R` were run first with no code (9 error
 a `confirm_gate` symbol in the step-2 code, a `push` trigger). The files were restored byte for byte. The comparison with
 the `_targets.R` commands agrees on every column except the statistic's run time `seconds`.
 `tar_outdated()` was not measured against a store; no existing target command, `R/` file or `CONFIG` stage changed.
+
+### 2026-12-13: runner disk gate, fetch jobs checked, no cancel on a second start
+
+No run was started and nothing was fetched. No setting or rule of plan 0032 changes.
+
+1. **The disk gate on a runner is not plan 0032's 20 GB.** The stop rule and the uncertainty above name 20 GB. Plan 0032
+   set that figure for a `tar_make()` on the laptop: it guards a machine that keeps a store and other work. A hosted
+   runner is thrown away after its job and holds one shard, and GitHub documents 14 GB of SSD for a standard one, so
+   the laptop figure would likely stop every run. `b110_step2_min_free_gib()` now derives the figure: the stars of one
+   shard (`b110_n` over `b110_step2_shards`), times `file_bytes_mean` of `plans/ccd_slice_run.csv` (the downloaded FITS
+   file of one star, plan 0019), times `b110_step2_disk_copies` of `CONFIG_B110_STEP2` (the items file and one staged
+   copy of it). That is about 2.7 GiB. It is a generous bound: the reduced light curves a job keeps are a part of each
+   file, and plan 0032 expected about 0.6 MB a file at 200 s. The size of a Sector 110 file is not known.
+2. **Every fetch job checks its own disk**, not only the preflight's runner.
+3. **A second start waits.** The workflow cancelled a running run when a second one was started, losing its finished
+   shards. `cancel-in-progress` is now false. `tests/testthat/helper-ci-budget.R` allows that only for a workflow started
+   by hand, with a concurrency group and a `# no-cancel-ok: <reason>` line.
+
+The real free space on a runner after the Nix restore is still not measured; the first run prints it.

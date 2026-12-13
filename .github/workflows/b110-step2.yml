@@ -19,9 +19,10 @@ on:
 permissions:
   contents: read
 
+# no-cancel-ok: a second dispatch must wait, not throw away hours of finished shards
 concurrency:
   group: b110-step2
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   preflight:

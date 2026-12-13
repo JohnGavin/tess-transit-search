@@ -39,6 +39,26 @@ b110_step2_guard <- function(stars, ex, claims_tic) {
   invisible(TRUE)
 }
 
+# The free disk, in GiB, a runner needs for one shard of the `n` sampled stars: CONFIG_B110_STEP2 `job`, and the recorded
+# size of one star's file in `plans_dir`.
+b110_step2_min_free_gib <- function(job, n, plans_dir) {
+  path <- file.path(plans_dir, job$b110_step2_size_record)
+  rec <- utils::read.csv(path)
+  bytes <- rec$value[rec$quantity == job$b110_step2_size_quantity]
+  if (length(bytes) != 1L || !is.finite(bytes) || bytes <= 0) {
+    cli::cli_abort(c("x" = "No single positive {job$b110_step2_size_quantity} row in {.file {path}}."))
+  }
+  ceiling(n / job$b110_step2_shards) * bytes * job$b110_step2_disk_copies / 1024^3
+}
+
+# Stops when less than `min_free_gib` is free, or when the free space is unknown.
+b110_step2_disk <- function(free_bytes, min_free_gib) {
+  if (length(free_bytes) != 1L || !is.finite(free_bytes) || free_bytes < min_free_gib * 1024^3) {
+    cli::cli_abort(c("x" = "Not enough free disk: {round(free_bytes / 1024^3, 1)} GiB free, {round(min_free_gib, 2)} GiB needed."))
+  }
+  invisible(TRUE)
+}
+
 # The checks made before any light curve is fetched: the switch, no step-2 file already committed, free disk, and the target
 # list (downloaded here, once). Returns list(list_path, sha256, n_list, n_sample).
 b110_step2_preflight <- function(dir, claims_tic, ex, cfgs, download_fn = download_target_list, free_bytes, min_free_gib,
@@ -52,10 +72,8 @@ b110_step2_preflight <- function(dir, claims_tic, ex, cfgs, download_fn = downlo
   if (length(there) > 0L) {
     cli::cli_abort(c("x" = "Step 2 files already exist and are write-once: {basename(there)}."))
   }
-  if (length(free_bytes) != 1L || !is.finite(free_bytes) || free_bytes < min_free_gib * 1024^3) {
-    cli::cli_abort(c("x" = "Not enough free disk: {round(free_bytes / 1024^3, 1)} GiB free, {min_free_gib} GiB needed."))
-  }
-  url <- sprintf(cfgs$cfg_confirm_fresh$confirm_target_list_pattern, cfg_b110$b110_sector)
+  b110_step2_disk(free_bytes, min_free_gib)
+  url <-sprintf(cfgs$cfg_confirm_fresh$confirm_target_list_pattern, cfg_b110$b110_sector)
   path <- download_fn(url, dir)
   stars <- b110_step2_stars(path, claims_tic, ex, cfg_b110, cfgs$cfg_confirm_fresh)
   list(list_path = path, sha256 = file_sha256(path), n_list = nrow(read_target_list(path)), n_sample = nrow(stars))

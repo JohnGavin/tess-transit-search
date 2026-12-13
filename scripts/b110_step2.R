@@ -58,11 +58,16 @@ status <- tryCatch({
       bind_rows(lapply(paths, readRDS))
     }
 
-    if (phase == "preflight") {
+    # the two phases that fetch check this runner's disk before they download anything
+    if (phase %in% c("preflight", "fetch")) {
       free <- free_disk_bytes(".")
-      message(sprintf("free disk: %.1f GiB", free / 1024^3))
-      pre <- b110_step2_preflight(sub_dir("list"), claims, ex, cfgs, free_bytes = free,
-                                  min_free_gib = job$b110_step2_min_free_gib, plans_dir = CONFIG$plans_dir)
+      need <- b110_step2_min_free_gib(job, cfgs$cfg_b110$b110_n, CONFIG$plans_dir)
+      message(sprintf("free disk: %.1f GiB; needed: %.2f GiB", free / 1024^3, need))
+    }
+
+    if (phase == "preflight") {
+      pre <- b110_step2_preflight(sub_dir("list"), claims, ex, cfgs, free_bytes = free, min_free_gib = need,
+                                  plans_dir = CONFIG$plans_dir)
       message(sprintf("target list: %d stars, sha256 %s; sample %d", pre$n_list, pre$sha256, pre$n_sample))
       out <- Sys.getenv("GITHUB_OUTPUT")
       if (nzchar(out)) {
@@ -70,6 +75,7 @@ status <- tryCatch({
             sprintf("list_sha256=%s\n", pre$sha256), file = out, sep = "", append = TRUE)
       }
     } else if (phase == "fetch") {
+      b110_step2_disk(free, need)
       all_stars <- stars()
       mine <- b110_step2_slice(all_stars, shard, job$b110_step2_shards)
       items <- b110_step2_fetch(mine, nrow(all_stars), ex, claims, cfgs$cfg_fetch, cfgs, job$b110_step2_workers,
