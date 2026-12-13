@@ -184,4 +184,46 @@ time rows are appended; the committed rows are not rewritten by this revision.
 
 ## Results
 
-Not yet run.
+Run 2026-12-13 (13:35 UTC). The site was built with `scripts/build_dashboard.R` (build checks passed) and timed with the
+unchanged `scripts/time_dashboard.mjs` and limits: 3 cold loads per page (fresh headless Chrome profile, empty cache),
+real Hugging Face and jsDelivr. Times are milliseconds to the first chart or table. The values are recorded in
+`plans/run_log.csv`: stage `dashboard`, steps `page:*` (run labels `dashboard-timing-20261213T133530Z-r1` to `-r3`), and
+stage `plan0041`, step `retime` (wall seconds of the timing run; the run count, 9, is in the run label because the log
+has no column for it).
+
+| Page | Runs (ms) | Median | Spread (slowest minus fastest) | Limit | Verdict | Median on 2026-10-29 |
+|---|---|---|---|---|---|---|
+| Sector | 1625, 1414, 1279 | 1414 | 346 | 5000, aim 2500 | PASS, aim met | 2000 |
+| Star | 2154, 1900, 1480 | 1900 | 674 | 2000 | PASS | 2395 |
+| Signal | 1431, 1685, 1415 | 1431 | 270 | 2000 | PASS | 2350 |
+
+Overall verdict PASS (exit 0). No page fails, so no critical-path split is required and no code change is proposed.
+
+**Read the Star verdict with care.** Its median is 100 ms under the limit, one of its three runs was over (2154 ms) and
+its spread is 674 ms. Three runs cannot separate 1900 ms from 2000 ms on this network.
+
+**Predictions against outcomes.**
+
+| Prediction | Outcome |
+|---|---|
+| Sector median under 5,000 ms, about 2,000 to 2,600 | under 5,000: right; the range: wrong (1414, faster) |
+| Star and Signal medians between 2,000 and 3,000 ms, still above the limit | wrong: 1900 and 1431, both under the limit |
+| Three-run spread 200 to 500 ms | right for Sector and Signal; wrong for Star (674) |
+
+**What this does not say.** Why the pages are faster than on 2026-10-29 is not known: the build and the network both
+differ and no side-by-side comparison of the old and new build was run. The laptop was busy during the run (load average
+about 17, other processes using several processor cores), which was not controlled for. The result is a cold load from
+this laptop and network only.
+
+**Controls.**
+
+| Check | Result |
+|---|---|
+| `scripts/check_dashboard_timing_fresh.R` | FRESH, exit 0 (recorded and current source hash equal) |
+| Make it fail: a 1 ms limit on all three pages (`--limit page=1`, the file of limits untouched) | FAIL on all three, exit 1; medians of that second set of loads 1330, 1477, 1527 (not recorded) |
+
+A first 1 ms control also gave FAIL on all three (medians 1322, 1505, 1534, not recorded); it was repeated only to
+capture the exit code.
+
+Glossary: the glossary has entries for Parquet, DuckDB and light curve; "cold load" and "range request" (a request for
+part of a file) have none. None was added here, because any change under `dashboard/` would make this timing STALE.
