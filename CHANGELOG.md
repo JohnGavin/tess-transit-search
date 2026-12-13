@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-13 (dashboard re-timed, plan 0041 Step 2; refs GitHub #9)
+
+### Completed
+- The current dashboard site was built and timed cold (3 loads per page, unchanged script and limits). Medians: Sector 1414 ms (limit 5000), Star 1900 ms and Signal 1431 ms (limit 2000). All three PASS. Star is marginal: one run was 2154 ms. Plan 0041 "Results" holds the runs, the predictions against outcomes and the limits of the result (busy laptop, cause of the change not measured).
+- `plans/run_log.csv`: the `dashboard:*` build rows, nine `page:*` rows and one `plan0041,retime` row appended; the `source_hash` column is now in the file, and no earlier value changed.
+- `scripts/check_dashboard_timing_fresh.R` now gives FRESH (exit 0). A 1 ms limit gave FAIL (exit 1) on all three pages.
+- `VERSION` 0.1.9 to 0.1.10 (patch); `README.md` re-rendered.
+
 ## 2026-12-12 (PR #61 CI fix: README file count; plan 0039 step 4)
 
 ### Completed
