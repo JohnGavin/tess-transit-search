@@ -1,0 +1,217 @@
+# Plan 0032 step 2 (the null stars and the two stratum cutoffs of the Sector 110 test of signal B) on GitHub-hosted runners.
+# Plan 0042 (plans/0042-b110-step2-actions.md) holds the design, the time estimate and the stop rules; this file is the wiring.
+#
+# - STARTED BY HAND ONLY (workflow_dispatch). It has no schedule, push or pull_request trigger. Nothing starts it.
+# - It commits and pushes nothing and has no secret. The result is the `b110-evidence` artifact: a person downloads it,
+#   puts the files under plans/ and opens a pull request.
+# - preflight ends red (exit 3) before any light curve is fetched when the Sector 110 QLP target list is not there.
+# - TIC 4206066 is never fetched: R/b110_step2.R refuses a star list that holds it, and calls nothing of step 3.
+# - preflight -> fetch (shards) -> stats (shards) -> combine. A failed shard can be run again alone with "Re-run failed
+#   jobs": finished shards keep their artifacts.
+# - timeout-minutes is CONFIG_B110_STEP2$b110_step2_job_timeout_minutes (a test keeps them equal).
+# - The Nix store is restored from the cache .github/workflows/tests.yml saves; this workflow saves none.
+
+name: b110-step2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: b110-step2
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    name: preflight
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    outputs:
+      shards: ${{ steps.check.outputs.shards }}
+      list_sha256: ${{ steps.check.outputs.list_sha256 }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - name: Check the switch, the disk and the target list
+        id: check
+        run: nix-shell default.nix --run "Rscript --vanilla scripts/b110_step2.R --phase=preflight"
+      - name: Keep the target list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: b110-list
+          path: data/b110_step2/list
+          if-no-files-found: error
+          overwrite: true
+
+  fetch:
+    name: fetch ${{ matrix.shard }}
+    needs: preflight
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.preflight.outputs.shards) }}
+    env:
+      B110_LIST_SHA256: ${{ needs.preflight.outputs.list_sha256 }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - name: Get the target list
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: b110-list
+          path: data/b110_step2/list
+      - name: Fetch the shard's null stars
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/b110_step2.R --phase=fetch --shard="$SHARD"'
+      - name: Keep the preparation rows
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: b110-prep-${{ matrix.shard }}
+          path: data/b110_step2/prep
+          if-no-files-found: error
+          overwrite: true
+      - name: Keep the light curves
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: b110-items-${{ matrix.shard }}
+          path: data/b110_step2/items
+          if-no-files-found: error
+          overwrite: true
+
+  stats:
+    name: stats ${{ matrix.shard }}
+    needs: [preflight, fetch]
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.preflight.outputs.shards) }}
+    env:
+      B110_LIST_SHA256: ${{ needs.preflight.outputs.list_sha256 }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - name: Get the target list
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: b110-list
+          path: data/b110_step2/list
+      - name: Get every shard's preparation rows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: b110-prep-*
+          merge-multiple: true
+          path: data/b110_step2/prep
+      - name: Get this shard's light curves
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: b110-items-${{ matrix.shard }}
+          path: data/b110_step2/items
+      - name: Make the shard's statistics
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/b110_step2.R --phase=stats --shard="$SHARD"'
+      - name: Keep the statistics
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: b110-stats-${{ matrix.shard }}
+          path: data/b110_step2/stats
+          if-no-files-found: error
+          overwrite: true
+
+  combine:
+    name: combine
+    needs: [preflight, stats]
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      B110_LIST_SHA256: ${{ needs.preflight.outputs.list_sha256 }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - name: Get the target list
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: b110-list
+          path: data/b110_step2/list
+      - name: Get every shard's preparation rows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: b110-prep-*
+          merge-multiple: true
+          path: data/b110_step2/prep
+      - name: Get every shard's statistics
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: b110-stats-*
+          merge-multiple: true
+          path: data/b110_step2/stats
+      - name: Derive and check the cutoffs, write the evidence and the pre-registration
+        run: nix-shell default.nix --run "Rscript --vanilla scripts/b110_step2.R --phase=combine"
+      - name: Keep the evidence files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: b110-evidence
+          path: data/b110_step2/evidence
+          if-no-files-found: error
+          overwrite: true

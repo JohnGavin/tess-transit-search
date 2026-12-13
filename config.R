@@ -955,6 +955,20 @@ CONFIG_STAGES_PILOT <- list(
   source = c("source_tries", "source_wait_s", "source_timeout_s")
 )
 
+# ---- plan 0032 step 2 as a GitHub Actions job (plans/0042-b110-step2-actions.md, GitHub #11) ----------
+# How the job is run, not what it computes: every setting of the test itself is in CONFIG (stage b110 and the stages it
+# reads). Outside CONFIG, so no target sees it. scripts/b110_step2.R reads it; tests/testthat/test-b110-step2.R keeps the
+# workflow's timeout-minutes equal to it.
+CONFIG_B110_STEP2 <- list(
+  b110_step2_dir = "data/b110_step2", # work folder of a job; gitignored
+  b110_step2_shards = 8L, # jobs the fetch and the statistics are split over (plan 0042, "Time estimate")
+  b110_step2_workers = 4L, # forked workers in a job: the cores of a standard runner
+  b110_step2_probe_n = 50L, # plan 0032 "Cost": the first 50 fetches are timed against b110_fetch_max_hours
+  b110_step2_min_free_gib = 20, # plan 0032 "Cost": free disk is checked first and the run stops below 20 GB
+  b110_step2_job_timeout_minutes = 150L, # the workflow's timeout-minutes
+  b110_step2_owner_decision = "owner 2026-11-16: Sector 110, pre-registered" # plan 0032, "Order of running", item 2
+)
+
 # ---- the flipped tail of the detector search (plans/0022-flipped-tail.md, ISSUES.md #24) ----------
 # EVERY parameter of the #24 work lives here and nowhere else: limits, tolerances, cone and aperture
 # radii, filter values, request budgets, seeds, thresholds, alphas, bars and window ranks. Functions in R/

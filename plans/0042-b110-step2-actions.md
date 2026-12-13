@@ -68,3 +68,11 @@ A failed shard can be run again alone ("Re-run failed jobs"); finished shards ke
 ## Dated notes
 
 Nothing above this heading is edited. Each note is dated and only appended.
+
+### 2026-12-13: code and tests, no run
+
+Tests in `tests/testthat/test-b110-step2.R` were run first with no code (9 errors), then green, then red again with planted faults
+(TIC guard off, shard rounding changed, exit code 1 for 3, disk check off, time projection off, missing-star check off,
+a `confirm_gate` symbol in the step-2 code, a `push` trigger). The files were restored byte for byte. The comparison with
+the `_targets.R` commands agrees on every column except the statistic's run time `seconds`.
+`tar_outdated()` was not measured against a store; no existing target command, `R/` file or `CONFIG` stage changed.
