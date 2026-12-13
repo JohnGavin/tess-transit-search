@@ -16,7 +16,27 @@
 #                    reason of at least CI_BUDGET_SCHEDULE_MIN_WORDS words (the literal placeholder `<reason>` does not
 #                    count; a marker elsewhere in the file does not count), like `hosted-ok` above `runs-on`
 #                    (owner decision: a scheduled run is a decision with a stated reason, not a default)
-#   concurrency      the workflow or the job sets concurrency with cancel-in-progress: true
+#   concurrency      the workflow or the job sets concurrency with cancel-in-progress: true. One exception, for a long run
+#                    started by hand: the only trigger is workflow_dispatch, the workflow's concurrency names a group, and
+#                    the line directly above `concurrency:` is `# no-cancel-ok: <reason>` with a real reason (as schedule-ok)
+
+CI_BUDGET_NO_CANCEL_WORDS <- 3L
+
+# TRUE when the workflow meets the exception of the `concurrency` rule above.
+ci_budget_no_cancel_ok <- function(lines, wf, trigger_names) {
+  at <- grep("^concurrency:\\s*(#.*)?$", lines)
+  if (length(at) != 1L || at < 2L || !identical(trigger_names, "workflow_dispatch") ||
+      !is.list(wf$concurrency) || is.null(wf$concurrency$group)) {
+    return(FALSE)
+  }
+  above <- lines[at - 1L]
+  if (!grepl("^#\\s*no-cancel-ok:", above)) {
+    return(FALSE)
+  }
+  reason <- trimws(sub("^#\\s*no-cancel-ok:", "", above))
+  words <- strsplit(reason, "\\s+")[[1L]]
+  sum(nzchar(words)) >= CI_BUDGET_NO_CANCEL_WORDS && !grepl("<reason>", reason, fixed = TRUE)
+}
 
 CI_BUDGET_HOSTED_OK <- "# hosted-ok: public repo"
 CI_BUDGET_TRIGGERS <- c("pull_request", "push", "workflow_dispatch")
@@ -117,7 +137,7 @@ ci_budget_check <- function(path) {
   }
   above <- ci_budget_line_above_runs_on(lines, names(jobs))
   cancels <- function(conc) is.list(conc) && isTRUE(conc[["cancel-in-progress"]])
-  top_cancel <- cancels(wf$concurrency)
+  top_cancel <- cancels(wf$concurrency) || ci_budget_no_cancel_ok(lines, wf, trig$names)
   for (job in names(jobs)) {
     spec <- jobs[[job]]
     runs_on <- as.character(unlist(spec[["runs-on"]]))

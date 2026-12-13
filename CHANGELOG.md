@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-13 (plan 0032 step 2 as a GitHub Actions job, plan 0042; refs GitHub #11)
+
+### Completed
+- New `.github/workflows/b110-step2.yml` (started by hand only, `contents: read`, no commit or push): preflight, fetch and statistics shards, combine. The `b110-evidence` artifact holds the files a person commits.
+- New `R/b110_step2.R`, `scripts/b110_step2.R`, `tests/testthat/test-b110-step2.R`; `CONFIG_B110_STEP2` in `config.R`. No setting, rule, `_targets.R`, `R/b110.R`, `R/confirm*.R` or `R/signal_b.R` change.
+- No run was started and no Sector 110 file or light curve of TIC 4206066 was fetched.
+- Review fixes (roborev 17263): the runner's free-disk gate is derived from one shard's footprint (not the laptop's 20 GB; plan 0042, dated note) and checked by the preflight and every fetch job; a second dispatch waits instead of cancelling a running run, with a narrow `# no-cancel-ok:` exception added to the CI-budget test.
+- `VERSION` 0.1.10 to 0.1.11 (patch); `README.md` re-rendered.
+
 ## 2026-12-13 (dashboard re-timed, plan 0041 Step 2; refs GitHub #9)
 
 ### Completed

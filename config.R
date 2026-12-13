@@ -955,6 +955,25 @@ CONFIG_STAGES_PILOT <- list(
   source = c("source_tries", "source_wait_s", "source_timeout_s")
 )
 
+# ---- plan 0032 step 2 as a GitHub Actions job (plans/0042-b110-step2-actions.md, GitHub #11) ----------
+# How the job is run, not what it computes: every setting of the test itself is in CONFIG (stage b110 and the stages it
+# reads). Outside CONFIG, so no target sees it. scripts/b110_step2.R reads it; tests/testthat/test-b110-step2.R keeps the
+# workflow's timeout-minutes equal to it.
+CONFIG_B110_STEP2 <- list(
+  b110_step2_dir = "data/b110_step2", # work folder of a job; gitignored
+  b110_step2_shards = 8L, # jobs the fetch and the statistics are split over (plan 0042, "Time estimate")
+  b110_step2_workers = 4L, # forked workers in a job: the cores of a standard runner
+  b110_step2_probe_n = 50L, # plan 0032 "Cost": the first 50 fetches are timed against b110_fetch_max_hours
+  # Free disk a runner needs, checked by the preflight and every fetch job. Not plan 0032's 20 GB, which is the laptop's rule
+  # (plan 0042, dated note). b110_step2_min_free_gib() makes it: the stars of one shard, times the recorded bytes of one
+  # star's downloaded FITS file, times the copies below. The reduced light curves a job keeps are a part of each file.
+  b110_step2_size_record = "ccd_slice_run.csv", # in plans_dir: the 5,000-star CCD slice of plan 0019
+  b110_step2_size_quantity = "file_bytes_mean", # its row: mean downloaded FITS size
+  b110_step2_disk_copies = 2L, # the shard's items file, and one more copy of it staged for the artifact upload
+  b110_step2_job_timeout_minutes = 150L, # the workflow's timeout-minutes
+  b110_step2_owner_decision = "owner 2026-11-16: Sector 110, pre-registered" # plan 0032, "Order of running", item 2
+)
+
 # ---- the flipped tail of the detector search (plans/0022-flipped-tail.md, ISSUES.md #24) ----------
 # EVERY parameter of the #24 work lives here and nowhere else: limits, tolerances, cone and aperture
 # radii, filter values, request budgets, seeds, thresholds, alphas, bars and window ranks. Functions in R/
