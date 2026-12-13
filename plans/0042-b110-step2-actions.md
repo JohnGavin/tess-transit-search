@@ -1,0 +1,70 @@
+# 0042: run plan 0032 step 2 on GitHub Actions (refs #11)
+
+Written before the code. No Sector 110 data had been fetched, and nothing about Sector 110 light curves had been seen.
+
+## Question
+
+Can plan 0032 step 2 (the 8000 null stars, the two stratum cutoffs, the evidence files and the pre-registration file)
+run on GitHub-hosted runners, so that the laptop does not have to stay on?
+
+Plan 0032's settings, rules and code (`R/b110.R`, `R/confirm*.R`, `R/signal_b.R`, `_targets.R`) are not changed.
+
+## Design
+
+- One workflow, `.github/workflows/b110-step2.yml`, started by hand only. No schedule, no commit, no push,
+  `contents: read`, no secrets.
+- Four jobs: `preflight` (checks and the Sector 110 QLP target list), `fetch` (a matrix of shards), `stats` (the same
+  shards) and `combine`. The statistics need draws over all candidate stars (plan 0032, dated note item 2), so every
+  `fetch` job must finish before any `stats` job starts.
+- No job holds all 8000 light curves. A `stats` job holds its own shard's light curves and every shard's small table.
+- The R code calls the same functions, with the same arguments, as the `_targets.R` step-2 targets. A test runs the
+  target commands and the sharded phases on the same synthetic stars and compares the written tables. `tar_make()` is
+  not used on the runners, because one job cannot fill a target's branches from other jobs.
+- The job's own settings are `CONFIG_B110_STEP2` in `config.R`. They are outside `CONFIG`, so no target sees them.
+- The person who runs it downloads the `b110-evidence` artifact and commits the files under `plans/` in a pull request.
+
+## Time estimate (against the 6 hour job limit)
+
+Measured on hosted runners in plan 0038 (`plans/actions_pilot_shards.csv`, `plans/actions_pilot_verdict.csv`): 250
+fetches took 305 to 521 s in sequence (1.2 to 2.1 s each), and the search ran 6.4 times slower than on the laptop.
+Plan 0032 expects 2.5 minutes per 1000 stars of statistics on 8 laptop workers.
+
+With 8 shards of 1000 stars and 4 workers: fetch about 5 to 9 minutes a shard; statistics about 5 minutes at laptop
+speed, about 32 minutes at 6.4 times slower. A cold Nix build adds up to 68 minutes to every job. So each job stays
+under 2 hours and the timeout is 150 minutes. One single job would be about 4 to 6 hours, too close to the limit.
+
+## Stop rules
+
+The job ends INDETERMINATE (exit 3, red) and writes no cutoff table and no pre-registration when any of these holds:
+
+- the Sector 110 QLP target list cannot be downloaded or holds too few stars (before any light curve is fetched);
+- free disk is under plan 0032's 20 GB;
+- the first 50 timed fetches of a shard project the whole sample past `b110_fetch_max_hours`;
+- the fetch failure share or the missing magnitude share is over `b110_fetch_max_fail_share`;
+- any shard or any star is missing, repeated or returned no result;
+- `b110_step3` is TRUE, or the step 2 files already exist in `plans/`.
+
+The fourth differs from a `tar_make()` run, which would write INDETERMINATE cutoff rows: here nothing is frozen on a
+fetch that failed, so a person can look and run again. A cutoff whose check fails is a result, not a stop: the files
+and the pre-registration are written, and plan 0032 makes B in that stratum INDETERMINATE.
+
+A failed shard can be run again alone ("Re-run failed jobs"); finished shards keep their artifacts.
+
+## What is uncertain
+
+- MAST's speed and rate limits from GitHub runners for 32 parallel fetches (plan 0038 measured 4).
+- Sector 110's cadence, file size and file format. Nobody has seen one.
+- Whether the target list is complete on the day it appears. A list still being filled would give a different sample;
+  the run records its row count and SHA-256, and the person committing should check both.
+- Whether a standard runner has 20 GB free after the Nix shell. If not, the preflight stops and says how much it has.
+- The statistics time: the 6.4 ratio was measured on the full search, not on this statistic.
+- Whether `plans/` tests need the new files registered when they are committed.
+
+## Done when
+
+- This pull request: the plan, the code, offline tests seen red then green, the workflow. No run is started.
+- Later: the owner starts the run once the target list exists, and a second pull request commits the evidence.
+
+## Dated notes
+
+Nothing above this heading is edited. Each note is dated and only appended.
