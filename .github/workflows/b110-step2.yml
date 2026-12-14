@@ -1,9 +1,10 @@
 # Plan 0032 step 2 (the null stars and the two stratum cutoffs of the Sector 110 test of signal B) on GitHub-hosted runners.
 # Plan 0042 (plans/0042-b110-step2-actions.md) holds the design, the time estimate and the stop rules; this file is the wiring.
 #
-# - STARTED BY HAND ONLY (workflow_dispatch). It has no schedule, push or pull_request trigger. Nothing starts it.
-# - It commits and pushes nothing and has no secret. The result is the `b110-evidence` artifact: a person downloads it,
-#   puts the files under plans/ and opens a pull request.
+# - Its only trigger is workflow_dispatch: no schedule, push or pull_request. .github/workflows/b110-autostart.yml dispatches
+#   it once the target list is published (plan 0042, dated note); it can also be started by hand.
+# - It commits and pushes nothing and has no secret. The result is the `b110-evidence` artifact: a person or Claude session
+#   downloads it, puts the files under plans/ and opens a pull request.
 # - preflight ends red (exit 3) before any light curve is fetched when the Sector 110 QLP target list is not there.
 # - TIC 4206066 is never fetched: R/b110_step2.R refuses a star list that holds it, and calls nothing of step 3.
 # - preflight -> fetch (shards) -> stats (shards) -> combine. A failed shard can be run again alone with "Re-run failed

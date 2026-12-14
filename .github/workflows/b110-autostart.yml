@@ -1,0 +1,55 @@
+# Starts b110-step2 (plan 0032 step 2) once the Sector 110 QLP target list is published, so nobody has to watch for it
+# (plans/0042-b110-step2-actions.md, dated note; GitHub #11). The rules are in R/b110_autostart.R.
+#
+# - Daily, and on demand. Not published (HTTP 404): green, nothing done. A query that fails or cannot be read: red (3).
+# - It does not start when step-2 results are committed under plans/, when a run is queued, in progress or has succeeded, or
+#   when an earlier run got past preflight and did not succeed (red, exit 1: a person or Claude session must look).
+# - When it starts a run it opens one issue. It commits and pushes nothing; its only token is GITHUB_TOKEN, which GitHub
+#   allows to start a workflow_dispatch run.
+# - No Nix: the script is base R plus the runner's gh and curl.
+# - GitHub switches a scheduled workflow off after 60 days without repository activity; a manual run switches it on again.
+
+name: b110-autostart
+
+on:
+  # schedule-ok: the publication date of the Sector 110 target list is not known; a daily check replaces starting step 2 by hand
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: b110-autostart
+  cancel-in-progress: true
+
+jobs:
+  autostart:
+    name: autostart
+    permissions:
+      contents: read
+      actions: write
+      issues: write
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    # as s110-watch.yml: the check takes seconds, the limit is for a slow R install
+    timeout-minutes: 30
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install R
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: "4.5.2"
+          use-public-rspm: false
+
+      - name: Start step 2 if the target list is published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: Rscript --vanilla scripts/b110_autostart.R

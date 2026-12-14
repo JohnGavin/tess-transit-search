@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-14 (plan 0032 step 2 is started automatically, plan 0042; refs GitHub #11)
+
+### Completed
+- New `.github/workflows/b110-autostart.yml` (daily and on demand) with `scripts/b110_autostart.R`, `R/b110_autostart.R`, `CONFIG_B110_AUTOSTART` and `tests/testthat/test-b110-autostart.R`: it starts `b110-step2` on main once the Sector 110 QLP target list is published, and opens one issue.
+- It does not start over committed results, an active or successful run, or a run that got past preflight; a failed query is INDETERMINATE (exit 3).
+- Header of `b110-step2.yml` and a dated note in plan 0042 updated. No science code, setting or rule of plan 0032 changes. No run was started.
+- `VERSION` 0.1.11 to 0.1.12 (patch); `README.md` re-rendered.
+
 ## 2026-12-13 (plan 0032 step 2 as a GitHub Actions job, plan 0042; refs GitHub #11)
 
 ### Completed
