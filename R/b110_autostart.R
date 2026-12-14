@@ -50,9 +50,10 @@ b110_autostart_jobs <- function(id) {
                                      "--jq", "[\"total\", .total_count], (.jobs[] | [\"job\", .name, .status, .conclusion]) | @tsv"))
   fields <- strsplit(rows, "\t", fixed = TRUE)
   kind <- vapply(fields, function(x) c(x, "")[1L], "")
-  total <- suppressWarnings(as.integer(vapply(fields[kind == "total"], function(x) c(x, "")[2L], "")))
+  total <- vapply(fields[kind == "total"], function(x) c(x, "")[2L], "")
   jobs <- fields[kind == "job"]
-  if (length(total) != 1L || is.na(total) || total != length(jobs)) {
+  # compared as text, so a count that is not a number cannot pass
+  if (!identical(total, as.character(length(jobs)))) {
     stop(sprintf("the jobs of run %s cannot all be read", id), call. = FALSE)
   }
   out <- data.frame(name = vapply(jobs, function(x) c(x, "")[2L], ""),
