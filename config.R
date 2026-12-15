@@ -974,6 +974,16 @@ CONFIG_B110_STEP2 <- list(
   b110_step2_owner_decision = "owner 2026-11-16: Sector 110, pre-registered" # plan 0032, "Order of running", item 2
 )
 
+# The daily check that starts that job once the target list is published (R/b110_autostart.R, plan 0042, dated note).
+CONFIG_B110_AUTOSTART <- list(
+  b110_autostart_workflow = "b110-step2.yml", # the workflow it starts, under .github/workflows/
+  b110_autostart_ref = "main", # the branch it starts it on
+  b110_autostart_run_limit = 100L, # runs read; a list this long may miss one, so it is INDETERMINATE
+  b110_autostart_issue_limit = 1000L, # open issues read, on the same rule
+  b110_autostart_link_tries = 3L, # looks for the new run's link ...
+  b110_autostart_link_wait_s = 5 # ... each after this many seconds
+)
+
 # ---- the flipped tail of the detector search (plans/0022-flipped-tail.md, ISSUES.md #24) ----------
 # EVERY parameter of the #24 work lives here and nowhere else: limits, tolerances, cone and aperture
 # radii, filter values, request budgets, seeds, thresholds, alphas, bars and window ranks. Functions in R/

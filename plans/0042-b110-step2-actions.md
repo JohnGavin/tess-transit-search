@@ -95,3 +95,24 @@ No run was started and nothing was fetched. No setting or rule of plan 0032 chan
    by hand, with a concurrency group and a `# no-cancel-ok: <reason>` line.
 
 The real free space on a runner after the Nix restore is still not measured; the first run prints it.
+
+### 2026-12-14: the run is started automatically
+
+The design above says "started by hand only", and "Done when" says the owner starts the run. The owner now wants GitHub
+to start it. No setting, rule or code of plan 0032 changes, and `b110-step2.yml` keeps `workflow_dispatch` as its only
+trigger.
+
+- `.github/workflows/b110-autostart.yml` runs daily (and by hand) with `contents: read`, `actions: write`,
+  `issues: write`. It runs `scripts/b110_autostart.R` (rules in `R/b110_autostart.R`, settings in
+  `CONFIG_B110_AUTOSTART`), which needs only base R, `curl` and `gh`.
+- Target list answers HTTP 404: nothing is done. Any other answer than 200, or a query that fails or cannot be read:
+  INDETERMINATE (exit 3).
+- Nothing is started when step-2 files are under `plans/`, or a run is queued, in progress or successful.
+- An earlier run that got past preflight and did not succeed is never restarted (exit 1): the stop rules above are not
+  retried silently. A run stopped at preflight other than by failing (cancelled, timed out) is treated the same way.
+- Runs that failed at preflight do not block. So while the list is published and the preflight keeps failing (for
+  example a list still being filled), one new run is started each day.
+- A start opens one issue (none when an open one has the same title). The evidence still goes into a pull request by
+  hand: nothing is committed or pushed by either workflow.
+- Not observed: no autostart run has happened and nothing was dispatched. That `GITHUB_TOKEN` can start a
+  `workflow_dispatch` run is from GitHub's documentation.
