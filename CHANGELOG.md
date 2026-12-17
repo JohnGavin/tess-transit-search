@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-17 (the v_minus_t waiver note records what was read; refs GitHub #69)
+
+### Completed
+- `config.R`, comment only: the web copy of Willmer 2018 (arXiv 1804.07788, ar5iv) was read. Its filter table has no TESS band, so it neither confirms nor replaces `v_minus_t = 0.7`; its Sun Bessell V - I of 0.71 is a different band. The journal's copy was not read and VizieR J/ApJS/236/47 returned HTTP 404. The value is unchanged; #69 stays open.
+- `VERSION` 0.1.14 to 0.1.15 (patch); `README.md` re-rendered.
+
 ## 2026-12-17 (the automatic start retries its target list query, plan 0042; refs GitHub #11)
 
 ### Completed
