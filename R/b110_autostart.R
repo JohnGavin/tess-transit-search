@@ -18,13 +18,32 @@ b110_autostart_cmd <- function(command, args) {
   as.character(out)
 }
 
-# The HTTP status of `url` (a HEAD request, redirects followed).
-b110_autostart_http <- function(url, timeout_s) {
-  out <- b110_autostart_cmd("curl", c("-sS", "-I", "-L", "--max-time", timeout_s, "-o", "/dev/null", "-w", "%{http_code}", url))
-  if (length(out) != 1L || !grepl("^[0-9]{3}$", out)) {
-    stop("curl did not print an HTTP status", call. = FALSE)
+# The HTTP status of `url` (a HEAD request, redirects followed). A transient answer (curl itself failing, 5xx, 429) is asked
+# again, up to `tries` times in all, after waits_s[1], waits_s[2], ... seconds (the last one repeats). Any other status is
+# returned at once. It stops when every try was transient: that is never an answer about the list.
+b110_autostart_http <- function(url, timeout_s, tries, waits_s) {
+  args <- c("-sS", "-I", "-L", "--max-time", timeout_s, "-o", "/dev/null", "-w", "%{http_code}", url)
+  for (i in seq_len(tries)) {
+    out <- tryCatch(b110_autostart_cmd("curl", args), error = identity)
+    if (inherits(out, "error")) {
+      failure <- conditionMessage(out)
+    } else {
+      if (length(out) != 1L || !grepl("^[0-9]{3}$", out)) {
+        stop("curl did not print an HTTP status", call. = FALSE)
+      }
+      code <- as.integer(out)
+      if (code != 429L && (code < 500L || code > 599L)) {
+        return(code)
+      }
+      failure <- sprintf("the target list answered HTTP %d", code)
+    }
+    if (i < tries) {
+      wait <- waits_s[min(i, length(waits_s))]
+      message(sprintf("Try %d of %d: %s; trying again in %g s.", i, tries, failure, wait))
+      Sys.sleep(wait)
+    }
   }
-  as.integer(out)
+  stop(sprintf("no usable answer about the target list after %d tries, the last: %s", tries, failure), call. = FALSE)
 }
 
 # The runs of `workflow` as a data frame (id, status, conclusion). A list as long as its limit may miss a run: it stops.
@@ -109,7 +128,7 @@ b110_autostart_link <- function(printed, before, auto) {
 
 # One check. `url`: the target list; `result_paths`: the files step 2 leaves; `auto`: CONFIG_B110_AUTOSTART.
 b110_autostart_check <- function(url, sector, result_paths, timeout_s, auto) {
-  http <- b110_autostart_http(url, timeout_s)
+  http <- b110_autostart_http(url, timeout_s, auto$b110_autostart_http_tries, auto$b110_autostart_http_waits_s)
   state <- s110_watch_list_status(http)
   if (state == "absent") {
     message(sprintf("The Sector %d target list is not published (HTTP 404): nothing to do.", sector))
