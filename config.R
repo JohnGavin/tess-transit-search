@@ -1057,8 +1057,11 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     no_rates_radius_arcsec = 78, # 42 plus about 36: the half-window motion of a typical main-belt object (Amendment 1b)
     # MANUAL, WAIVER (2026-12-16, #51): v_minus_t is kept as typed.
     # Source: plans/0022-flipped-tail.md, table of inputs (0.7, "the solar value"). The machine-readable source that plan
-    # names, the solar colours of Willmer 2018 (VizieR J/ApJS/236/47), was not read, then or for this waiver.
-    # Reason: the recorded results of plan 0022 were computed with 0.7; it is to be replaced when the table is read.
+    # names, the solar colours of Willmer 2018 (ApJS 236, 47; VizieR J/ApJS/236/47), was not read for this waiver.
+    # 2026-12-17 (#69): the web copy https://ar5iv.arxiv.org/html/1804.07788 was read; its filter table has no TESS band,
+    # so it cannot confirm or replace 0.7. Its Sun Bessell V - I (4.82 - 4.11 = 0.71) is close, but I is not the TESS band.
+    # The journal's copy was not read; VizieR requests for the table returned HTTP 404.
+    # Reason: the recorded results of plan 0022 were computed with 0.7. Open follow-up: GitHub #69.
     v_minus_t = 0.7, # V minus TESS magnitude of a Sun-coloured object (was AB_V_MINUS_T)
     vmag_cap = 20, # the faintest magnitude the two services list (JPL vmag-lim; was AB_VMAG_CAP and cap = 20)
     margin_mag = 1.5, # allowance of Amendment 1's magnitude rule; also H8a's band (was sb_v_limit margin, FU_BAND_MAG)
