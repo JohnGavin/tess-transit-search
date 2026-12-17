@@ -116,3 +116,8 @@ trigger.
   hand: nothing is committed or pushed by either workflow.
 - Not observed: no autostart run has happened and nothing was dispatched. That `GITHUB_TOKEN` can start a
   `workflow_dispatch` run is from GitHub's documentation.
+
+2026-12-17: one scheduled run ended INDETERMINATE on a brief HTTP 503 from the archive. The target list query (only that
+one) is now asked again on a transient answer: curl failing, HTTP 5xx or 429. Tries and waits are in
+`CONFIG_B110_AUTOSTART`. A failure through every try is still INDETERMINATE (exit 3). The `gh` queries and the start are
+not retried, since a retried start could start two runs.

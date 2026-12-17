@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-17 (the automatic start retries its target list query, plan 0042; refs GitHub #11)
+
+### Completed
+- `R/b110_autostart.R`: the query of the Sector 110 target list is asked again on a transient answer (curl failing, HTTP 5xx, 429): 4 tries with waits of 15, 45 and 90 s (`b110_autostart_http_tries`, `b110_autostart_http_waits_s` in `CONFIG_B110_AUTOSTART`). Other statuses are returned at once. A failure through every try is INDETERMINATE (exit 3) as before, now naming the number of tries. Prompted by one scheduled run that failed on a brief HTTP 503.
+- The `gh` queries and the start of the workflow are not retried. The workflow file is unchanged.
+- `VERSION` 0.1.13 to 0.1.14 (patch); `README.md` re-rendered.
+
 ## 2026-12-16 (every hand-entered constant has a source or a recorded waiver, plan 0043; refs GitHub #51)
 
 ### Completed

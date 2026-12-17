@@ -992,7 +992,11 @@ CONFIG_B110_AUTOSTART <- list(
   b110_autostart_run_limit = 100L, # runs read; a list this long may miss one, so it is INDETERMINATE
   b110_autostart_issue_limit = 1000L, # open issues read, on the same rule
   b110_autostart_link_tries = 3L, # looks for the new run's link ...
-  b110_autostart_link_wait_s = 5 # ... each after this many seconds
+  b110_autostart_link_wait_s = 5, # ... each after this many seconds
+  # the target list query: tries in all on a transient answer (curl failing, 5xx, 429), and the seconds before each new try.
+  # At CONFIG$download_timeout_s a try, the worst case stays under half of the workflow's timeout-minutes (tested).
+  b110_autostart_http_tries = 4L,
+  b110_autostart_http_waits_s = c(15, 45, 90)
 )
 
 # ---- the flipped tail of the detector search (plans/0022-flipped-tail.md, ISSUES.md #24) ----------

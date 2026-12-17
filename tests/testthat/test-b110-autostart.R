@@ -36,8 +36,11 @@ au_gh_stub <- c(
 au_curl_stub <- c(
   "#!/usr/bin/env bash",
   "printf '%s\\n' \"$*\" >>\"$AU_DIR/curl.log\"",
-  "if [ -f \"$AU_DIR/http\" ]; then cat \"$AU_DIR/http\"; fi",
-  "if [ -f \"$AU_DIR/curl.status\" ]; then exit \"$(cat \"$AU_DIR/curl.status\")\"; fi")
+  "# a file http.<n> or curl.status.<n> answers the n-th call only, in place of http or curl.status",
+  "n=$(($(wc -l <\"$AU_DIR/curl.log\")))",
+  "pick() { if [ -f \"$AU_DIR/$1.$n\" ]; then echo \"$AU_DIR/$1.$n\"; else echo \"$AU_DIR/$1\"; fi; }",
+  "if [ -f \"$(pick http)\" ]; then cat \"$(pick http)\"; fi",
+  "if [ -f \"$(pick curl.status)\" ]; then exit \"$(cat \"$(pick curl.status)\")\"; fi")
 
 # A repository root holding only what the script reads, with the stubs' answers in <root>/au.
 au_root <- function(env = parent.frame()) {
@@ -45,6 +48,7 @@ au_root <- function(env = parent.frame()) {
   for (d in c("R", "scripts", "plans", "au", "bin", "ghcfg")) dir.create(file.path(root, d))
   for (f in au_files) file.copy(file.path(project_root, f), file.path(root, f))
   cat("\nCONFIG_B110_AUTOSTART$b110_autostart_link_wait_s <- 0\n", file = file.path(root, "config.R"), append = TRUE)
+  cat("\nCONFIG_B110_AUTOSTART$b110_autostart_http_waits_s <- 0\n", file = file.path(root, "config.R"), append = TRUE)
   writeLines(au_gh_stub, file.path(root, "bin", "gh"))
   writeLines(au_curl_stub, file.path(root, "bin", "curl"))
   Sys.chmod(file.path(root, "bin", c("gh", "curl")), "755")
@@ -101,6 +105,66 @@ test_that("any other answer about the target list is INDETERMINATE (3), never `n
     expect_false(grepl("not published", r$text))
     expect_identical(r$gh, character())
   }
+})
+
+au_tries <- function() CONFIG_B110_AUTOSTART$b110_autostart_http_tries
+
+test_that("a transient answer (5xx, 429, curl failing) is asked again, and a 404 that follows is `not published`", {
+  for (case in list(list(http = "503"), list(http = "500"), list(http = "429"), list(http = "000", curl = "28"))) {
+    root <- au_root()
+    au_set(root, "http", "404")
+    au_set(root, "http.1", case$http)
+    if (!is.null(case$curl)) au_set(root, "curl.status.1", case$curl)
+    r <- au_run(root)
+    expect_identical(r$status, 0L, info = paste(case$http, r$text))
+    expect_length(r$curl, 2L)
+    expect_match(r$text, "trying again")
+    expect_match(r$text, "not published")
+    expect_identical(r$gh, character())
+  }
+})
+
+test_that("a transient answer followed by a published list starts step 2", {
+  root <- au_root()
+  au_set(root, "http.1", "503")
+  au_set(root, "http.2", "000")
+  au_set(root, "curl.status.2", "6")
+  r <- au_run(root)
+  expect_identical(r$status, 0L, info = r$text)
+  expect_length(r$curl, 3L)
+  expect_identical(sum(startsWith(r$gh, "workflow run")), 1L)
+})
+
+test_that("a failure through every try is INDETERMINATE (3), naming the last answer and the number of tries", {
+  expect_gt(au_tries(), 1L)
+  for (case in list(list(http = "503", said = "HTTP 503"), list(http = "000", curl = "6", said = "ended with status 6"))) {
+    root <- au_root()
+    au_set(root, "http", case$http)
+    if (!is.null(case$curl)) au_set(root, "curl.status", case$curl)
+    r <- au_run(root)
+    expect_identical(r$status, 3L, info = r$text)
+    expect_length(r$curl, au_tries())
+    expect_match(r$text, paste0("INDETERMINATE: .*after ", au_tries(), " tries.*", case$said))
+    expect_false(grepl("not published", r$text))
+    expect_identical(r$gh, character())
+  }
+})
+
+test_that("200, 404 and any other status are asked exactly once", {
+  for (http in c("200", "404", "403", "gibberish")) {
+    root <- au_root()
+    au_set(root, "http", http)
+    r <- au_run(root)
+    expect_length(r$curl, 1L)
+  }
+})
+
+test_that("every try at its longest, with the waits, takes under half of the job's time limit", {
+  wf <- yaml::read_yaml(file.path(project_root, ".github", "workflows", "b110-autostart.yml"))
+  auto <- CONFIG_B110_AUTOSTART
+  expect_length(auto$b110_autostart_http_waits_s, au_tries() - 1L)
+  longest <- au_tries() * CONFIG$download_timeout_s + sum(auto$b110_autostart_http_waits_s)
+  expect_lt(longest, wf$jobs$autostart$`timeout-minutes` * 60 / 2)
 })
 
 test_that("published and no earlier run: b110-step2 is started on main and one issue is opened", {
