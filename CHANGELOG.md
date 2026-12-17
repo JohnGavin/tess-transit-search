@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-16 (every hand-entered constant has a source or a recorded waiver, plan 0043; refs GitHub #51)
+
+### Completed
+- `config.R`: the five markers that had neither a waiver nor an issue reference (`min_events_single` and `min_events_stays`, `variable_flag_leave` and `variable_flag_stay`, `signal_b_period_d`, `pixel_arcsec`, `v_minus_t`) now carry dated waivers naming #51. No value changed.
+- New `tests/testthat/test-manual-constants.R`: a marker in `config.R` or a tracked `controls/*.csv` must be a waiver naming a GitHub issue (`controls/article_claims.csv` is allow-listed with its reason and is unchanged); the values copied from plans 0013, 0015 and 0026 are read back from those plans and compared exactly.
+- Not read for the waivers: the TESS instrument handbook, VizieR J/ApJS/236/47, and QLP FITS header cards beyond those the pipeline reads.
+- `VERSION` 0.1.12 to 0.1.13 (patch); `README.md` re-rendered.
+
 ## 2026-12-14 (plan 0032 step 2 is started automatically, plan 0042; refs GitHub #11)
 
 ### Completed

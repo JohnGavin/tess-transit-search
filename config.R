@@ -113,7 +113,10 @@ CONFIG <- list(
   # value the plan proposes, whatever min_events says after the decision. The positive control is the one of
   # controls/article_claims.csv.
   min_events_proposed = 2L,
-  # MANUAL: no source (the prediction list of plans/0013-min-events.md: the two single-event stars that leave, the star that stays)
+  # MANUAL, WAIVER (2026-12-16, #51): the two single-event stars predicted to leave and the star predicted to stay.
+  # Source: plans/0013-min-events.md, predictions P2, P3 and P4 (tests/testthat/test-manual-constants.R reads them back).
+  # Reason: a prediction written in a plan has no data file behind it; plans/min_events_named.csv holds these ids but is
+  # written from this setting (R/evidence_records.R), so it is not a source.
   min_events_single = c(139670098, 199754469),
   min_events_stays = 358108279,
   # Variable-star flag (plans/0015-variable-flag.md): a star whose real and
@@ -130,7 +133,10 @@ CONFIG <- list(
   variable_flag_tol = 0.01, # relative; fixed before the run, not tuned after it
   # The report of that run (R/evidence_records.R, plans/variable_flag_*.csv). The star of the real-looking dip (V6)
   # is followup_tic_id; the positive control is the one of controls/article_claims.csv.
-  # MANUAL: no source (the prediction lists of plans/0015-variable-flag.md, V7: the nine stars above the baseline cutoff)
+  # MANUAL, WAIVER (2026-12-16, #51): the nine stars above the baseline cutoff, split as predicted.
+  # Source: plans/0015-variable-flag.md, prediction V7 (tests/testthat/test-manual-constants.R reads both lists back).
+  # Reason: a prediction written in a plan has no data file behind it; plans/variable_flag_named.csv is written from
+  # these settings (R/evidence_records.R), so it is not a source.
   variable_flag_leave = c(180977390, 140899863, 201370911, 766107955), # predicted to leave the list
   variable_flag_stay = c(32829837, 358108279, 199754469, 38707720, 139670098), # predicted to stay
   variable_flag_n_shuffles = 200L, # flipped periods shuffled across stars: draws of the chance count
@@ -299,7 +305,12 @@ CONFIG <- list(
   # (cfg_search) and the timing, epoch and forecast settings (cfg_timing, cfg_timing_epoch, cfg_forecast) unchanged.
   signal_b_signal = "B", # the signal's label in the forecast tables
   signal_b_example = "s110_forward_b", # the example's label (the Predictions page reads "..._forward" as signal A's)
-  signal_b_period_d = 11.13, # MANUAL: no source. The plan's period of B (days); the centre of the match and the seed of the timing
+  # MANUAL, WAIVER (2026-12-16, #51): signal_b_period_d is kept as typed.
+  # Source: plans/0026-s110-forecast.md, section "Signal B" (tests/testthat/test-manual-constants.R reads it back).
+  # Reason: the plan fixed this rounded value before any B search output was looked at. The committed
+  # plans/prereg_zip_fields.csv and plans/exofop_rows.csv hold B's period to more digits; using either would change the
+  # registered setting.
+  signal_b_period_d = 11.13, # the plan's period of B (days); the centre of the match and the seed of the timing
   signal_b_period_min_d = 10, # the search is restricted to periods from this ...
   signal_b_period_max_d = 12.5, # ... to this (days)
   signal_b_mask_half_width_durations = 1.5, # signal A's transits are masked within this many of A's durations of each alias' time
@@ -1032,10 +1043,19 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     refsys = "EQJ2000",
     from = "flipcheck",
     pos_err_filter_arcsec = 120, # the SkyBoT default position-error filter of Amendments 1 and 2 (was PO_OLD_FILTER)
-    pixel_arcsec = 21, # MANUAL: no source (instrument handbook, a PDF); TESS pixel scale (was AB_PIXEL_ARCSEC)
+    # MANUAL, WAIVER (2026-12-16, #51): pixel_arcsec is kept as typed.
+    # Source: plans/0022-flipped-tail.md (one pixel is 21 arcseconds), which attributes it to the instrument handbook
+    # (a PDF); the handbook was not read for this waiver.
+    # Reason: the pipeline reads no pixel scale from any file (R/fetch.R takes five stellar header cards of the QLP FITS;
+    # the other cards were not checked for one), and the plan's analysis used 21.
+    pixel_arcsec = 21, # TESS pixel scale (was AB_PIXEL_ARCSEC)
     aperture_pixels = 2, # the aperture radius of Amendment 1 in pixels: radius 42 arcsec = 2 x 21
     no_rates_radius_arcsec = 78, # 42 plus about 36: the half-window motion of a typical main-belt object (Amendment 1b)
-    v_minus_t = 0.7, # MANUAL: no source (Sun-coloured object; was AB_V_MINUS_T)
+    # MANUAL, WAIVER (2026-12-16, #51): v_minus_t is kept as typed.
+    # Source: plans/0022-flipped-tail.md, table of inputs (0.7, "the solar value"). The machine-readable source that plan
+    # names, the solar colours of Willmer 2018 (VizieR J/ApJS/236/47), was not read, then or for this waiver.
+    # Reason: the recorded results of plan 0022 were computed with 0.7; it is to be replaced when the table is read.
+    v_minus_t = 0.7, # V minus TESS magnitude of a Sun-coloured object (was AB_V_MINUS_T)
     vmag_cap = 20, # the faintest magnitude the two services list (JPL vmag-lim; was AB_VMAG_CAP and cap = 20)
     margin_mag = 1.5, # allowance of Amendment 1's magnitude rule; also H8a's band (was sb_v_limit margin, FU_BAND_MAG)
     skybot_last_good_jd = 2461036.5, # end of SkyBoT's TESS ephemeris (Amendment 1b)
