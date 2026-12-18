@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-18 (a derived check of the typed v_minus_t, plan 0044; refs GitHub #69)
+
+### Completed
+- New `R/v_minus_t_check.R`, `CONFIG_V_MINUS_T_CHECK` in `config.R` and `tests/testthat/test-v-minus-t-check.R`: V minus T (V and TESS magnitudes) of a Sun-coloured star is derived from the Gaia-colour relations of Stassun et al. 2019 (Eq. 1 and Eq. 3; Gaia colour G_BP - G_RP = 0.82) and compared with the typed `v_minus_t`. A check only: no target reads it and `v_minus_t` stays 0.7.
+- Result: derived 0.570, typed minus derived 0.130 mag, which is 2.8 times the reported scatter (0.046 mag) of the V relation, so `outside_reported_scatter`. This is not a significance: the true error of the T relation is unknown. The test records the comparison and fails if the typed value, a coefficient or the solar colour changes.
+- Dated line added to the `v_minus_t` waiver comment in `config.R` (comment only). Whether to replace 0.7 is the owner's decision; #69 stays open.
+- `scripts/audit_config_literals.R` was run once: 61 suspects, none from this change; the committed `plans/config_literal_audit.csv` is out of date from earlier work and was left as it is.
+- `VERSION` 0.1.15 to 0.1.16 (patch); `README.md` re-rendered.
+
 ## 2026-12-17 (the v_minus_t waiver note records what was read; refs GitHub #69)
 
 ### Completed
