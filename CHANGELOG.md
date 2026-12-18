@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-18 (v_minus_t stays 0.7; its description is corrected; refs GitHub #69)
+
+### Completed
+- Owner decision (#69): `v_minus_t` stays 0.7. No value changed. `config.R` (comments only): the value was called "the solar value"; the derived check of plan 0044 shows the solar value is lower. The waiver block now records the decision and the reasons (0.7 is kept as a generous value for objects that reflect sunlight; it is inside plan 0022's "about 0.6 to 1.0 mag"; a larger value counts more objects, and the 1.5 mag `margin_mag` allowance sits on the same rule; a source for asteroid colours was not checked). The trailing comment on the value line now says it is the value assumed for an asteroid.
+- `plans/0044-v-minus-t-derived-check.md`: new section "Owner decision (2026-12-18)", including the option not taken (re-running with the derived and a redder value to measure sensitivity; judged not needed).
+- `plans/0022-flipped-tail.md` (pre-registered) is not edited.
+- `VERSION` 0.1.16 to 0.1.17 (patch); `README.md` re-rendered.
+
 ## 2026-12-18 (a derived check of the typed v_minus_t, plan 0044; refs GitHub #69)
 
 ### Completed

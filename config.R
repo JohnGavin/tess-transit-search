@@ -1089,8 +1089,13 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     # The journal's copy was not read; VizieR requests for the table returned HTTP 404.
     # 2026-12-18 (#69): a derived comparison, as a check only, is in plans/0044-v-minus-t-derived-check.md and
     # tests/testthat/test-v-minus-t-check.R (settings: CONFIG_V_MINUS_T_CHECK). The value is unchanged.
-    # Reason: the recorded results of plan 0022 were computed with 0.7. Open follow-up: GitHub #69.
-    v_minus_t = 0.7, # V minus TESS magnitude of a Sun-coloured object (was AB_V_MINUS_T)
+    # 2026-12-18 (#69), owner decision: 0.7 stays. It is not the solar value: for a star of the Sun's colour the derived
+    # check gives a lower value (plan 0044). It is kept as a generous value for objects that reflect sunlight. Plan 0022
+    # gives the colour term as "about 0.6 to 1.0 mag", and 0.7 is inside that range. An object counts only if its V
+    # magnitude is at most the limit (plan 0022, "Bright enough"), so a larger v_minus_t counts more objects, not fewer;
+    # the same rule also carries the 1.5 magnitude allowance (margin_mag). Not checked: a source for asteroid colours.
+    # Reason: the recorded results of plan 0022 were computed with 0.7. Decided in GitHub #69 (2026-12-18).
+    v_minus_t = 0.7, # V minus TESS magnitude assumed for an asteroid (a generous value; not the solar value, see above; was AB_V_MINUS_T)
     vmag_cap = 20, # the faintest magnitude the two services list (JPL vmag-lim; was AB_VMAG_CAP and cap = 20)
     margin_mag = 1.5, # allowance of Amendment 1's magnitude rule; also H8a's band (was sb_v_limit margin, FU_BAND_MAG)
     skybot_last_good_jd = 2461036.5, # end of SkyBoT's TESS ephemeris (Amendment 1b)

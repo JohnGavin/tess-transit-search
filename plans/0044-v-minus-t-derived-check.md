@@ -48,6 +48,8 @@ Nothing that any pipeline target reads changes. `v_minus_t` stays 0.7. The "no t
 
 ## Open decision for the owner (not part of this PR)
 
+(Decided on 2026-12-18: see "Owner decision (2026-12-18)" at the end of this plan.)
+
 Whether to replace 0.7 by the derived value. Replacing it would make every asteroid limit 0.13 mag brighter below the cap (`vmag_cap = 20` caps the limit, so above it nothing moves), meaning fewer objects count as bright enough, and could change the recorded results of plan 0022. `margin_mag = 1.5` is more than ten times the 0.13 difference.
 
 UNVERIFIED (general knowledge, no source read): asteroids reflect sunlight reddened, so their V - T is probably larger than the solar value. The check therefore tests the label "the solar value", not the fitness of 0.7 for the asteroid limit.
@@ -82,3 +84,18 @@ What the code prints for the real config:
     1   0.7 0.5700021  0.1299979   0.046               2.82604 outside_reported_scatter
 
 `scripts/audit_config_literals.R`: exit 1, "scanned 209 files against 511 config values: 61 suspect(s)". None of the suspects involves the new list or the new file. The run also rewrote `plans/config_literal_audit.csv` with differences that predate this change (added rows for `dashboard/lib/charts-star.js`, `R/b110_autostart.R`, `R/b110_step2.R`, `R/glossary_build.R`, `scripts/confirm_twopass.R`; removed `R/faq.R` 147; moved `R/s110_score.R` line). That file was restored to its committed state and is not part of this change; the stale audit file is for the owner to decide.
+
+
+## Owner decision (2026-12-18)
+
+GitHub #69: `v_minus_t` stays 0.7. Its description in `config.R` is corrected: it is not the solar value (the derived check above gives a lower value for a star of the Sun's colour), and the label "V minus TESS magnitude of a Sun-coloured object" is replaced by one saying it is the value assumed for an asteroid. No value changed.
+
+Reasons:
+
+- 0.7 is kept as a generous value for objects that reflect sunlight.
+- Plan 0022 gives the colour term as "about 0.6 to 1.0 mag", and 0.7 is inside that range.
+- An object counts only if its V magnitude is at most the limit (plan 0022, "Bright enough"), so a larger `v_minus_t` counts more objects, not fewer.
+- The same rule also carries the 1.5 magnitude allowance (`margin_mag`).
+- Not checked: a source for asteroid colours. The statement that asteroids are redder than the Sun remains UNVERIFIED general knowledge.
+
+Option not taken: re-running the pipeline with the derived value and with a redder value, to measure how much the results move. It was judged not needed, because the recorded results of plan 0022 were computed with 0.7 and the value stays.
