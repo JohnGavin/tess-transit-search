@@ -755,6 +755,32 @@ CONFIG_S110_STALENESS <- list(
   runs_limit = 50L # how many of the newest scheduled runs `gh run list` is asked for; a list this long with no counted run cannot show there was none
 )
 
+# The derived check of the typed V minus TESS colour correction (CONFIG_FLIPPED_TAIL$ft_service$v_minus_t;
+# plans/0044-v-minus-t-derived-check.md, GitHub #69, R/v_minus_t_check.R, tests/testthat/test-v-minus-t-check.R).
+# A check only: no target reads this list and the typed value is not changed by it. c = G_BP - G_RP is the Gaia colour.
+# Source of the coefficients: Stassun et al. 2019 (AJ 158, 138), "The Revised TESS Input Catalog and Candidate Target
+# List", arXiv 1905.10694, https://ar5iv.labs.arxiv.org/html/1905.10694, sections 2.3.1 and 2.3.2 (web copy read 2026-12-18;
+# the journal copy was not read).
+CONFIG_V_MINUS_T_CHECK <- list(
+  # Eq. 1 of the paper: T = G - 0.00522555 c^3 + 0.0891337 c^2 - 0.633923 c + 0.0324473, so T - G is this
+  # polynomial, written here from the constant term up (c^0, c^1, c^2, c^3). A fit to model (PHOENIX) colours.
+  t_minus_g = c(0.0324473, -0.633923, 0.0891337, -0.00522555),
+  # Eq. 3 of the paper: V = G + 0.01760 + 0.006860 c + 0.1732 c^2, so V - G is this polynomial (c^0, c^1, c^2).
+  # Empirical, cited by the paper to the Gaia team.
+  v_minus_g = c(0.01760, 0.006860, 0.1732),
+  # Eq. 2 of the paper: T = G - 0.430 "for a star like the Sun"; used only to check Eq. 1 was typed correctly.
+  t_offset_sun = 0.430,
+  # Section 2.3.2 of the paper: the colour of a star like the Sun, G_BP - G_RP = 0.82. Independent source for the same
+  # colour: Casagrande & VandenBerg 2018, arXiv 1806.01953, https://ar5iv.labs.arxiv.org/html/1806.01953, section 4.
+  solar_colour = 0.82,
+  # Section 2.3.1 of the paper: Eq. 1 is valid for -0.2 < c < 3.5.
+  colour_range = c(-0.2, 3.5),
+  # The scatter the paper reports about each relation, in magnitudes: 0.006 for Eq. 1 (formal; the paper says the true
+  # error is likely larger) and about 0.046 for Eq. 3.
+  t_scatter = 0.006,
+  v_scatter = 0.046
+)
+
 # R/followup.R and R/glossary.R read the planet-size limit and the duration
 # factor as INSPECT$rjup_max and INSPECT$duration_factor. They are the same two
 # values as inspect_rjup_max and inspect_duration_factor above, derived here and
@@ -1061,6 +1087,8 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     # 2026-12-17 (#69): the web copy https://ar5iv.arxiv.org/html/1804.07788 was read; its filter table has no TESS band,
     # so it cannot confirm or replace 0.7. Its Sun Bessell V - I (4.82 - 4.11 = 0.71) is close, but I is not the TESS band.
     # The journal's copy was not read; VizieR requests for the table returned HTTP 404.
+    # 2026-12-18 (#69): a derived comparison, as a check only, is in plans/0044-v-minus-t-derived-check.md and
+    # tests/testthat/test-v-minus-t-check.R (settings: CONFIG_V_MINUS_T_CHECK). The value is unchanged.
     # Reason: the recorded results of plan 0022 were computed with 0.7. Open follow-up: GitHub #69.
     v_minus_t = 0.7, # V minus TESS magnitude of a Sun-coloured object (was AB_V_MINUS_T)
     vmag_cap = 20, # the faintest magnitude the two services list (JPL vmag-lim; was AB_VMAG_CAP and cap = 20)
