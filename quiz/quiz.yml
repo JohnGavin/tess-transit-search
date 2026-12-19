@@ -90,7 +90,7 @@ templates:
     source: {glossary: faq_linked}
     distractor_rule: other_terms
     stem: "Which description fits {{subject}}?"
-    explanation: "The glossary describes {{subject}} as the first option says; each other option describes a different term."
+    explanation: "The glossary describes {{subject}} as the correct option says; each other option describes a different term."
 
   - id: pair-length
     format: pair_larger
