@@ -60,7 +60,7 @@ models_svg_key <- function(conditions, g) {
 # The wrapper: role, title, description and the ids that join them. The title and the description are made by the caller from the data.
 models_svg_wrap <- function(name, title, desc, body, g) {
   id <- function(part) paste0(MODELS_SVG_ID_PREFIX, name, "-", part)
-  paste0("<svg", models_svg_attr(viewBox = paste(0, 0, g$width, g$height), width = g$width, height = g$height, role = "img",
+  paste0("<svg", models_svg_attr(role = "img", viewBox = paste(0, 0, g$width, g$height), width = g$width, height = g$height,
                                  `aria-labelledby` = paste(id("title"), id("desc"))), ">",
          "<title id=\"", id("title"), "\">", gl_h(title), "</title><desc id=\"", id("desc"), "\">", gl_h(desc), "</desc>", body, "</svg>")
 }

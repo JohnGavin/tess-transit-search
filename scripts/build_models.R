@@ -20,7 +20,7 @@ root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) 
 setwd(root)
 source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
-config <- list(CONFIG = CONFIG, CONFIG_FLIPPED_TAIL = CONFIG_FLIPPED_TAIL)
+config <- models_config(CONFIG_MODELS)
 
 if (!"--check" %in% args) {
   written <- build_models_files(".", CONFIG_MODELS, config)

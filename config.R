@@ -795,6 +795,7 @@ CONFIG_MODELS <- list(
   limit_file = "R/asteroid_limit.R", # the model's own functions
   params_file = "R/flipped_params.R", # ft_aperture_radius(): the aperture radius from two settings
   call_site_files = c("R/flipped_evidence.R", "R/flipped_poor_orbit.R"),
+  config_objects = c("CONFIG", "CONFIG_FLIPPED_TAIL"), # the configuration lists the page reads (models_config() collects them by name)
   code_files = c("R/jpl.R", "R/flipped_unexplained.R"), # the other files the page links to (the walk and the links read them) # where the settings are passed into the model's functions
   config_file = "config.R", # where the settings are written
   code_base = "https://github.com/JohnGavin/tess-transit-search/blob/main/", # the address a code link is made from

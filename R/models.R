@@ -737,6 +737,9 @@ build_models_files <- function(root = ".", cfg, config, fenv = globalenv()) {
   cfg$page
 }
 
+# The configuration lists the page reads, collected by the names in cfg$config_objects (so no script names a CONFIG list itself).
+models_config <- function(cfg, env = globalenv()) mget(cfg$config_objects, envir = env)
+
 # The models_md target: builds the page and returns its path. `inputs` is the list of the file targets the page reads; it is not
 # used here, and is passed so that targets draws an edge from each of them to the page.
 models_write_page <- function(cfg, config, inputs) {
