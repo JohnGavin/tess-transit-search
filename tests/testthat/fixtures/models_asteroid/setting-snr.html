@@ -1,0 +1,18 @@
+<article class="term faq-item" id="models-setting-snr">
+<h2><span class="term-name">What is S, the SNR a hit must reach?</span></h2>
+<div class="body">
+<p>S is the <a class="gl" href="glossary.html#term-snr">SNR</a> that the model asks a moving object to be able to reach. The value that decides is 52.0, read from the main search's committed threshold table; the configuration line that names that table is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1078" rel="noopener"><code>config.R</code>, line 1078</a>.</p>
+<p>Other values of S exist and the limit does not use them: 95.4 from the table of the CCD search (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1079" rel="noopener"><code>config.R</code>, line 1079</a>) and 500, the value of an earlier issue (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1199" rel="noopener"><code>config.R</code>, line 1199</a>). A larger S makes the limit brighter, so fewer objects can explain an event. The function that applies it is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a>.</p>
+<p>S is passed to the model at these places:</p>
+<ul>
+<li>ab_window_match, argument snr, called in ev_score (R/flipped_evidence.R, line 86)</li>
+<li>ab_object_limits, argument snr, called in ev_score (R/flipped_evidence.R, line 88)</li>
+<li>ab_limit_vmag, argument snr, called in ev_a2_limits (R/flipped_evidence.R, line 107)</li>
+<li>ab_limit_vmag, argument snr, called in ev_a2_check (R/flipped_evidence.R, line 214)</li>
+<li>ab_window_match, argument snr, called in ev_a3 (R/flipped_evidence.R, line 320)</li>
+<li>ab_object_limits, argument snr, called in ev_a3 (R/flipped_evidence.R, line 322)</li>
+<li>ab_window_match, argument snr, called in po_new_match (R/flipped_poor_orbit.R, line 24)</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Signal-to-noise_ratio" rel="noopener">https://en.wikipedia.org/wiki/Signal-to-noise_ratio</a></p>
+</article>

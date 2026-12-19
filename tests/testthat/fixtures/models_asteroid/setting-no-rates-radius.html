@@ -1,0 +1,12 @@
+<article class="term faq-item" id="models-setting-no-rates-radius">
+<h2><span class="term-name">What is the radius for an object with no rate of motion?</span></h2>
+<div class="body">
+<p>Some objects in the answers of the second service list no rate of motion, so they cannot be followed across the window. Such an object is tested at the middle of the window only, within a wider radius of 78 arcseconds, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1114" rel="noopener"><code>config.R</code>, line 1114</a>. The test is made by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/jpl.R#L138" rel="noopener"><code>jpl_window_match()</code>, line 138</a>.</p>
+<p>The wider radius is passed to the model at these places:</p>
+<ul>
+<li>jpl_window_match, argument radius_no_rates, called in ev_score (R/flipped_evidence.R, line 89)</li>
+<li>jpl_window_match, argument radius_no_rates, called in ev_a3 (R/flipped_evidence.R, line 323)</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://ssd-api.jpl.nasa.gov/doc/horizons.html" rel="noopener">https://ssd-api.jpl.nasa.gov/doc/horizons.html</a></p>
+</article>

@@ -1219,10 +1219,14 @@ list(
     unique(c(CONFIG_MODELS$limit_file, CONFIG_MODELS$params_file, CONFIG_MODELS$call_site_files, CONFIG_MODELS$code_files, CONFIG_MODELS$config_file)),
     format = "file"
   ),
+  # the second model (plans/0046-models-search-prep-slice.md): the committed evidence tables it quotes, and every file its scan of the
+  # readers of a setting reads (R/, the targets files, scripts/, the dashboard's JavaScript), so a new reader rebuilds the page
+  tar_target(models_prep_in, unlist(lapply(CONFIG_MODELS$models, function(m) unname(unlist(m$tables)))), format = "file"),
+  tar_target(models_scan_in, setdiff(models_prep_scan_inputs(CONFIG_MODELS), unlist(lapply(CONFIG_MODELS$models, function(m) unname(unlist(m$tables))))), format = "file"),
   tar_target(
     models_md,
-    models_write_page(CONFIG_MODELS, list(CONFIG = CONFIG, CONFIG_FLIPPED_TAIL = CONFIG_FLIPPED_TAIL),
-                      list(models_yml_in, models_windows_in, models_conclusion_in, models_thresholds_in, models_code_in)),
+    models_write_page(CONFIG_MODELS, list(CONFIG = CONFIG, CONFIG_FLIPPED_TAIL = CONFIG_FLIPPED_TAIL, CONFIG_STAGES = CONFIG_STAGES, FROZEN_EVIDENCE = FROZEN_EVIDENCE),
+                      list(models_yml_in, models_windows_in, models_conclusion_in, models_thresholds_in, models_code_in, models_prep_in, models_scan_in)),
     format = "file", deployment = "main"
   ),
 

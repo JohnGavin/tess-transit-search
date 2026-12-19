@@ -59,6 +59,15 @@
     "Where it is explained": "column heading of a Models page table; a plain word, so no glossary term applies",
     "Condition": "column heading of a Models page table; a plain word, so no glossary term applies",
     "Windows answered": "column heading of a Models page table; a plain word, so no glossary term applies",
-    "Hit windows": "column heading of a Models page table; a plain word, so no glossary term applies"
+    "Hit windows": "column heading of a Models page table; a plain word, so no glossary term applies",
+    "Gap limit (days)": "Models page: heading of the table of gap limits tried; a plain quantity named in the entry's own words",
+    "Segments": "Models page: heading of a count of segments in the table of gap limits; the quantity the entry is about",
+    "Stars with the usual segments": "Models page: heading of a count of stars in the table of gap limits; the entry defines it in its caption",
+    "Short segments": "Models page: heading of a count in the table of gap limits; the quantity the entry is about",
+    "Cadences in them": "Models page: heading of a count in the table of gap limits; a plain phrase",
+    "Table": "Models page: heading of the column naming an evidence table, in the table of evidence; a plain word",
+    "Stage": "Models page: heading of the column naming the pipeline stage an evidence table was measured on; a plain word",
+    "Plan": "Models page: heading of the column naming the plan an evidence table belongs to; a plain word",
+    "Why it is the basis": "Models page: heading of the column that gives the reason an evidence table is the basis; a plain phrase"
   }
 }

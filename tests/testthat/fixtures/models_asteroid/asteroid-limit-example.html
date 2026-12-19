@@ -1,0 +1,30 @@
+<article class="term faq-item" id="models-asteroid-limit-example">
+<h2><span class="term-name">Can the limit be reproduced by hand?</span></h2>
+<div class="body">
+<p>One hit window of the committed table of windows is worked below, with the settings of today. It is the first top hit, in rank order, whose stored limit equals the limit recomputed for an object that fills the whole search box; the rule is applied by code and not by choice.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th>Value</th></tr></thead><tbody>
+<tr><td>T_star, the star's TESS magnitude</td><td>11.346</td></tr>
+<tr><td>sigma, the noise of one point</td><td>0.001115</td></tr>
+<tr><td>box, the length of the event (days)</td><td>0.120</td></tr>
+<tr><td>n_in, the points inside the event</td><td>17.280</td></tr>
+<tr><td>S, the SNR the event must reach</td><td>52.0</td></tr>
+<tr><td>V - T, the colour term (magnitudes)</td><td>0.7</td></tr>
+<tr><td>S x sigma / sqrt(n_in)</td><td>0.01395</td></tr>
+<tr><td>T_lim, the faintest TESS magnitude that reaches S</td><td>15.985</td></tr>
+<tr><td>V_lim before the cap</td><td>16.685</td></tr>
+<tr><td>cap, the faintest magnitude the services list</td><td>20</td></tr>
+<tr><td>V_lim, the limit</td><td>16.685</td></tr>
+<tr><td>The limit stored in the committed table</td><td>16.685</td></tr>
+<tr><td>Difference</td><td>2.5e-14</td></tr>
+</tbody></table></div>
+<p>The star is TIC 293893651, rank 102 among the top stars. The recomputed limit differs from the stored one by 2.5e-14 magnitudes, within the tolerance of 0.000001 magnitudes, so the equations on this page are the ones that produced the stored limit.</p>
+<p>Of the 54 hit windows in the table, 40 can be recomputed this way and 14 cannot, because the object crossed the <a class="gl" href="glossary.html#term-aperture">aperture</a> before the box ended and the table holds no rate of motion. The hits of each condition are counted below.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Condition</th><th>Windows answered</th><th>Hit windows</th></tr></thead><tbody>
+<tr><td>TOP</td><td>99</td><td>51</td></tr>
+<tr><td>CTRL</td><td>188</td><td>3</td></tr>
+<tr><td>SHIFT</td><td>99</td><td>0</td></tr>
+</tbody></table></div>
+<p>The table is checked in these ways. No matched object is fainter than the limit of its window: PASS. The number of top hits equals the explained count of the conclusion table: PASS.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Apparent_magnitude" rel="noopener">https://en.wikipedia.org/wiki/Apparent_magnitude</a></p>
+</article>

@@ -294,7 +294,7 @@ models_code_links <- function(models, cfg, root, config) {
   }
   for (s in models$settings) {
     for (h in s$homes) {
-      if (!h$kind %in% c("config", "file")) next
+      if (!h$kind %in% c("config", "file") || identical(h$link, FALSE)) next
       at <- models_config_home(file.path(root, cfg$config_file), h$root, h$path)
       leaf <- sub("^.*\\$", "", h$path)
       add(paste0("cfg_", h$key), cfg$config_file, if (is.null(at)) NA_integer_ else at$line, paste0("\\b", leaf, "\\s*="), paste0("`", cfg$config_file, "`, line ", if (is.null(at)) NA else at$line))
@@ -426,7 +426,7 @@ models_shown <- function(x, digits = NULL) {
   if (!is.null(digits)) {
     return(formatC(x, format = "f", digits = max(0L, digits - ceiling(log10(abs(x))))))
   }
-  format(x, digits = 15L, trim = TRUE)
+  paste(format(x, digits = 15L, trim = TRUE), collapse = ", ") # several values (a list of probabilities) are one text
 }
 
 models_state_text <- function(x) if (is.na(x)) FAQ_NOT_DETERMINED else x
@@ -534,13 +534,16 @@ models_equations_table <- function(models, cfg, root) {
   list(table = faq_table(df, list(faq_col("step", "Step", "", NA_integer_, cfg$limit_file), faq_col("equation", "Equation", "", NA_integer_, cfg$limit_file))), constants = k)
 }
 
-# Every value of the page: list(schema, scalars, tables, lists, plots, choices, example). `config` is list(CONFIG, CONFIG_FLIPPED_TAIL).
-models_values <- function(models, config, cfg, root = ".", fenv = globalenv()) {
-  read <- function(rel) {
-    f <- file.path(root, rel)
-    if (!file.exists(f)) cli::cli_abort("INDETERMINATE: {.file {rel}} is missing.")
-    utils::read.csv(f, stringsAsFactors = FALSE)
-  }
+# A committed table, read; a missing file is INDETERMINATE and stops the build.
+models_read_csv <- function(root, rel) {
+  f <- file.path(root, rel)
+  if (!file.exists(f)) cli::cli_abort("INDETERMINATE: {.file {rel}} is missing.")
+  utils::read.csv(f, stringsAsFactors = FALSE)
+}
+
+# The value of each home of each setting entry, read from where it is written: a config path, a metric of a committed table, or the result of the
+# pipeline's own function of a config list. One scalar per home, named by the home's `key`.
+models_home_scalars <- function(models, config, root = ".", fenv = globalenv()) {
   scalars <- list()
   for (s in models$settings) {
     for (h in s$homes) {
@@ -552,7 +555,7 @@ models_values <- function(models, config, cfg, root = ".", fenv = globalenv()) {
       } else {
         val <- models_resolve_path(config, h$root, h$path)
         if (identical(h$kind, "file")) {
-          val <- ev_metric(read(val), h$metric)
+          val <- ev_metric(models_read_csv(root, val), h$metric)
           src <- paste0(models_resolve_path(config, h$root, h$path), ": ", h$metric)
         }
       }
@@ -560,6 +563,13 @@ models_values <- function(models, config, cfg, root = ".", fenv = globalenv()) {
       scalars[[h$key]] <- models_scalar(val, models_shown(val, digits), if (is.null(h$unit)) "" else h$unit, src, "setting")
     }
   }
+  scalars
+}
+
+# Every value of the page: list(schema, scalars, tables, lists, plots, choices, example). `config` is list(CONFIG, CONFIG_FLIPPED_TAIL).
+models_values <- function(models, config, cfg, root = ".", fenv = globalenv()) {
+  read <- function(rel) models_read_csv(root, rel)
+  scalars <- models_home_scalars(models, config, root, fenv)
   links <- models_code_links(models, cfg, root, config)
   for (i in seq_len(nrow(links))) {
     scalars[[paste0("code_", links$name[i])]] <- models_scalar(links$url[i], paste0("[", links$label[i], "](", links$url[i], ")"), "", links$file[i], "code")
@@ -694,42 +704,58 @@ models_problems <- function(models, values) {
   c(p, faq_problems(models_as_faq(models, resolved = TRUE), values))
 }
 
-models_fragment <- function(models, values) {
+# One entry of the page as its article: the question as the heading, the answer's blocks, the sources to read.
+models_article <- function(q, values, models) {
   fill <- function(x) paste(vapply(models_answer_blocks(x, values, models), function(b) if (b$type == "p") b$text else "", character(1)), collapse = " ")
-  one <- function(q) {
-    body <- models_blocks_html(models_answer_blocks(q$answer, values, models))
-    src <- if (length(q$sources) > 0L) {
-      paste0("<p class=\"links\"><strong>Read more:</strong> ", paste0("<a href=\"", gl_h(unlist(q$sources)), "\" rel=\"noopener\">", gl_h(unlist(q$sources)), "</a>", collapse = " &middot; "), "</p>")
-    } else {
-      ""
-    }
-    paste0("<article class=\"term faq-item\" id=\"models-", q$id, "\">\n<h2><span class=\"term-name\">", gl_inline(q$question, prefix = FAQ_GLOSSARY_PAGE),
-           "</span></h2>\n<div class=\"body\">\n", body, "\n</div>\n", src, "\n</article>")
+  body <- models_blocks_html(models_answer_blocks(q$answer, values, models))
+  src <- if (length(q$sources) > 0L) {
+    paste0("<p class=\"links\"><strong>Read more:</strong> ", paste0("<a href=\"", gl_h(unlist(q$sources)), "\" rel=\"noopener\">", gl_h(unlist(q$sources)), "</a>", collapse = " &middot; "), "</p>")
+  } else {
+    ""
   }
+  paste0("<article class=\"term faq-item\" id=\"models-", q$id, "\">\n<h2><span class=\"term-name\">", gl_inline(q$question, prefix = FAQ_GLOSSARY_PAGE),
+         "</span></h2>\n<div class=\"body\">\n", body, "\n</div>\n", src, "\n</article>")
+}
+
+# `extra`: the html of the further models, placed after the first model's entries (empty for the first model alone).
+models_fragment <- function(models, values, extra = "") {
+  fill <- function(x) paste(vapply(models_answer_blocks(x, values, models), function(b) if (b$type == "p") b$text else "", character(1)), collapse = " ")
   paste0("<div class=\"wrap faq models\">\n<div class=\"section-head\">\n<h1>", gl_h(models$title), "</h1>\n<p class=\"question\">", gl_inline(fill(models$subtitle), prefix = FAQ_GLOSSARY_PAGE), "</p>\n</div>\n",
-         "<section id=\"models-entries\" class=\"card\" aria-label=\"Models and settings\">\n", paste(vapply(models$questions, one, character(1)), collapse = "\n"), "\n</section>\n",
+         "<section id=\"models-entries\" class=\"card\" aria-label=\"Models and settings\">\n", paste(vapply(models$questions, models_article, character(1), values = values, models = models), collapse = "\n"), "\n</section>\n",
+         if (nzchar(extra)) paste0(extra, "\n") else "",
          "<details open>\n<summary>About this page</summary>\n<div class=\"prose\">\n<p>", gl_inline(fill(models$freshness), prefix = FAQ_GLOSSARY_PAGE), "</p>\n<p>",
          gl_inline(fill(models$scope), prefix = FAQ_GLOSSARY_PAGE), "</p>\n</div>\n</details>\n</div>")
 }
 
-models_page_text <- function(models, values) {
-  paste0(MODELS_PAGE_NOTE, "```{=html}\n", models_fragment(models, values), "\n```\n")
+models_page_text <- function(models, values, extra = "") {
+  paste0(MODELS_PAGE_NOTE, "```{=html}\n", models_fragment(models, values, extra), "\n```\n")
 }
 
-# The whole build: the words and the registry against the code and the values, then the page text. Stops with every problem.
+# The whole build: the words and the registry against the code and the values, then the page text. Stops with every problem. The first model
+# is checked as the first slice built it; each further model of the `models:` block is checked by the same functions and by those of R/models_prep.R.
 models_build_text <- function(root, cfg, config, fenv = globalenv()) {
   models <- models_read_yml(file.path(root, cfg$yml))
+  config <- models_config_fill(config, cfg, fenv)
   values <- models_values(models, config, cfg, root = root, fenv = fenv)
   p <- c(models_registry_problems(models, config, cfg, root = root, fenv = fenv), models_problems(models, values),
-         models_link_problems(models_code_links(models, cfg, root, config), root))
-  typed <- faq_typed_numbers(models_as_faq(models), models$number_allow)
+         models_link_problems(models_code_links(models, cfg, root, config), root), models_id_problems(models))
+  typed <- models_typed_numbers(models)
   p <- c(p, if (nrow(typed) > 0L) paste0("a number is typed in ", typed$where, ": '", typed$text, "'"))
   for (nm in names(values$plots)) p <- c(p, paste0("plot ", nm, ": ", models_svg_problems(values$plots[[nm]]$svg, cfg)))
+  extra <- character()
+  for (id in models_sub_ids(models)) {
+    sub <- models_sub(models, id)
+    sc <- models_sub_cfg(cfg, id)
+    v <- models_prep_values(models, id, config, cfg, root = root, fenv = fenv)
+    p <- c(p, models_prep_registry_problems(sub, config, sc, cfg, root = root, fenv = fenv), models_problems(sub, v), models_link_problems(models_code_links(sub, sc, root, config), root))
+    for (nm in names(v$plots)) p <- c(p, paste0(id, " plot ", nm, ": ", models_svg_problems(v$plots[[nm]]$svg, sc)))
+    extra <- c(extra, models_sub_html(models, id, v))
+  }
   p <- p[!grepl(": $", p)]
   if (length(p) > 0L) {
     cli::cli_abort(c("x" = "The Models page has {length(p)} problem{?s}.", stats::setNames(p, rep("i", length(p)))))
   }
-  models_page_text(models, values)
+  models_page_text(models, values, paste(extra, collapse = "\n"))
 }
 
 build_models_files <- function(root = ".", cfg, config, fenv = globalenv()) {
@@ -738,7 +764,7 @@ build_models_files <- function(root = ".", cfg, config, fenv = globalenv()) {
 }
 
 # The configuration lists the page reads, collected by the names in cfg$config_objects (so no script names a CONFIG list itself).
-models_config <- function(cfg, env = globalenv()) mget(cfg$config_objects, envir = env)
+models_config <- function(cfg, env = globalenv()) mget(unique(c(cfg$config_objects, unlist(lapply(cfg$models, function(m) m$config_objects)))), envir = env)
 
 # The models_md target: builds the page and returns its path. `inputs` is the list of the file targets the page reads; it is not
 # used here, and is passed so that targets draws an edge from each of them to the page.

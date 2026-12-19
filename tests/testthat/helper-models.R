@@ -9,7 +9,9 @@ models_fix_models <- function() models_read_yml(file.path(project_root, CONFIG_M
 models_fix_root <- function(env = parent.frame()) {
   root <- withr::local_tempdir(.local_envir = env)
   files <- c(CONFIG_MODELS$yml, CONFIG_MODELS$windows, CONFIG_MODELS$conclusion, CONFIG_MODELS$limit_file, CONFIG_MODELS$params_file,
-             CONFIG_MODELS$call_site_files, CONFIG_MODELS$code_files, CONFIG_MODELS$config_file, CONFIG_FLIPPED_TAIL$ft_files$thr_main, CONFIG_FLIPPED_TAIL$ft_files$thr_ccd)
+             CONFIG_MODELS$call_site_files, CONFIG_MODELS$code_files, CONFIG_MODELS$config_file, CONFIG_FLIPPED_TAIL$ft_files$thr_main, CONFIG_FLIPPED_TAIL$ft_files$thr_ccd,
+             # slice 2: the page now also builds the further models, which read the evidence tables and scan the code
+             if (exists("models_prep_scan_inputs")) models_prep_scan_inputs(CONFIG_MODELS, project_root))
   for (f in unique(files)) {
     dir.create(file.path(root, dirname(f)), recursive = TRUE, showWarnings = FALSE)
     file.copy(file.path(project_root, f), file.path(root, f))
