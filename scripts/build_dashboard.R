@@ -26,6 +26,9 @@ invisible(build_glossary_files("."))
 # The FAQ page body, dashboard/_faq.md, is built from faq/faq.yml and faq/values.json (written by the faq_values_file target);
 # both builds read it. A word/value mismatch stops the build here.
 invisible(build_faq_files("."))
+# The Models page body, dashboard/_models.md, is built from models/models.yml, config.R and the committed tables (no targets store);
+# both builds read it. A registry, word or value mismatch stops the build here.
+invisible(build_models_files(".", CONFIG_MODELS, models_config(CONFIG_MODELS)))
 # The quiz page body, dashboard/_quiz.md, from quiz/quiz.json (written by the quiz_bank_file target); it stops here when that file is
 # not what faq/values.json, the glossary and quiz/quiz.yml build, so the two dashboard builds cannot carry a stale quiz.
 invisible(build_quiz_files(".", stage_cfg(CONFIG, CONFIG_STAGES$quiz)))

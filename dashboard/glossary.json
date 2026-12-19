@@ -386,6 +386,32 @@
         }
       ]
     },
+    "aperture": {
+      "term": "Aperture",
+      "category": "Mission and data",
+      "short": "The patch of pixels whose light is added up to make one star's brightness measurement.",
+      "links": [
+        {
+          "label": "Wikipedia: Photometry (astronomy)",
+          "url": "https://en.wikipedia.org/wiki/Photometry_(astronomy)"
+        }
+      ]
+    },
+    "pixel": {
+      "term": "Pixel",
+      "category": "Mission and data",
+      "short": "One light-sensitive square of a TESS camera; it covers a fixed angle of sky, so a length on the sky can be counted in pixels.",
+      "links": [
+        {
+          "label": "TESS mission (MIT)",
+          "url": "https://tess.mit.edu/"
+        },
+        {
+          "label": "Wikipedia: Pixel",
+          "url": "https://en.wikipedia.org/wiki/Pixel"
+        }
+      ]
+    },
     "transit": {
       "term": "Transit (dip)",
       "category": "Search method",
@@ -592,6 +618,17 @@
         {
           "label": "Wikipedia: Scientific control",
           "url": "https://en.wikipedia.org/wiki/Scientific_control"
+        }
+      ]
+    },
+    "bin-width": {
+      "term": "Bin width",
+      "category": "Search method",
+      "short": "The length of time over which neighbouring measurements are averaged into one point before the search.",
+      "links": [
+        {
+          "label": "Wikipedia: Data binning",
+          "url": "https://en.wikipedia.org/wiki/Data_binning"
         }
       ]
     },
@@ -837,6 +874,69 @@
         "id": "formula-absolute-magnitude",
         "term": "Absolute magnitude from G and parallax"
       }
+    },
+    "asteroid": {
+      "term": "Asteroid",
+      "category": "Stellar and planet physics",
+      "short": "A small rocky body that orbits the Sun, also called a minor planet; one passing in front of a star can brighten the star's light.",
+      "links": [
+        {
+          "label": "Wikipedia: Asteroid",
+          "url": "https://en.wikipedia.org/wiki/Asteroid"
+        },
+        {
+          "label": "NASA: Asteroids",
+          "url": "https://science.nasa.gov/solar-system/asteroids/"
+        }
+      ]
+    },
+    "ephemeris": {
+      "term": "Ephemeris",
+      "category": "Stellar and planet physics",
+      "short": "A table of where a moving body such as an asteroid is in the sky at given times, with its brightness and its rate of motion.",
+      "links": [
+        {
+          "label": "Wikipedia: Ephemeris",
+          "url": "https://en.wikipedia.org/wiki/Ephemeris"
+        }
+      ]
+    },
+    "tess-magnitude": {
+      "term": "TESS magnitude",
+      "category": "Stellar and planet physics",
+      "short": "A star's brightness as measured in the red-to-near-infrared band that TESS observes, on a scale where smaller is brighter.",
+      "links": [
+        {
+          "label": "Stassun et al. 2019, the TIC version 8 paper",
+          "url": "https://arxiv.org/abs/1905.10694"
+        },
+        {
+          "label": "Wikipedia: Apparent magnitude",
+          "url": "https://en.wikipedia.org/wiki/Apparent_magnitude"
+        }
+      ]
+    },
+    "v-magnitude": {
+      "term": "V magnitude",
+      "category": "Stellar and planet physics",
+      "short": "Brightness in the visual band, the one the asteroid services list; smaller is brighter.",
+      "links": [
+        {
+          "label": "Wikipedia: UBV photometric system",
+          "url": "https://en.wikipedia.org/wiki/UBV_photometric_system"
+        }
+      ]
+    },
+    "v-minus-t": {
+      "term": "V minus T",
+      "category": "Stellar and planet physics",
+      "short": "The assumed difference between an asteroid's V magnitude and its TESS magnitude; it moves a limit from one band to the other.",
+      "links": [
+        {
+          "label": "Wikipedia: Color index",
+          "url": "https://en.wikipedia.org/wiki/Color_index"
+        }
+      ]
     },
     "luminosity": {
       "term": "Luminosity (L_sun)",

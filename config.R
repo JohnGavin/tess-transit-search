@@ -781,6 +781,37 @@ CONFIG_V_MINUS_T_CHECK <- list(
   v_scatter = 0.046
 )
 
+# The Models page (plans/0045-models-faq-asteroid-slice.md, GitHub #73): where its inputs and output are, and the layout of its two
+# plots. The words are in models/models.yml; every value on the page is read by code from its own home (the settings from
+# CONFIG_FLIPPED_TAIL above, the results from the committed tables below), none is typed. R/models.R and R/models_plot.R take this
+# list as an argument. The page changes no setting and runs no analysis.
+CONFIG_MODELS <- list(
+  yml = "models/models.yml", # the words and the registry of settings
+  page = "dashboard/_models.md", # the generated body of the page, read by both dashboard builds
+  windows = "plans/flipped_tail_a2_windows.csv", # Amendment 2's windows: one row per window, the best matched object and its limit
+  conclusion = "plans/flipped_tail_conclusion.csv", # plan 0022's conclusion block: the one number the model carries
+  conclusion_items = c(answered = "top windows answered",
+                       explained = "top windows explained by an asteroid at or brighter than the limit"), # the rows of that table the page reads
+  limit_file = "R/asteroid_limit.R", # the model's own functions
+  params_file = "R/flipped_params.R", # ft_aperture_radius(): the aperture radius from two settings
+  call_site_files = c("R/flipped_evidence.R", "R/flipped_poor_orbit.R"),
+  config_objects = c("CONFIG", "CONFIG_FLIPPED_TAIL"), # the configuration lists the page reads (models_config() collects them by name)
+  code_files = c("R/jpl.R", "R/flipped_unexplained.R"), # the other files the page links to (the walk and the links read them) # where the settings are passed into the model's functions
+  config_file = "config.R", # where the settings are written
+  code_base = "https://github.com/JohnGavin/tess-transit-search/blob/main/", # the address a code link is made from
+  limit_tol = 1e-6, # a stored limit and its recompute agree within this many magnitudes (the table keeps 15 digits)
+  decimals = 3L, # decimals of a magnitude in a table of the page
+  hit_conditions = c("TOP", "CTRL", "SHIFT"), # the conditions of the windows table
+  # the two plots, written as inline SVG by R/models_plot.R; sizes are in the SVG's own units, the colours come from the dashboard's classes
+  plot = list(
+    width = 960L, height = 620L, left = 150L, right = 40L, top = 80L, bottom = 130L,
+    point_r = 9L, ticks = 6L, tick_len = 10L, gap = 14L,
+    condition_class = c(TOP = "s-primary", CTRL = "s-secondary", SHIFT = "s-accent"), # one dashboard colour class per condition
+    condition_shape = c(TOP = "circle", CTRL = "square", SHIFT = "diamond"), # and one shape, so colour is not the only cue
+    classes = c("s-primary", "s-secondary", "s-accent", "s-muted", "l-primary", "l-secondary", "l-accent", "l-muted", "s-label", "tick", "axis")
+  )
+)
+
 # R/followup.R and R/glossary.R read the planet-size limit and the duration
 # factor as INSPECT$rjup_max and INSPECT$duration_factor. They are the same two
 # values as inspect_rjup_max and inspect_duration_factor above, derived here and

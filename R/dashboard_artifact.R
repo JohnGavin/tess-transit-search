@@ -61,13 +61,15 @@ ARTIFACT_SERVED_EXT <- c(
 # lib/ files that are not published, with the reason each is safe to leave out.
 # Pages whose body is a qmd read by both builds (and not drawn by lib/artifact.js): page name -> file in dashboard/.
 # The glossary is built separately from glossary/terms.yml. The nav, the link checks and the term usage all read this.
-DASHBOARD_STATIC_PAGES <- c(faq = "faq.qmd", quiz = "quiz.qmd", details = "details.qmd")
+DASHBOARD_STATIC_PAGES <- c(faq = "faq.qmd", models = "models.qmd", quiz = "quiz.qmd", details = "details.qmd")
 # Pages exempt from the typed-number check of the artifact, each with its reason: the glossary's worked examples hold numbers
 # computed by the glossary_examples target; the FAQ's words hold none (tests/testthat/test-faq-values.R fails if one is typed)
 # and its numbers are filled in at build time from faq/values.json, which the faq_values_file target writes. The quiz's words hold none
 # either (tests/testthat/test-quiz-pages.R scans quiz/quiz.yml, the page and the scripts); its questions, options and numbers are
-# looked up in faq/values.json by the quiz_bank target and written to quiz/quiz.json, which the page carries as data.
-ARTIFACT_NUMBER_EXEMPT_PAGES <- c("glossary", "faq", "quiz")
+# looked up in faq/values.json by the quiz_bank target and written to quiz/quiz.json, which the page carries as data. The Models page's words
+# hold none either (tests/testthat/test-models-page.R scans models/models.yml and the page file); its values are read by code from
+# config.R and the committed tables (R/models.R) and written to dashboard/_models.md by scripts/build_models.R.
+ARTIFACT_NUMBER_EXEMPT_PAGES <- c("glossary", "faq", "models", "quiz")
 
 ARTIFACT_UNSHIPPED_JS <- c(
   "backend-live.js" = "the live backend (duckdb-wasm and Hugging Face); dash.js imports it only when no backend is configured, and the artifact configures its own first"
@@ -770,7 +772,7 @@ artifact_problems <- function(dir, allow_path) {
   add("typed number in prose", "index.html", sprintf("line %d: %s", h$line, h$text))
   s <- find_stacked_cards(html)
   add("stacked cards", "index.html", sprintf("%s card at character %d", s$kind, s$at))
-  add("page not in the page", "index.html", setdiff(c("sector", "star", "signal", "control", "predictions", "calibration", "faq", "quiz", "glossary", "details"), nav_pages))
+  add("page not in the page", "index.html", setdiff(c("sector", "star", "signal", "control", "predictions", "calibration", "faq", "models", "quiz", "glossary", "details"), nav_pages))
 
   for (f in names(js)) {
     add("external host", file.path("lib", f), artifact_js_host_problems(js[[f]]))

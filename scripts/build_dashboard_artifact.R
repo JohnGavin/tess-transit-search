@@ -32,6 +32,7 @@ setwd(root)
 source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 invisible(build_faq_files(".")) # dashboard/_faq.md from faq/faq.yml and faq/values.json; the artifact reads it through faq.qmd
+invisible(build_models_files(".", CONFIG_MODELS, models_config(CONFIG_MODELS))) # dashboard/_models.md from models/models.yml, config.R and the committed tables; read through models.qmd
 invisible(build_quiz_files(".", stage_cfg(CONFIG, CONFIG_STAGES$quiz))) # dashboard/_quiz.md from quiz/quiz.json, read through quiz.qmd
 if (is.null(stage)) stage <- file.path(root, CONFIG$hf_stage_dir)
 if (!file.exists(file.path(stage, "MANIFEST.csv"))) {

@@ -549,10 +549,10 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <section id="glossary-tabs" class="card" aria-label="Glossary by category">
 <div class="tablist" role="tablist" aria-label="Categories">
 <button type="button" class="tab" role="tab" id="gl-1-tab" aria-controls="gl-1-panel" aria-selected="true" tabindex="0">Catalogues and archives <span class="tab-count">17</span></button>
-<button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">14</span></button>
-<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">16</span></button>
+<button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">16</span></button>
+<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">17</span></button>
 <button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">13</span></button>
-<button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">14</span></button>
+<button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">19</span></button>
 <button type="button" class="tab" role="tab" id="gl-6-tab" aria-controls="gl-6-panel" aria-selected="false" tabindex="-1">Formulas (worked examples) <span class="tab-count">9</span></button>
 <button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">11</span></button>
 </div>
@@ -868,6 +868,24 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Observational_error" rel="noopener">Wikipedia: Observational error</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-flux">Flux</a>, <a class="gl" href="#term-ppm">ppm</a>, <a class="gl" href="#term-median">Median</a></p>
 </article>
+<article class="term" id="term-aperture">
+<h3><span class="term-name">Aperture</span> <a class="permalink" href="#term-aperture" aria-label="Link to Aperture">#</a></h3>
+<p class="short">The patch of pixels whose light is added up to make one star's brightness measurement.</p>
+<div class="body">
+<p>Light that falls inside the aperture counts as the star's. An <a class="gl" href="#term-asteroid">asteroid</a> inside it adds to the measured brightness; one outside does not. The pipeline gives the aperture as a radius, in arcseconds, made from a number of <a class="gl" href="#term-pixel">pixels</a>.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Photometry_(astronomy)" rel="noopener">Wikipedia: Photometry (astronomy)</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-pixel">Pixel</a>, <a class="gl" href="#term-asteroid">Asteroid</a>, <a class="gl" href="#term-flux">Flux</a></p>
+</article>
+<article class="term" id="term-pixel">
+<h3><span class="term-name">Pixel</span> <a class="permalink" href="#term-pixel" aria-label="Link to Pixel">#</a></h3>
+<p class="short">One light-sensitive square of a TESS camera; it covers a fixed angle of sky, so a length on the sky can be counted in pixels.</p>
+<div class="body">
+<p>The size of a pixel on the sky, in arcseconds, is set by the cameras. The pipeline does not read it from a file; it is a setting kept with the other settings of the asteroid check.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/" rel="noopener">TESS mission (MIT)</a> &middot; <a href="https://en.wikipedia.org/wiki/Pixel" rel="noopener">Wikipedia: Pixel</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-aperture">Aperture</a>, <a class="gl" href="#term-tess">TESS</a></p>
+</article>
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-3-panel" aria-labelledby="gl-3-tab">
 <h2 class="panel-title">Search method</h2>
@@ -1028,6 +1046,15 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Scientific_control" rel="noopener">Wikipedia: Scientific control</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-noise-cutoff">Noise cutoff (flipped_q99)</a>, <a class="gl" href="#term-variable-star">Variable star</a>, <a class="gl" href="#term-snr">SNR</a></p>
+</article>
+<article class="term" id="term-bin-width">
+<h3><span class="term-name">Bin width</span> <a class="permalink" href="#term-bin-width" aria-label="Link to Bin width">#</a></h3>
+<p class="short">The length of time over which neighbouring measurements are averaged into one point before the search.</p>
+<div class="body">
+<p>Averaging lowers the noise of each point and shortens the search. The number of points that fall inside an event is its length divided by the bin width, so the width enters the brightness limit.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Data_binning" rel="noopener">Wikipedia: Data binning</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-cadence">Cadence</a>, <a class="gl" href="#term-snr">SNR</a></p>
 </article>
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-4-panel" aria-labelledby="gl-4-tab">
@@ -1226,6 +1253,51 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <p class="formula-link"><strong>Formula with a worked example:</strong> <a class="gl" href="#term-formula-absolute-magnitude">Absolute magnitude from G and parallax</a></p>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Absolute_magnitude" rel="noopener">Wikipedia: Absolute magnitude</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-apparent-magnitude">Apparent magnitude (G)</a>, <a class="gl" href="#term-luminosity">Luminosity (L_sun)</a>, <a class="gl" href="#term-parallax">Parallax</a></p>
+</article>
+<article class="term" id="term-asteroid">
+<h3><span class="term-name">Asteroid</span> <a class="permalink" href="#term-asteroid" aria-label="Link to Asteroid">#</a></h3>
+<p class="short">A small rocky body that orbits the Sun, also called a minor planet; one passing in front of a star can brighten the star's light.</p>
+<div class="body">
+<p>Asteroids move across the sky, so one can cross the <a class="gl" href="#term-aperture">aperture</a> of a star during a search window and add its own reflected sunlight to the star's. The Models page treats such an object as the one thing that could explain a brightening event.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Asteroid" rel="noopener">Wikipedia: Asteroid</a> &middot; <a href="https://science.nasa.gov/solar-system/asteroids/" rel="noopener">NASA: Asteroids</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-ephemeris">Ephemeris</a>, <a class="gl" href="#term-aperture">Aperture</a>, <a class="gl" href="#term-v-magnitude">V magnitude</a></p>
+</article>
+<article class="term" id="term-ephemeris">
+<h3><span class="term-name">Ephemeris</span> <a class="permalink" href="#term-ephemeris" aria-label="Link to Ephemeris">#</a></h3>
+<p class="short">A table of where a moving body such as an asteroid is in the sky at given times, with its brightness and its rate of motion.</p>
+<div class="body">
+<p>The pipeline asks two public services for the ephemeris of every known <a class="gl" href="#term-asteroid">asteroid</a> near a star at the time of an event. Each answer lists a position, a V magnitude and a rate of motion, which is what the brightness limit needs.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Ephemeris" rel="noopener">Wikipedia: Ephemeris</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-asteroid">Asteroid</a>, <a class="gl" href="#term-v-magnitude">V magnitude</a></p>
+</article>
+<article class="term" id="term-tess-magnitude">
+<h3><span class="term-name">TESS magnitude</span> <a class="permalink" href="#term-tess-magnitude" aria-label="Link to TESS magnitude">#</a></h3>
+<p class="short">A star's brightness as measured in the red-to-near-infrared band that TESS observes, on a scale where smaller is brighter.</p>
+<div class="body">
+<p>The <a class="gl" href="#term-tic">TIC</a> lists a TESS magnitude for every star. Asteroid brightness is listed in V instead, so the limit is worked out in the TESS band and then moved to V by the colour term (<a class="gl" href="#term-v-minus-t">V minus T</a>).</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://arxiv.org/abs/1905.10694" rel="noopener">Stassun et al. 2019, the TIC version 8 paper</a> &middot; <a href="https://en.wikipedia.org/wiki/Apparent_magnitude" rel="noopener">Wikipedia: Apparent magnitude</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-v-magnitude">V magnitude</a>, <a class="gl" href="#term-v-minus-t">V minus T</a>, <a class="gl" href="#term-apparent-magnitude">Apparent magnitude (G)</a></p>
+</article>
+<article class="term" id="term-v-magnitude">
+<h3><span class="term-name">V magnitude</span> <a class="permalink" href="#term-v-magnitude" aria-label="Link to V magnitude">#</a></h3>
+<p class="short">Brightness in the visual band, the one the asteroid services list; smaller is brighter.</p>
+<div class="body">
+<p>The services that list asteroids give a V magnitude for each. The limit of the Models page is a V magnitude, so a listed object can be compared with it directly.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/UBV_photometric_system" rel="noopener">Wikipedia: UBV photometric system</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-tess-magnitude">TESS magnitude</a>, <a class="gl" href="#term-v-minus-t">V minus T</a>, <a class="gl" href="#term-apparent-magnitude">Apparent magnitude (G)</a></p>
+</article>
+<article class="term" id="term-v-minus-t">
+<h3><span class="term-name">V minus T</span> <a class="permalink" href="#term-v-minus-t" aria-label="Link to V minus T">#</a></h3>
+<p class="short">The assumed difference between an asteroid's V magnitude and its TESS magnitude; it moves a limit from one band to the other.</p>
+<div class="body">
+<p>An asteroid reflects sunlight, so it looks a little fainter in the TESS band than in V by a colour-dependent amount. The pipeline keeps one assumed value for all asteroids. The page that explains it says where the value is set and why it was kept.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Color_index" rel="noopener">Wikipedia: Color index</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-tess-magnitude">TESS magnitude</a>, <a class="gl" href="#term-v-magnitude">V magnitude</a></p>
 </article>
 <article class="term" id="term-luminosity">
 <h3><span class="term-name">Luminosity (L_sun)</span> <a class="permalink" href="#term-luminosity" aria-label="Link to Luminosity (L_sun)">#</a></h3>
@@ -2032,6 +2104,32 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
         }
       ]
     },
+    "aperture": {
+      "term": "Aperture",
+      "category": "Mission and data",
+      "short": "The patch of pixels whose light is added up to make one star's brightness measurement.",
+      "links": [
+        {
+          "label": "Wikipedia: Photometry (astronomy)",
+          "url": "https://en.wikipedia.org/wiki/Photometry_(astronomy)"
+        }
+      ]
+    },
+    "pixel": {
+      "term": "Pixel",
+      "category": "Mission and data",
+      "short": "One light-sensitive square of a TESS camera; it covers a fixed angle of sky, so a length on the sky can be counted in pixels.",
+      "links": [
+        {
+          "label": "TESS mission (MIT)",
+          "url": "https://tess.mit.edu/"
+        },
+        {
+          "label": "Wikipedia: Pixel",
+          "url": "https://en.wikipedia.org/wiki/Pixel"
+        }
+      ]
+    },
     "transit": {
       "term": "Transit (dip)",
       "category": "Search method",
@@ -2238,6 +2336,17 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
         {
           "label": "Wikipedia: Scientific control",
           "url": "https://en.wikipedia.org/wiki/Scientific_control"
+        }
+      ]
+    },
+    "bin-width": {
+      "term": "Bin width",
+      "category": "Search method",
+      "short": "The length of time over which neighbouring measurements are averaged into one point before the search.",
+      "links": [
+        {
+          "label": "Wikipedia: Data binning",
+          "url": "https://en.wikipedia.org/wiki/Data_binning"
         }
       ]
     },
@@ -2483,6 +2592,69 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
         "id": "formula-absolute-magnitude",
         "term": "Absolute magnitude from G and parallax"
       }
+    },
+    "asteroid": {
+      "term": "Asteroid",
+      "category": "Stellar and planet physics",
+      "short": "A small rocky body that orbits the Sun, also called a minor planet; one passing in front of a star can brighten the star's light.",
+      "links": [
+        {
+          "label": "Wikipedia: Asteroid",
+          "url": "https://en.wikipedia.org/wiki/Asteroid"
+        },
+        {
+          "label": "NASA: Asteroids",
+          "url": "https://science.nasa.gov/solar-system/asteroids/"
+        }
+      ]
+    },
+    "ephemeris": {
+      "term": "Ephemeris",
+      "category": "Stellar and planet physics",
+      "short": "A table of where a moving body such as an asteroid is in the sky at given times, with its brightness and its rate of motion.",
+      "links": [
+        {
+          "label": "Wikipedia: Ephemeris",
+          "url": "https://en.wikipedia.org/wiki/Ephemeris"
+        }
+      ]
+    },
+    "tess-magnitude": {
+      "term": "TESS magnitude",
+      "category": "Stellar and planet physics",
+      "short": "A star's brightness as measured in the red-to-near-infrared band that TESS observes, on a scale where smaller is brighter.",
+      "links": [
+        {
+          "label": "Stassun et al. 2019, the TIC version 8 paper",
+          "url": "https://arxiv.org/abs/1905.10694"
+        },
+        {
+          "label": "Wikipedia: Apparent magnitude",
+          "url": "https://en.wikipedia.org/wiki/Apparent_magnitude"
+        }
+      ]
+    },
+    "v-magnitude": {
+      "term": "V magnitude",
+      "category": "Stellar and planet physics",
+      "short": "Brightness in the visual band, the one the asteroid services list; smaller is brighter.",
+      "links": [
+        {
+          "label": "Wikipedia: UBV photometric system",
+          "url": "https://en.wikipedia.org/wiki/UBV_photometric_system"
+        }
+      ]
+    },
+    "v-minus-t": {
+      "term": "V minus T",
+      "category": "Stellar and planet physics",
+      "short": "The assumed difference between an asteroid's V magnitude and its TESS magnitude; it moves a limit from one band to the other.",
+      "links": [
+        {
+          "label": "Wikipedia: Color index",
+          "url": "https://en.wikipedia.org/wiki/Color_index"
+        }
+      ]
     },
     "luminosity": {
       "term": "Luminosity (L_sun)",

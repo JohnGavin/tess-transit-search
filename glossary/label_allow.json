@@ -51,6 +51,14 @@
     "Agree": "column heading of a FAQ table; a plain word or a measured quantity named in the question's own words, so no glossary term applies",
     "Check": "column heading of a FAQ table; a plain word or a measured quantity named in the question's own words, so no glossary term applies",
     "Result": "column heading of a FAQ table; a plain word or a measured quantity named in the question's own words, so no glossary term applies",
-    "What it found": "column heading of a FAQ table; a plain word or a measured quantity named in the question's own words, so no glossary term applies"
+    "What it found": "column heading of a FAQ table; a plain word or a measured quantity named in the question's own words, so no glossary term applies",
+    "Step": "column heading of a Models page table; a plain word, so no glossary term applies",
+    "Equation": "column heading of a Models page table; a plain word, so no glossary term applies",
+    "Symbol": "column heading of a Models page table; a plain word, so no glossary term applies",
+    "Kind": "column heading of a Models page table; a plain word, so no glossary term applies",
+    "Where it is explained": "column heading of a Models page table; a plain word, so no glossary term applies",
+    "Condition": "column heading of a Models page table; a plain word, so no glossary term applies",
+    "Windows answered": "column heading of a Models page table; a plain word, so no glossary term applies",
+    "Hit windows": "column heading of a Models page table; a plain word, so no glossary term applies"
   }
 }
