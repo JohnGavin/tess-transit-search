@@ -220,3 +220,41 @@ checks stage membership, the new test reuses it rather than copying it.
 - **R5.** The plots state their stage, that the tables are frozen, and the denominators: the 17 single-event edge signals,
   the 7 of them above the flipped 95th percentile, and the 821 stars. All are read by code and plotted as counts, not
   shares. They also say the evidence was measured before the trim was applied.
+
+### Revision after review round 2 (2026-12-19)
+
+Round 2, also on Fable, passed. It judged F1-F7 and F9-F11 resolved and F8 partly resolved, and it recommends stopping:
+what is left needs building. Its four new minor findings are all accepted below. The review ends here. Building waits for
+the owner's go-ahead.
+
+**F12: the cutoff's names are built from one label.**
+- A consumer is any string constant equal to `paste0("flipped_", quantile_label(0.99))`, or to one of the names derived
+  from it. The derived names are `n_real_above_<that>` and `share_real_above_<that>`, used for example at
+  `R/ccd_search.R:294` and `R/calibrate.R:195`.
+- The check rebuilds every name from `quantile_label(0.99)` and compares it with each consumer's constant.
+- The scan covers the non-archived `scripts/` as well as `R/` and `_targets*.R`; for example `scripts/record_ccd_search.R`
+  selects `flipped_q99`.
+- Red: change one consumer to the q95 name in a scratch copy.
+
+**F13: four reader classes, and scripts scanned.** Each `$<key>` match is classed as one of:
+- this model;
+- another model;
+- a duplicate preparation;
+- not a read of the setting (for example `out$bin_minutes`, a data column), with a reason.
+
+The scan covers `R/`, `_targets*.R` and the non-archived `scripts/`. `scripts/archive/` is left out because its scripts are
+frozen records and are not run.
+
+**F14: the unchanged-page guard.**
+- In the first commit, the rendered HTML block of each asteroid question id is saved, made from a2ef90b, as a committed
+  fixture under `tests/testthat/fixtures/`.
+- A test compares each block against that fixture, so it can go red on any machine after merge.
+- Every word check in `R/models.R` (the typed-number scan, the placeholder check and the FAQ-shaped view) is extended to read
+  the `models:` blocks.
+- A red test proves the scans reach them: a typed digit in the nested block must fail.
+- The top-level `scope` text changes from "one model" to a text that does not count models. That is the only intended change
+  to the asteroid words. It is listed in the PR, and its fixture block is updated in a separate, named commit.
+
+**F15: frozen evidence.** The five evidence tables are added to `FROZEN_EVIDENCE` (`config.R:735`), and
+`tests/testthat/test-frozen-evidence.R` carries the "no target writes them" check. The page's "frozen evidence" statement
+reads that list rather than typing it.
