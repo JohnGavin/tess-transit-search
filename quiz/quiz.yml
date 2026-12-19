@@ -19,7 +19,7 @@ templates:
     source: {scalar: sectors_completed}
     distractor_rule: int_offsets
     stem: "As of {{as_of}}, how many {{term:sector|sectors}} had the mission completed?"
-    explanation: "The mission's table, dated {{as_of}}, lists {{correct}} completed {{term:sector|sectors}}. A sector counts as completed when its last {{term:orbit|orbit}} has ended by the date the table was created."
+    explanation: "The mission's table, dated {{as_of}}, gives {{correct}} as the number of completed {{term:sector|sectors}}. A sector counts as completed when its last {{term:orbit|orbit}} has ended by the date the table was created."
 
   - id: sectors-in-progress
     format: mc_number
@@ -28,7 +28,7 @@ templates:
     source: {scalar: sectors_in_progress}
     distractor_rule: int_offsets
     stem: "As of {{as_of}}, how many {{term:sector|sectors}} were in progress?"
-    explanation: "The mission's table, dated {{as_of}}, lists {{correct}} {{term:sector|sectors}} in progress: started, but with the last {{term:orbit|orbit}} not yet ended."
+    explanation: "The mission's table, dated {{as_of}}, gives {{correct}} as the number of {{term:sector|sectors}} in progress: started, but with the last {{term:orbit|orbit}} not yet ended."
 
   - id: sectors-scheduled
     format: mc_number
@@ -37,7 +37,7 @@ templates:
     source: {scalar: sectors_scheduled}
     distractor_rule: int_offsets
     stem: "As of {{as_of}}, how many {{term:sector|sectors}} were scheduled but not yet started?"
-    explanation: "The mission's table, dated {{as_of}}, lists {{correct}} scheduled {{term:sector|sectors}}."
+    explanation: "The mission's table, dated {{as_of}}, gives {{correct}} as the number of scheduled {{term:sector|sectors}}."
 
   - id: sectors-listed
     format: mc_number
@@ -46,7 +46,7 @@ templates:
     source: {scalar: sectors_listed}
     distractor_rule: int_offsets
     stem: "As of {{as_of}}, how many {{term:sector|sectors}} does the mission's table list in all?"
-    explanation: "The mission's table, dated {{as_of}}, lists {{correct}} {{term:sector|sectors}}: completed, in progress and scheduled together."
+    explanation: "The mission's table, dated {{as_of}}, gives {{correct}} as the number of {{term:sector|sectors}}: completed, in progress and scheduled together."
 
   - id: cadence-held
     format: mc_number

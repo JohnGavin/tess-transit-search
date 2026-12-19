@@ -16,7 +16,7 @@
   "intro": "Each question tests one fact from the FAQ page. Pick an answer, then read why it is right, with links to the FAQ entry and to the glossary. Your answers stay in this page and are never sent anywhere.",
   "provenance": {
     "values_sha256": "fb8d1d9c412576be4c02ca2c4639bb4016a311b8b2e17e62a0cee1ef767ca86a",
-    "words_sha256": "942a43d2f9be69a735319e755b62041bb86684ad66c4dd40325e039748b0554a"
+    "words_sha256": "310f233fafd7f8c29d0187184e2a65c5804c36e45f638c0fb0f5d9391a6962e9"
   },
   "faq_questions": {
     "sectors-so-far": "How many sectors have been observed, and how many are planned?",
@@ -143,7 +143,7 @@
       ],
       "explanation": [
         {
-          "text": "The mission's table, dated 2026-11-16, lists 109 completed "
+          "text": "The mission's table, dated 2026-11-16, gives 109 as the number of completed "
         },
         {
           "term": "sector",
@@ -270,7 +270,7 @@
       ],
       "explanation": [
         {
-          "text": "The mission's table, dated 2026-11-16, lists 1 "
+          "text": "The mission's table, dated 2026-11-16, gives 1 as the number of "
         },
         {
           "term": "sector",
@@ -397,7 +397,7 @@
       ],
       "explanation": [
         {
-          "text": "The mission's table, dated 2026-11-16, lists 2 scheduled "
+          "text": "The mission's table, dated 2026-11-16, gives 2 as the number of scheduled "
         },
         {
           "term": "sector",
@@ -516,7 +516,7 @@
       ],
       "explanation": [
         {
-          "text": "The mission's table, dated 2026-11-16, lists 112 "
+          "text": "The mission's table, dated 2026-11-16, gives 112 as the number of "
         },
         {
           "term": "sector",
