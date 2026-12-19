@@ -203,3 +203,100 @@ Not yet reviewed. The owner asked (2026-12-18) for this plan to be cycled with t
 ## Dated notes
 
 Nothing above this heading is edited except by a dated revision section. Each note is dated and only appended.
+
+### Revision after review round 1 (2026-12-19)
+
+Round 1 was run by the `plan-reviewer` agent on the Fable model (2026-12-19). Verdict: revise; three major findings, seven
+minor, no blocker. The "Review" section above ("Not yet reviewed") is superseded by this note. Where this note and a section
+above disagree, this note wins. I checked two claims myself before accepting them: `bin_minutes` has its home at
+`config.R:22` (`CONFIG`), and `ab_object_limits()` computes `n_in` through `ab_event_points(rate, box_days, bin_minutes,
+radius)` (`R/asteroid_limit.R:27-31, 54`), so the stored limit depends on each object's own rate.
+
+**F1 (major, accepted): the worked example and the limit have two branches.** `n_in = min(crossing time 2R / rate, box
+length) / bin width`. The windows table has no rate column, so only the box-limited branch can be recomputed from it; the
+reviewer's recompute matched 40 of 54 hits and missed 14 `TOP` hits by up to 0.35 mag. Changes to "The model section holds":
+- Item 2 states both branches in words and equations.
+- Item 3: the worked example is the first `TOP` hit by rank **whose stored limit equals the box-limited recompute**; the page
+  names the branch. The number of crossing-limited hits (stored limit differs from the recompute) is counted by code and
+  shown, never typed. The page says the crossing-limited branch, and with it the aperture's effect on `n_in`, cannot be
+  worked from this table; adding a rate column is a change to plan 0022's outputs and is out of scope.
+- Test 3 becomes: the chosen window reproduces its stored limit within a stated tolerance, and the chosen window is
+  box-limited. Red: a fixture whose first `TOP` hit is crossing-limited must select the next box-limited one, and a fixture
+  with none must give INDETERMINATE, not a pass.
+
+**F2 (major, accepted) and R2: a declared registry replaces the code walk.** Each setting entry in `models/models.yml`
+declares its config path and the function and formal argument it feeds. A `formals:` block classes every formal argument
+of `ab_crossing_days`, `ab_event_points`, `ab_limit_vmag`, `ab_object_limits` and `ab_window_match` as setting, data input
+or derived, each with a one-line reason. The band rule is not a function, so its settings are registered against the call
+site instead.
+- Test 1 becomes: every formal of those functions is classed (read with `formals()`, so a new argument fails it); every
+  setting-class formal has an entry; every registered config path exists in config; and every registered path is passed at
+  a call site in `R/flipped_evidence.R` or `R/flipped_poor_orbit.R` (including through `ft_aperture_radius()`,
+  `R/flipped_params.R:7-9`). Red: a planted extra formal in a scratch copy; a deleted `margin_mag` entry; a registered path
+  that does not exist.
+- Decisions on the settings the old rule left unclear:
+  - The secondary S values (`thr_ccd` flipped_q99, `flipped_evidence.R:150, 170`; `a2$snr_tail`, `:116, 171`) go in the
+    S entry, which names all three values the code passes and says which one decides the conclusion. They are secondary
+    rows, not separate entries.
+  - `svc$no_rates_radius_arcsec` (`:89, 323`) gets its own entry: it is the match radius for objects without rates, so it
+    changes which objects count.
+  - `bars$float_tol` (`:332`) is classed as a numerical tolerance, not a model setting, with that reason.
+- The "seven entries" count above is dropped. The count is whatever the registry holds; the page and the "Done when" list
+  read it from there.
+
+**F3 (major, accepted) and R1: no committed values file.** Every input of this page is committed (`config.R`,
+`models/models.yml`, the `plans/flipped_tail_*.csv` tables), so a pure function `models_values(config, paths)` computes the
+values. `scripts/build_models.R` and the tests call it directly.
+- There is no `models/values.json` and no `cfg_models` target. One target, `models_md` (`format = "file"`), calls the same
+  build function, so `tar_make()` rebuilds the page when an input changes.
+- `scripts/build_models.R --check` rebuilds `dashboard/_models.md` from the inputs without a targets store and fails (exit 1)
+  when the committed file differs. A `config.R` edit without a rebuild is therefore caught by a storeless test. Red: change
+  `v_minus_t` in a scratch copy of the config and leave `_models.md` as it was.
+- The flipped-tail project writes nothing new (a third copy, rejected).
+
+**F10 (accepted in part).** The registry and the storeless path remove the code walker, the values file and the store
+clone. Test 8 (the `tar_outdated` gate) is replaced by a diff check: the PR may not edit `R/faq.R` or any function an
+existing target uses. New placeholder kinds live in `R/models.R`. If the build finds it must edit `R/faq.R`, plan 0033's
+baseline and gate return for that step. The three placeholder kinds stay; each is needed.
+
+**F4 (minor, accepted).** The `ab_limit_vmag` call is at `flipped_evidence.R:214`. `bin_minutes` lives at `config.R:22`
+(`CONFIG`, inherited through `modifyList`). The `#L<n>` link to a config line comes from
+`getParseData(parse("config.R", keep.source = TRUE))`: it finds the argument named by the last element of the path, nested
+in the list the earlier elements name. Test 6 adds: the linked line holds `<key> =`. Red: a line inserted above it in a
+scratch copy, with the link not rebuilt.
+
+**F5 (minor, accepted).** The `margin_mag` entry states both uses: the allowance of Amendment 1's magnitude rule, and
+Amendment 3's H8a band. It also says the Amendment 2 hit rule uses no margin.
+
+**F6 (minor, accepted).** The wiring step adds `models` to `ARTIFACT_NUMBER_EXEMPT_PAGES` (`R/dashboard_artifact.R:70`),
+because inline SVG coordinates are digits, and to the page list in `artifact_problems()` (`:773`).
+
+**F7 (minor, accepted).** "No hit is fainter than its limit" is true by construction (the best object comes from the hit
+rows, `flipped_evidence.R:172-173`). The caption says so, and test 4 is described as a table-integrity check. A check with
+content is added: the number of `TOP` hits in the windows table equals the "explained" count in
+`flipped_tail_conclusion.csv`, both read by code. Red: a fixture with one hit row removed.
+
+**F8 (minor, accepted).** The page shows, computed by code: hits per condition; the number of hit limits at the cap; and the
+number of hits whose margin is below the value of `v_minus_t`. The claim "a change of S by a factor k moves every limit by
+2.5 log10 k" is shown only when the computed cap count is zero, and otherwise is replaced by a stated exception.
+
+**F9 (minor, accepted; the contrast part is still unverified).** Each SVG gets `role="img"`, a `<title>` and a `<desc>`,
+joined by `aria-labelledby`. SVG has no alt attribute, so the earlier wording is withdrawn. The plots sit inside the existing
+`.plot-host` element so the existing `.plot-host svg` styles (`dashboard.css:337, 444`) give the theme colours. SVG ids
+carry a `models-` prefix. Test 5 adds: plant a low-contrast stroke in a scratch build and check whether the contrast gate goes
+red. If it does not, the result is recorded as INDETERMINATE for SVG, and the colour-token check of test 5 is the guard.
+
+**R3 (accepted).** `artifact_rewrite_page()` (`R/dashboard_artifact.R:407-418`) rewrites only page links, the glossary link
+and the `tabs` and `chips` ids, so it leaves SVG alone. Inline SVG stays.
+
+**R4 (accepted).** A sibling Models page stays.
+
+**R5 (accepted).** The "room" plot carries three statements, each computed: it shows losses only; the shift is exact only
+because no stored limit is capped (from F8); and each limit is the best object's own, with the crossing-limited count from
+F1, so it cannot show the effect of a change in aperture or bin width. It is offered as the sensitivity display for
+`v_minus_t` and S only.
+
+Order of work, revised: (1) tests 1 to 7 red, `R/models.R`, `R/models_plot.R`, `models_values()` and the registry;
+(2) `models/models.yml` and glossary terms; (3) `scripts/build_models.R --check`, the `models_md` target, `models.qmd`, the
+nav pill and the static-page wiring (with F6); (4) build both dashboards, run the browser check and the contrast gate, and
+record build seconds and bytes.
