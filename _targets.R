@@ -1205,6 +1205,27 @@ list(
   tar_target(quiz_bank_file, quiz_write_bank(quiz_bank, QUIZ_JSON_PATH), format = "file", deployment = "main"),
   tar_target(quiz_check, quiz_check_files(".", cfg_quiz, quiz_bank_file), deployment = "main"),
 
+  # 12d. the Models page (plans/0045-models-faq-asteroid-slice.md, GitHub #73): the asteroid limit model and the settings it reads.
+  #      dashboard/_models.md is built by scripts/build_models.R from models/models.yml (the words and the registry), config.R and
+  #      the committed tables; no targets store is needed, and the check is `scripts/build_models.R --check`. The inputs are file
+  #      targets so a change to any of them rebuilds the page; the configuration the page reads enters through the command, so
+  #      targets tracks it too. Nothing upstream reads these targets.
+  tar_target(models_yml_in, CONFIG_MODELS$yml, format = "file"),
+  tar_target(models_windows_in, CONFIG_MODELS$windows, format = "file"),
+  tar_target(models_conclusion_in, CONFIG_MODELS$conclusion, format = "file"),
+  tar_target(models_thresholds_in, unname(unlist(CONFIG_FLIPPED_TAIL$ft_files[c("thr_main", "thr_ccd")])), format = "file"),
+  tar_target(
+    models_code_in,
+    unique(c(CONFIG_MODELS$limit_file, CONFIG_MODELS$params_file, CONFIG_MODELS$call_site_files, CONFIG_MODELS$code_files, CONFIG_MODELS$config_file)),
+    format = "file"
+  ),
+  tar_target(
+    models_md,
+    models_write_page(CONFIG_MODELS, list(CONFIG = CONFIG, CONFIG_FLIPPED_TAIL = CONFIG_FLIPPED_TAIL),
+                      list(models_yml_in, models_windows_in, models_conclusion_in, models_thresholds_in, models_code_in)),
+    format = "file", deployment = "main"
+  ),
+
   # 13. the generated tables of the plans (plans/*.md; they replace scripts/render_plan_0011.R, _0013.R, _0015.R,
   #     _0016.R, _0023.R and _0024.R). Each target rewrites ONLY the lines between the plan's BEGIN/END table markers, from
   #     the file targets above; every other byte of the plan is written back unchanged (test-plan-render.R). Plan 0022
