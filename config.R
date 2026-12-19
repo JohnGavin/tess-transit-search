@@ -23,9 +23,10 @@ CONFIG <- list(
   # Per-segment normalisation (plans/0009). A gap between consecutive cadences
   # LONGER than seg_gap_days starts a new segment; each segment is divided by
   # its own median. Evidence (9.9 M cadences, 821 searched stars, 200 s
-  # cadence): gaps are 0.2-0.5 d (about 5 per star, momentum dumps) or
-  # longer than 4 d (about 3 per star, orbit and pointing changes), with only 48
-  # in between (34 of 0.5-1 d, 14 of 1-4 d). 0.5 d keeps the short gaps inside
+  # cadence): gaps are 0.2-0.5 d (momentum dumps) or longer than 4 d (about 3
+  # per star, orbit and pointing changes), with only 48 in between (34 of
+  # 0.5-1 d, 14 of 1-4 d); the count per star of each class is in
+  # plans/segment_gap_classes.csv. 0.5 d keeps the short gaps inside
   # one segment and splits at the rest, giving 4 segments for 757 of 821 stars.
   seg_gap_days = 0.5,
   # A segment with fewer cadences than this is dropped (its median is too
@@ -124,8 +125,8 @@ CONFIG <- list(
   # variable_flag_tol) is removed from the real list and from the flipped
   # distribution the noise cutoff comes from. TRUE applies it when the flagged
   # tables are built; FALSE leaves every star in (the flags are still computed).
-  # Measured at 0.01 (plans/variable_flag_*.csv): 66 of 821 stars flagged, the
-  # cutoff falls from 52.04 to 30.88, but TIC 713222452 (the one real-looking
+  # Measured at 0.01 (plans/variable_flag_*.csv; the number of stars flagged and
+  # the two cutoffs are in plans/variable_flag_headline.csv), but TIC 713222452 (the one real-looking
   # dip) is itself flagged, because its flipped light curve has a weak peak
   # (SNR 14, against 47 real) at the same period. The pre-written rule says do
   # not adopt, so the setting stays FALSE; plan 0015 proposes the follow-up.
