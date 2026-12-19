@@ -162,3 +162,103 @@ models_svg_problems <- function(svg, cfg) {
   if (length(unknown) > 0L) add("class ", paste(unknown, collapse = ", "), " is not a class of the dashboard stylesheet")
   p
 }
+
+# ---- the generic builders of the second slice (plans/0046-models-search-prep-slice.md) -------------------------------------------------
+# Two plots drawn from committed tables, in the same inline SVG as the first slice's, with the same wrapper, ticks and classes: a line and points
+# plot against a numeric setting with the configured value marked, and a count plot. `g` is the geometry (CONFIG_MODELS$plot with the model's
+# plot_extra). Every range comes from the data; a mark outside the data widens the axis.
+
+# An empty plot says so.
+models_svg_empty <- function(name, title, g) {
+  models_svg_wrap(name, title, paste("There is nothing to draw:", title), models_svg_text(g$width / 2, g$height / 2, "There is nothing to draw.", `text-anchor` = "middle"), g)
+}
+
+# `panels`: a list of list(ylab, x, series = list(<label> = y values)), stacked from the top, with the same x axis. `mark`: the configured value of x,
+# drawn as a dashed line through every panel with `mark_label`. Each series has a colour class, a shape and a line.
+models_svg_line_plot <- function(panels, mark, mark_label, xlab, g, name, title, desc) {
+  if (length(panels) == 0L) {
+    return(models_svg_empty(name, title, g))
+  }
+  labels <- unique(unlist(lapply(panels, function(p) names(p$series))))
+  g2 <- g
+  g2$condition_class <- stats::setNames(g$series_class[seq_along(labels)], labels)
+  g2$condition_shape <- stats::setNames(g$series_shape[seq_along(labels)], labels)
+  xt <- models_svg_ticks(c(unlist(lapply(panels, function(p) p$x)), mark), g$ticks)
+  xlo <- min(xt$at)
+  xhi <- max(xt$at)
+  px <- function(v) g$left + (v - xlo) / (xhi - xlo) * (g$width - g$left - g$right)
+  n <- length(panels)
+  gap <- g$gap * 2
+  area <- g$height - g$top - g$bottom - gap * (n - 1)
+  h <- area / n
+  out <- character()
+  for (k in seq_len(n)) {
+    p <- panels[[k]]
+    top <- g$top + (k - 1) * (h + gap)
+    yt <- models_svg_ticks(c(0, unlist(p$series)), g$ticks)
+    ylo <- min(yt$at)
+    yhi <- max(yt$at)
+    py <- function(v) top + (yhi - v) / (yhi - ylo) * h
+    out <- c(out, models_svg_line(g$left, top + h, g$width - g$right, top + h, class = "l-muted axis"), models_svg_line(g$left, top, g$left, top + h, class = "l-muted axis"))
+    for (i in seq_along(yt$at)) {
+      out <- c(out, models_svg_line(g$left - g$tick_len, py(yt$at[i]), g$left, py(yt$at[i]), class = "l-muted axis"),
+               models_svg_text(g$left - g$tick_len - g$gap, py(yt$at[i]) + g$point_r, yt$text[i], `text-anchor` = "end", class = "s-label tick"))
+    }
+    out <- c(out, models_svg_text(g$gap * 2, top + h / 2, p$ylab, `text-anchor` = "middle",
+                                  transform = paste0("rotate(-90 ", models_svg_num(g$gap * 2), " ", models_svg_num(top + h / 2), ")")))
+    for (s in names(p$series)) {
+      cls <- sub("^s-", "l-", g2$condition_class[[s]])
+      pts <- paste(paste(models_svg_num(px(p$x)), models_svg_num(py(p$series[[s]]))), collapse = " ")
+      out <- c(out, paste0("<polyline", models_svg_attr(points = pts, class = cls, fill = "none"), "/>"),
+               vapply(seq_along(p$x), function(i) models_svg_marker(px(p$x[i]), py(p$series[[s]][i]), s, g2), character(1)))
+    }
+  }
+  y0 <- g$height - g$bottom
+  for (i in seq_along(xt$at)) {
+    out <- c(out, models_svg_line(px(xt$at[i]), y0, px(xt$at[i]), y0 + g$tick_len, class = "l-muted axis"),
+             models_svg_text(px(xt$at[i]), y0 + g$tick_len + g$gap * 2, xt$text[i], `text-anchor` = "middle", class = "s-label tick"))
+  }
+  out <- c(out, models_svg_text((g$left + g$width - g$right) / 2, g$height - g$gap, xlab, `text-anchor` = "middle"),
+           models_svg_line(px(mark), g$top, px(mark), y0, class = "l-secondary", `stroke-dasharray` = g$tick_len),
+           models_svg_text(px(mark) + g$gap, g$top + g$point_r, mark_label, `text-anchor` = "start"), models_svg_key(labels, g2))
+  models_svg_wrap(name, title, desc, paste(out, collapse = ""), g)
+}
+
+# A dot plot of counts on a logarithmic axis: one row per class, the first at the top, a dot at its count and the count written beside it. The
+# dashed line is drawn between row `mark_after` and the next, labelled `mark_label`; an NA position is not drawn, and the plot says it was not determined.
+models_svg_count_plot <- function(labels, counts, mark_after, mark_label, xlab, g, name, title, desc) {
+  if (length(labels) == 0L) {
+    return(models_svg_empty(name, title, g))
+  }
+  g2 <- g
+  g2$condition_class <- c(dot = g$series_class[1L])
+  g2$condition_shape <- c(dot = "circle")
+  pos <- counts[counts > 0]
+  lo <- if (length(pos) == 0L) 0 else floor(log(min(pos), base = g$log_base))
+  hi <- if (length(pos) == 0L) 1 else ceiling(log(max(pos), base = g$log_base))
+  if (hi <= lo) hi <- lo + 1
+  px <- function(v) g$left + ((if (v > 0) log(v, base = g$log_base) else lo) - lo) / (hi - lo) * (g$width - g$left - g$right)
+  n <- length(labels)
+  py <- function(i) g$top + (i - 1) / max(1, n - 1) * (g$height - g$top - g$bottom)
+  y0 <- g$height - g$bottom
+  out <- c(models_svg_line(g$left, y0, g$width - g$right, y0, class = "l-muted axis"), models_svg_line(g$left, g$top, g$left, y0, class = "l-muted axis"))
+  for (k in lo:hi) {
+    x <- px(g$log_base^k)
+    out <- c(out, models_svg_line(x, y0, x, y0 + g$tick_len, class = "l-muted axis"),
+             models_svg_text(x, y0 + g$tick_len + g$gap * 2, formatC(g$log_base^k, format = "f", digits = 0L, big.mark = ","), `text-anchor` = "middle", class = "s-label tick"))
+  }
+  for (i in seq_len(n)) {
+    out <- c(out, models_svg_line(g$left, py(i), px(counts[i]), py(i), class = "l-muted", `stroke-dasharray` = g$tick_len), models_svg_marker(px(counts[i]), py(i), "dot", g2),
+             models_svg_text(g$left - g$tick_len - g$gap, py(i) + g$point_r, labels[i], `text-anchor` = "end", class = "s-label tick"),
+             models_svg_text(px(counts[i]) + g$point_r + g$gap, py(i) + g$point_r, faq_fmt(counts[i]), `text-anchor` = "start"))
+  }
+  out <- c(out, models_svg_text((g$left + g$width - g$right) / 2, g$height - g$gap, xlab, `text-anchor` = "middle"))
+  if (is.na(mark_after) || mark_after < 1L || mark_after >= n) {
+    out <- c(out, models_svg_text(g$width - g$right, g$top / 2, "The place of the configured limit is not determined.", `text-anchor` = "end"))
+  } else {
+    y <- (py(mark_after) + py(mark_after + 1L)) / 2
+    out <- c(out, models_svg_line(g$left, y, g$width - g$right, y, class = "l-secondary", `stroke-dasharray` = g$tick_len),
+             models_svg_text(g$width - g$right, y - g$gap, mark_label, `text-anchor` = "end"))
+  }
+  models_svg_wrap(name, title, desc, paste(out, collapse = ""), g)
+}

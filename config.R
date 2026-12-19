@@ -735,7 +735,15 @@ CONFIG_STAGES <- list(
 # (tests/testthat/test-frozen-evidence.R); a rerun on newer data writes a stage-named file instead.
 FROZEN_EVIDENCE <- c(
   "plans/quality_flag_findings.csv", # stage 1b, 100 stars, 2,416,335 rows (plan 0007)
-  "plans/quality_flag_by_camera.csv"
+  "plans/quality_flag_by_camera.csv",
+  # the evidence the Models page quotes for light-curve preparation (plans/0046-models-search-prep-slice.md, F15): measured on a past
+  # stage, before the setting it supports was chosen. Nothing in the pipeline writes these files (the check is in
+  # tests/testthat/test-frozen-evidence.R and in R/models_prep.R, models_frozen_problems()).
+  "plans/edge_trim_cover.csv", # stage 1c-seg, plan 0010
+  "plans/edge_trim_loss.csv", # stage 1c-seg, plan 0010
+  "plans/segment_drops.csv", # stage 1c, plan 0009
+  "plans/segment_gap_classes.csv", # stage 1c, plan 0009
+  "plans/segment_gap_sensitivity.csv" # stage 1c, plan 0009
 )
 
 CONFIG_NOT_IN_TARGETS <- c("n_workers", "hf_repo",
@@ -810,6 +818,37 @@ CONFIG_MODELS <- list(
     condition_class = c(TOP = "s-primary", CTRL = "s-secondary", SHIFT = "s-accent"), # one dashboard colour class per condition
     condition_shape = c(TOP = "circle", CTRL = "square", SHIFT = "diamond"), # and one shape, so colour is not the only cue
     classes = c("s-primary", "s-secondary", "s-accent", "s-muted", "l-primary", "l-secondary", "l-accent", "l-muted", "s-label", "tick", "axis")
+  ),
+  # The further models of the page, one entry each (plans/0046-models-search-prep-slice.md, F3). The keys above belong to the first model
+  # (the asteroid limit) and are unchanged; the machinery reads each entry here with the `models:` block of the same name in models/models.yml.
+  models = list(
+    search_prep = list(
+      # light-curve preparation (R/bin.R, R/search.R) and the noise cutoff (R/calibrate.R)
+      call_site_files = c("R/bin.R", "R/search.R"), # where the preparation functions pass the settings on
+      config_objects = c("CONFIG_STAGES", "FROZEN_EVIDENCE"), # the lists read besides those of the first model (models_config() collects them by name)
+      # where the readers of a registered key are looked for: every R file of the code, the targets files, the scripts that are not archived
+      scan = list(r_dir = "R", targets_pattern = "^_targets.*\\.R$", scripts_dir = "scripts", js_dir = "dashboard/lib"),
+      # the committed evidence tables the page quotes (every one is in FROZEN_EVIDENCE) and, for each, its one home of the stage and plan
+      tables = list(edge_cover = "plans/edge_trim_cover.csv", edge_loss = "plans/edge_trim_loss.csv", seg_drops = "plans/segment_drops.csv",
+                    gap_classes = "plans/segment_gap_classes.csv", gap_sensitivity = "plans/segment_gap_sensitivity.csv"),
+      basis = list(
+        edge_cover = list(stage = "1c-seg", plan = "plans/0010-segment-edge-trim.md",
+                          reason = "measured on the outputs of stage 1c-seg, before the edge trim was applied, as plan 0010 says"),
+        edge_loss = list(stage = "1c-seg", plan = "plans/0010-segment-edge-trim.md",
+                         reason = "cadences lost per margin, counted on the outputs of stage 1c-seg before the trim was applied"),
+        seg_drops = list(stage = "1c", plan = "plans/0009-segment-normalisation.md",
+                         reason = "segments dropped at the configured gap limit, counted on stage 1c before segments were normalised"),
+        gap_classes = list(stage = "1c", plan = "plans/0009-segment-normalisation.md",
+                           reason = "gaps by length over the searched stars of stage 1c, before segments were normalised"),
+        gap_sensitivity = list(stage = "1c", plan = "plans/0009-segment-normalisation.md",
+                               reason = "segments, stars with four segments and short segments at each gap limit tried, on stage 1c")
+      ),
+      margin_tol = 1e-9, # two margins or gap limits are the same when they differ by less than this (days)
+      gap_class_skip = 1L, # the first gap class (gaps within the normal spacing of cadences) is left out of the plot; its count is in the caption
+      plot_extra = list(log_base = 10L, # added to `plot` above: the count plot's axis is logarithmic, to this base
+                        series_class = c("s-primary", "s-secondary", "s-accent"), # the colour class of the 1st, 2nd and 3rd series of a line plot
+                        series_shape = c("circle", "square", "diamond")) # and its shape, so colour is not the only cue
+    )
   )
 )
 

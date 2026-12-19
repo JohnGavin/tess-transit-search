@@ -4,6 +4,11 @@ testthat::local_edition(3)
 # rendered block of each asteroid question is saved under tests/testthat/fixtures/models_asteroid/ (made from the code as it was before
 # slice 2, a2ef90b), so the test can go red on any machine after merge.
 
+# The link of a block to config.R names a line of that file. Lines move whenever config.R gains a line above them, which is not a change of the
+# page; the line named is checked against config.R itself by the link tests, so it is not compared here.
+norm_lines <- function(x) gsub("config\\.R#L[0-9]+", "config.R#L0", gsub("(config\\.R</code>, line )[0-9]+", "\\10", x))
+same <- function(a, b, info) testthat::expect_identical(norm_lines(a), norm_lines(b), info = info)
+
 models <- function() models_fix_models()
 config <- function() MODELS_FIX_CONFIG()
 
@@ -15,8 +20,8 @@ test_that("F14. each asteroid block of the page equals its saved fixture, in the
   built <- models_fix_split_page(models_page_text(m, models_values(m, config(), CONFIG_MODELS, root = project_root)))
   committed <- models_fix_split_page(models_fix_read_utf8(file.path(project_root, CONFIG_MODELS$page)))
   for (id in names(fx$articles)) {
-    expect_identical(built$articles[[id]], fx$articles[[id]], info = paste("built", id))
-    expect_identical(committed$articles[[id]], fx$articles[[id]], info = paste("committed", id))
+    same(built$articles[[id]], fx$articles[[id]], paste("built", id))
+    same(committed$articles[[id]], fx$articles[[id]], paste("committed", id))
   }
   expect_identical(built$head, fx$head)
   expect_identical(built$freshness, fx$freshness)

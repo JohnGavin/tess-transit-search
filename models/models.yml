@@ -341,3 +341,379 @@ questions:
       {{list:uses_no_rates_radius}}
     sources:
       - "https://ssd-api.jpl.nasa.gov/doc/horizons.html"
+
+# ---- the further models of the page ---------------------------------------------------------------------------------------------
+# Each entry below `models:` is one model, with the same parts as the first (its formals, settings, constants, links and words), and
+# is read by R/models_prep.R. The first model's blocks above are unchanged (plans/0046-models-search-prep-slice.md, F3).
+models:
+  search_prep:
+    title: "Light-curve preparation and the noise cutoff"
+    subtitle: "How each star's light curve is prepared before the search, and the cutoff a real signal must beat, with every setting they use."
+
+    # Every formal of each function, with a class (setting, data, derived, tolerance or settings_list) and the reason for it.
+    formals:
+      segment_ids:
+        time: {class: data, reason: "The times of one star's cadences, sorted."}
+        gap_days: {class: setting, reason: "The gap limit: a gap longer than this starts a new segment."}
+      normalise_lc:
+        time: {class: data, reason: "The times of one star's cadences, sorted."}
+        flux: {class: data, reason: "The measured brightness of each cadence."}
+        err: {class: data, reason: "The uncertainty of each cadence."}
+        gap_days: {class: setting, reason: "The gap limit, handed on to segment_ids."}
+        min_points: {class: setting, reason: "The fewest cadences a segment needs to be kept."}
+      trim_edges:
+        time: {class: data, reason: "The times of the cadences that are left after the short segments are dropped."}
+        segment: {class: derived, reason: "The segment number of each cadence, made by normalise_lc from the gap limit."}
+        trim_days: {class: setting, reason: "The margin cut from each end of each segment."}
+      prepare_lc:
+        time: {class: data, reason: "The times of one star's cadences, sorted."}
+        flux: {class: data, reason: "The measured brightness of each cadence."}
+        err: {class: data, reason: "The uncertainty of each cadence."}
+        gap_days: {class: setting, reason: "The gap limit, handed on to normalise_lc."}
+        min_points: {class: setting, reason: "The shortest segment kept, handed on to normalise_lc."}
+        trim_days: {class: setting, reason: "The edge margin, handed on to trim_edges."}
+      bin_lightcurve:
+        time: {class: data, reason: "The times of the prepared cadences."}
+        flux: {class: data, reason: "The normalised brightness of each cadence."}
+        err: {class: data, reason: "The normalised uncertainty of each cadence."}
+        width: {class: derived, reason: "The bin width in days, made by prepare_binned from the bin width in minutes."}
+      prepare_binned:
+        cadences: {class: data, reason: "The cadences of one star, as fetched."}
+        bin_minutes: {class: setting, reason: "The bin width, in minutes."}
+        gap_days: {class: setting, reason: "The gap limit, handed on to prepare_lc."}
+        min_points: {class: setting, reason: "The shortest segment kept, handed on to prepare_lc."}
+        trim_days: {class: setting, reason: "The edge margin, handed on to prepare_lc."}
+      search_one:
+        item: {class: data, reason: "One star: its manifest and its cadences."}
+        cfg: {class: settings_list, reason: "The whole list of search settings (the stage list of CONFIG_STAGES$search); the keys this function reads are registered below."}
+      threshold_table:
+        summary: {class: data, reason: "The per-star summary of the search, with the best SNR of each flipped light curve."}
+        stars: {class: data, reason: "The per-star table with the best SNR of each real light curve."}
+        cfg: {class: settings_list, reason: "The whole list of threshold settings (the stage list of CONFIG_STAGES$threshold); the keys this function reads are registered below."}
+
+    # A whole settings list handed on to another function, which reads further keys: they belong to the next slice of the page.
+    passed_on:
+      search_one:
+        - {fn: bls_search, reason: "The box search and its period grid read the other search settings; they are the subject of a later slice of this page."}
+
+    # Where the stages' settings reach the functions that take a whole list: the target argument that carries it, and its stage list.
+    stages:
+      search_one: {arg: cfg, target: cfg_search, stage: search}
+      threshold_table: {arg: cfg, target: cfg_threshold, stage: threshold}
+
+    # Every reader of a registered key in R/, the targets files and the scripts that are not archived: the first rule that matches a
+    # reader classes it (file, and `within` when given). A rule that matches no reader fails the test, so a stale rule cannot stay.
+    readers:
+      - {file: R/search.R, within: [search_one], class: this_model, reason: "The per-star search reads the five preparation settings; it is the model."}
+      - {file: R/calibrate.R, within: [threshold_table], class: this_model, reason: "The threshold table reads the probabilities the quantiles are taken at; it is the model."}
+      - {file: R/calibrate.R, within: [threshold_by_camera], class: another_model, reason: "The same quantiles per camera, a separate table that reads the same probabilities."}
+      - {file: R/calibrate.R, within: [injected_binned, run_injection], class: duplicate_preparation, reason: "The injection runs prepare a light curve with the same functions and settings as the search, by their own lines."}
+      - {file: R/vetting.R, class: duplicate_preparation, reason: "The vetting stage prepares each star again, with prepare_binned and the same settings, to judge its events."}
+      - {file: R/flipped_tail.R, class: duplicate_preparation, reason: "The flipped-tail work repeats the preparation steps by hand (normalise_lc, trim_edges, bin_lightcurve) instead of calling prepare_binned."}
+      - {file: R/inspect.R, class: duplicate_preparation, reason: "The eclipsing-binary checks repeat the preparation steps by hand, so the light curve they look at is the search's."}
+      - {file: R/control.R, class: duplicate_preparation, reason: "The control star's light curve is prepared with prepare_lc and the search settings."}
+      - {file: R/confirm.R, class: duplicate_preparation, reason: "The confirmation runs prepare a light curve with prepare_lc and the search settings."}
+      - {file: R/confirm_fresh.R, class: duplicate_preparation, reason: "The fresh-data confirmation prepares a light curve with prepare_lc and the search settings, and applies the point count to decide eligibility."}
+      - {file: R/transit_timing.R, class: duplicate_preparation, reason: "The timing work prepares a light curve with prepare_binned and applies the point count."}
+      - {file: R/b110.R, class: another_model, reason: "The Sector 110 gate reads the bin width and the point count to decide whether a star is eligible; it prepares nothing itself."}
+      - {file: R/other_years.R, class: another_model, reason: "scale_search_cfg() rescales the shortest segment by exposure time for other sectors, so the configured value is the count at the reference cadence."}
+      - {file: R/segment_compare.R, class: another_model, reason: "The record of plan 0009 reports the two segment settings."}
+      - {file: R/faq.R, class: another_model, reason: "The FAQ's values show the gap limit and the bin width."}
+      - {file: R/glossary.R, class: another_model, reason: "The glossary's worked examples show the settings and the probabilities."}
+      - {file: R/ccd_search.R, class: another_model, reason: "The CCD search report lists the settings it ran with."}
+      - {file: R/faq_quiz.R, class: another_model, reason: "The quiz reads a setting by a name held in its bank."}
+      - {file: R/v_minus_t_check.R, class: not_a_read, reason: "Reads a key of CONFIG_V_MINUS_T_CHECK by name; none of the registered keys is in that list."}
+      - {file: R/flipped_evidence.R, class: not_a_read, reason: "Writes a bin_minutes column into a result table; it is not a read of the setting."}
+      - {file: R/models.R, class: not_a_read, reason: "Reads a scalar of the page by the setting's name."}
+      - {file: R/models_prep.R, class: not_a_read, reason: "Reads a scalar of the page by the setting's name."}
+      - {file: _targets.R, class: another_model, reason: "A target reads the gap limit for the FAQ's held-data statistics."}
+      - {file: _targets_flipped_tail.R, class: another_model, reason: "The flipped-tail targets pass the bin width to the asteroid model."}
+      - {file: scripts/confirm_twopass.R, class: duplicate_preparation, reason: "A recorded run that prepares light curves with prepare_binned and the search settings."}
+      - {file: scripts/null_fap_sector6.R, class: duplicate_preparation, reason: "A recorded run that prepares light curves with prepare_binned and the search settings."}
+      - {file: scripts/fold_sector6.R, class: duplicate_preparation, reason: "A recorded run that prepares a light curve with prepare_binned and the search settings."}
+      - {file: scripts/measure_read_speed.R, class: another_model, reason: "A timing script that reads the bin width to time hosted reads."}
+      - {file: scripts/stage_hf.R, class: another_model, reason: "Stages the hosted data; the bin width names the files it writes."}
+      - {file: scripts/verify_hf.R, class: another_model, reason: "Verifies the hosted data; the bin width names the files it reads."}
+      - {file: scripts/build_dashboard_artifact.R, class: another_model, reason: "Builds the artifact; the bin width is part of its manifest."}
+
+    # One entry per setting: its homes (where the value is read from), the formals it feeds (and how the call sites pass it), the
+    # lists it is read from by key (`cfg_feeds`), and the stage list its function receives. `entry` is the id of the question that
+    # explains it. `shared_entry: true` means the first model already has the entry. `kind: result` is a value the model produces.
+    settings:
+      - id: seg_gap_days
+        entry: setting-seg-gap-days
+        symbol: "gap limit"
+        meaning: "The gap between consecutive cadences, in days, beyond which a new segment starts."
+        stage: search
+        homes:
+          - {key: seg_gap_days, root: CONFIG, path: "seg_gap_days", kind: config, unit: days}
+        feeds:
+          - {fn: segment_ids, arg: gap_days}
+          - {fn: normalise_lc, arg: gap_days}
+          - {fn: prepare_lc, arg: gap_days}
+          - {fn: prepare_binned, arg: gap_days}
+        cfg_feeds:
+          - {fn: search_one, formal: cfg}
+        passed_as: [gap_days, "cfg$seg_gap_days"]
+      - id: seg_min_points
+        entry: setting-seg-min-points
+        symbol: "shortest segment"
+        meaning: "The fewest cadences a segment may have and be kept."
+        stage: search
+        homes:
+          - {key: seg_min_points, root: CONFIG, path: "seg_min_points", kind: config, unit: cadences}
+        feeds:
+          - {fn: normalise_lc, arg: min_points}
+          - {fn: prepare_lc, arg: min_points}
+          - {fn: prepare_binned, arg: min_points}
+        cfg_feeds:
+          - {fn: search_one, formal: cfg}
+        passed_as: [min_points, "cfg$seg_min_points"]
+      - id: seg_edge_trim_days
+        entry: setting-seg-edge-trim
+        symbol: "edge margin"
+        meaning: "The margin, in days, cut from each end of every segment that is kept."
+        stage: search
+        homes:
+          - {key: seg_edge_trim_days, root: CONFIG, path: "seg_edge_trim_days", kind: config, unit: days}
+        feeds:
+          - {fn: trim_edges, arg: trim_days}
+          - {fn: prepare_lc, arg: trim_days}
+          - {fn: prepare_binned, arg: trim_days}
+        cfg_feeds:
+          - {fn: search_one, formal: cfg}
+        passed_as: [trim_days, "cfg$seg_edge_trim_days"]
+      - id: bin_minutes
+        entry: setting-bin-width
+        shared_entry: true
+        symbol: "bin"
+        meaning: "The bin width: the time over which the search averages neighbouring measurements."
+        stage: search
+        homes:
+          - {key: bin_minutes, root: CONFIG, path: "bin_minutes", kind: config, unit: minutes, link: false}
+        feeds:
+          - {fn: prepare_binned, arg: bin_minutes}
+        cfg_feeds:
+          - {fn: search_one, formal: cfg}
+        passed_as: ["cfg$bin_minutes"]
+      - id: min_binned_points
+        entry: setting-min-binned-points
+        symbol: "fewest points"
+        meaning: "The fewest binned points a star needs to be searched."
+        stage: search
+        homes:
+          - {key: min_binned_points, root: CONFIG, path: "min_binned_points", kind: config, unit: "binned points"}
+        feeds: []
+        cfg_feeds:
+          - {fn: search_one, formal: cfg}
+        passed_as: []
+      - id: threshold_probs
+        entry: setting-threshold-probs
+        symbol: "probabilities"
+        meaning: "The probabilities at which the quantiles of the flipped light curves' best SNR are reported."
+        stage: threshold
+        homes:
+          - {key: threshold_probs, root: CONFIG, path: "threshold_probs", kind: config}
+        feeds: []
+        cfg_feeds:
+          - {fn: threshold_table, formal: cfg}
+        passed_as: []
+      - id: cutoff
+        entry: cutoff-model
+        kind: result
+        symbol: "cutoff"
+        meaning: "The best SNR that only a small share of flipped light curves reach, taken from the main search's committed threshold table."
+        homes:
+          - {key: cutoff_value, root: CONFIG_FLIPPED_TAIL, path: "ft_files$thr_main", kind: file, metric: flipped_q99, signif: true}
+          - {key: cutoff_n, root: CONFIG_FLIPPED_TAIL, path: "ft_files$thr_main", kind: file, metric: n_flipped, link: false}
+        feeds: []
+        cfg_feeds: []
+        passed_as: []
+
+    # What the model reads from the data, for the table of symbols.
+    inputs:
+      - {id: cadence, symbol: "cadence", meaning: "One measurement of a star's brightness, with its time."}
+      - {id: segment, symbol: "segment", meaning: "A run of cadences with no gap longer than the gap limit."}
+      - {id: flipped_snr, symbol: "flipped SNR", meaning: "The best SNR the box search finds in a star's flipped light curve."}
+
+    # The choice of the 99th percentile as the cutoff: a literal in code (not moved to config), and the names built from it. The places
+    # that hold the literal are listed with the value each must hold; the consumers of the names are found by a scan, not listed.
+    cutoff:
+      places:
+        - {file: R/calibrate.R, fn: threshold_table, line_has: "q99 <-", role: cutoff}
+        - {file: R/calibrate.R, fn: threshold_table, line_has: "q999 <-", role: upper}
+        - {file: R/calibrate.R, fn: threshold_by_camera, line_has: "quantile(flip_all", role: both}
+        - {file: R/vetting.R, fn: vetting_cutoff, line_has: "prob =", role: cutoff}
+      other_names:
+        - {file: scripts/record_ccd_search.R, names: [flipped_q50, flipped_q95], reason: "The run record lists every quantile of the table, not only the cutoff."}
+        - {file: dashboard/lib/charts-common.js, names: [flipped_q95], reason: "The near-cutoff floor, a lower quantile of the same table, drawn beside the cutoff."}
+        - {file: models/models.yml, names: [flipped_q50, flipped_q95], reason: "The names listed in the allowance above."}
+      other_literals:
+        - {file: R/flag_analysis.R, reason: "Thresholds of the share of stars flagged on a cadence: a different quantity that happens to use the same fraction."}
+        - {file: scripts/confirm_twopass.R, fn: q99, reason: "A recorded run that takes its own quantile of its own draws to compare with the cutoff; it is not read by the pipeline."}
+
+    # The functions the page links to, by the line each is defined on.
+    code_links:
+      - {name: segment_ids, file: "R/bin.R"}
+      - {name: normalise_lc, file: "R/bin.R"}
+      - {name: trim_edges, file: "R/bin.R"}
+      - {name: prepare_lc, file: "R/bin.R"}
+      - {name: bin_lightcurve, file: "R/bin.R"}
+      - {name: prepare_binned, file: "R/search.R"}
+      - {name: search_one, file: "R/search.R"}
+      - {name: threshold_table, file: "R/calibrate.R"}
+      - {name: quantile_label, file: "R/calibrate.R"}
+      - {name: vetting_cutoff, file: "R/vetting.R"}
+      - {name: scale_search_cfg, file: "R/other_years.R"}
+
+    alternatives:
+      edge_trim:
+        exact: >-
+          The first margin that removes every single-event edge signal is the configured one, so the setting is the smallest step of the
+          table that does the job, as its comment in the configuration says.
+        other: >-
+          The first margin that removes every single-event edge signal is {{edge_first_margin}}, which is not the configured margin, so
+          the setting no longer says what its comment in the configuration says.
+
+    questions:
+      - id: prep-model
+        question: "How is a light curve prepared for the search?"
+        answer: |
+          The search does not read a star's [light curve](#term-light-curve) as it was downloaded. {{code:prepare_binned}} prepares it in steps, and one more rule decides whether the star is searched at all. The steps are done in this order: the cadences are split into [segments](#term-segment) at every gap longer than the gap limit of {{setting:seg_gap_days}}; each segment is divided by its own [median](#term-median), so that the brightness is close to one; a segment with fewer than {{setting:seg_min_points}} is dropped; a margin of {{setting:seg_edge_trim_days}} is cut from each end of every segment that is kept; and what is left is averaged into points of {{setting:bin_minutes}}, the [bin width](#term-bin-width). A star with fewer than {{setting:min_binned_points}} is not searched.
+
+          The splitting is done by {{code:segment_ids}}, the division and the dropping by {{code:normalise_lc}}, the trimming by {{code:trim_edges}} and the averaging by {{code:bin_lightcurve}}. {{code:prepare_lc}} puts the splitting, the division, the dropping and the trimming together, and {{code:search_one}} calls the preparation for each star and then runs the box search, which is the subject of a later slice of this page. The bin width is shared with the asteroid model, so its entry is the one on that model, named in the last column below.
+
+          {{table:symbols}}
+        sources:
+          - "https://en.wikipedia.org/wiki/Light_curve"
+          - "https://en.wikipedia.org/wiki/Data_binning"
+
+      - id: prep-gaps
+        question: "Where do the gaps fall, and why does the search split at its gap limit?"
+        answer: |
+          {{plot:gaps}}
+
+          **What does this plot show?** Each dot is one class of gap between consecutive [cadences](#term-cadence), by its length in days, and across is the number of gaps in that class, on a logarithmic scale. The dashed line sits where the gap limit of {{setting:seg_gap_days}} falls between neighbouring classes: a gap longer than the limit starts a new segment. The first class, {{gap_first_label}}, holds {{gap_first_count}} gaps within the normal spacing of cadences and is left out of the plot. The short gaps below the limit stay inside one segment, and the long gaps above it split the light curve where the telescope's orbit or pointing changed.
+
+          The table counts what other limits would have done, on the same data. A lower limit would cut each [segment](#term-segment) at the short gaps as well, and a higher one would change little.
+
+          {{table:gap_sensitivity}}
+        sources:
+          - "https://en.wikipedia.org/wiki/Time_series"
+
+      - id: setting-seg-gap-days
+        question: "What is the gap limit?"
+        answer: |
+          A gap between consecutive [cadences](#term-cadence) that is longer than the gap limit starts a new [segment](#term-segment); a gap exactly as long does not. The limit is {{setting:seg_gap_days}}, set at {{code:cfg_seg_gap_days}}, and {{code:segment_ids}} applies it. The comment on that line records the evidence behind the value, and the plot above shows the gaps by length.
+
+          The gap limit is read at these places:
+
+          {{list:uses_seg_gap_days}}
+        sources:
+          - "https://en.wikipedia.org/wiki/Time_series"
+
+      - id: setting-seg-min-points
+        question: "What is the shortest segment that is kept?"
+        answer: |
+          A [segment](#term-segment) with fewer [cadences](#term-cadence) than {{setting:seg_min_points}} is dropped, because its [median](#term-median) is too noisy to set a level. The value is set at {{code:cfg_seg_min_points}} and {{code:normalise_lc}} applies it, keeping a segment that has exactly that many.
+
+          The value can be checked against the table of dropped segments. Of {{seg_n_total}} segments of {{seg_n_stars}} stars, {{seg_n_dropped}} are dropped; the longest dropped segment has {{seg_dropped_max}} cadences and the shortest kept one has {{seg_kept_min}}. Any value from {{seg_range_lo}} to {{seg_range_hi}} drops the same segments, so the configured value lies in that range: {{seg_check}}.
+
+          For a sector with another exposure time, {{code:scale_search_cfg}} rescales the value by the exposure time, so the configured value is the count at the reference cadence.
+
+          The value is read at these places:
+
+          {{list:uses_seg_min_points}}
+        sources:
+          - "https://en.wikipedia.org/wiki/Median"
+
+      - id: setting-seg-edge-trim
+        question: "What is the edge margin?"
+        answer: |
+          After the segments are normalised, the [cadences](#term-cadence) closer than the edge margin to the start or the end of their [segment](#term-segment) are dropped; the trim is described in the glossary as the [segment edge trim](#term-segment-edge-trim). The margin is {{setting:seg_edge_trim_days}}, set at {{code:cfg_seg_edge_trim_days}}, and {{code:trim_edges}} applies it.
+
+          The value is the smallest step of the table that removes every event of every single-event edge signal. {{alt:edge_trim}} The table has {{edge_n_signals}} such signals, of which {{edge_n_above}} are above the near-cutoff floor, a lower quantile of the flipped light curves; the check is {{edge_check}}. At that margin {{edge_loss_dropped}} of {{edge_loss_before}} cadences are dropped, a share of {{edge_loss_share}}.
+
+          {{table:edge_example}}
+
+          The margin is read at these places:
+
+          {{list:uses_seg_edge_trim_days}}
+        sources:
+          - "https://en.wikipedia.org/wiki/Systematic_error"
+
+      - id: prep-edge-margin
+        question: "What does each edge margin buy, and what does it cost?"
+        answer: |
+          {{plot:edge}}
+
+          **What does this plot show?** Across is the edge margin, in days. In the upper panel the count of single-event edge signals removed rises with the margin, for all {{edge_n_signals}} of them and for the {{edge_n_above}} above the near-cutoff floor; in the lower panel the count of [cadences](#term-cadence) dropped rises with it as well. The dashed line is the configured margin of {{setting:seg_edge_trim_days}}: The check of the configured margin against the table is {{edge_check}}: the first margin at which every signal is removed is {{edge_first_margin}}. The evidence was measured on {{basis_edge_stage}} before the trim was applied, so it shows what the trim was chosen to do and not what a later run found.
+        sources:
+          - "https://en.wikipedia.org/wiki/Systematic_error"
+
+      - id: setting-min-binned-points
+        question: "What is the fewest points a star needs?"
+        answer: |
+          A star whose prepared light curve has fewer binned points than {{setting:min_binned_points}} is not searched, and the search records it as having too few points. The value is set at {{code:cfg_min_binned_points}} and {{code:search_one}} applies it after the preparation.
+
+          No plan and no comment in the configuration records why this value was chosen. This page does not invent a reason: the entry says what the setting does and that its reason is not on record, and the owner has been asked to record one or to accept the value as it is.
+
+          The value is read at these places:
+
+          {{list:uses_min_binned_points}}
+        sources:
+          - "https://en.wikipedia.org/wiki/Data_binning"
+
+      - id: cutoff-model
+        question: "What is the noise cutoff?"
+        answer: |
+          A real signal counts only if its best [SNR](#term-snr) beats the noise cutoff. The cutoff is taken from the [flipped light curves](#term-flipped-light-curve): each star's light curve turned upside down cannot hold a transit, so the best peak the box search finds in it is pure noise. The cutoff is the {{cutoff_pct}} [percentile](#term-percentile) of those best peaks over the {{cutoff_n}} stars searched, which is {{setting:cutoff_value}}. {{code:threshold_table}} computes it, and the value is read from {{file_cutoff}}, set at {{code:cfg_cutoff_value}}.
+
+          The table below gives the quantity, its value and where it comes from. No per-star table of the main search's flipped SNR is committed, so the percentile itself cannot be recomputed on this page; the record of the run is the committed table, and its checksum is shown as the provenance. The flipped SNR itself comes from the box search of a later slice of this page.
+
+          {{table:cutoff_example}}
+
+          The names of the table's quantiles are the ones {{code:quantile_label}} builds from the configured probabilities: {{names_check}}.
+        sources:
+          - "https://en.wikipedia.org/wiki/Percentile"
+
+      - id: setting-threshold-probs
+        question: "At which probabilities are the quantiles taken?"
+        answer: |
+          The threshold table reports the quantiles of the flipped light curves' best SNR at these probabilities: {{setting:threshold_probs}}. They are set at {{code:cfg_threshold_probs}}, and {{code:threshold_table}} reads them. Only one of them decides the cutoff; the next entry says which, and where that choice is written.
+
+          The probabilities are read at these places:
+
+          {{list:uses_threshold_probs}}
+        sources:
+          - "https://en.wikipedia.org/wiki/Quantile"
+
+      - id: cutoff-quantile
+        question: "Which probability decides the cutoff, and where is that written?"
+        answer: |
+          The probability that decides is {{cutoff_prob}}, so the quantile of the table that decides is {{cutoff_metric}}. This is a literal in the code, not a setting, and it is not moved into the configuration here: moving it would change a function that existing targets run. It is held at each of these places, and the check that they all hold the same value is {{literal_check}}:
+
+          {{list:cutoff_places}}
+
+          Both {{cutoff_prob}} and the probability above it are among the configured probabilities, so that matching them cannot silently find nothing: {{probs_check}}.
+
+          The choice is also a name. Every place that selects the quantile by name, in the code, the scripts, the words of this page and the dashboard's JavaScript, is found by a search and must select the name that {{code:quantile_label}} builds from the deciding probability; {{n_consumers}} places in {{n_consumer_files}} files do, and the check is {{consumers_check}}:
+
+          {{list:cutoff_consumers}}
+
+          The cutoff of the vetting rule is computed by {{code:vetting_cutoff}} with the same probability.
+        sources:
+          - "https://en.wikipedia.org/wiki/Quantile"
+
+      - id: prep-evidence
+        question: "Where do the tables of this page come from?"
+        answer: |
+          The plots and worked examples of this model are drawn from committed tables. Each was measured on a past stage of the run, before the setting it supports was chosen, and each has one home for its stage and plan, shown below.
+
+          {{table:basis}}
+
+          These tables are frozen evidence: the pipeline does not rebuild them, and the check that no target writes them is {{frozen_check}}. They are:
+
+          {{list:frozen_tables}}
+        sources:
+          - "https://en.wikipedia.org/wiki/Data_provenance"

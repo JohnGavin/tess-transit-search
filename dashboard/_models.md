@@ -100,8 +100,8 @@
 <article class="term faq-item" id="models-setting-snr">
 <h2><span class="term-name">What is S, the SNR a hit must reach?</span></h2>
 <div class="body">
-<p>S is the <a class="gl" href="glossary.html#term-snr">SNR</a> that the model asks a moving object to be able to reach. The value that decides is 52.0, read from the main search's committed threshold table; the configuration line that names that table is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1078" rel="noopener"><code>config.R</code>, line 1078</a>.</p>
-<p>Other values of S exist and the limit does not use them: 95.4 from the table of the CCD search (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1079" rel="noopener"><code>config.R</code>, line 1079</a>) and 500, the value of an earlier issue (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1199" rel="noopener"><code>config.R</code>, line 1199</a>). A larger S makes the limit brighter, so fewer objects can explain an event. The function that applies it is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a>.</p>
+<p>S is the <a class="gl" href="glossary.html#term-snr">SNR</a> that the model asks a moving object to be able to reach. The value that decides is 52.0, read from the main search's committed threshold table; the configuration line that names that table is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1118" rel="noopener"><code>config.R</code>, line 1118</a>.</p>
+<p>Other values of S exist and the limit does not use them: 95.4 from the table of the CCD search (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1119" rel="noopener"><code>config.R</code>, line 1119</a>) and 500, the value of an earlier issue (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1239" rel="noopener"><code>config.R</code>, line 1239</a>). A larger S makes the limit brighter, so fewer objects can explain an event. The function that applies it is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a>.</p>
 <p>S is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument snr, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -118,7 +118,7 @@
 <article class="term faq-item" id="models-setting-v-minus-t">
 <h2><span class="term-name">What is V minus T?</span></h2>
 <div class="body">
-<p><a class="gl" href="glossary.html#term-v-minus-t">V minus T</a> is the colour term that moves the limit from the <a class="gl" href="glossary.html#term-tess-magnitude">TESS magnitude</a> band to the <a class="gl" href="glossary.html#term-v-magnitude">V magnitude</a> band that the <a class="gl" href="glossary.html#term-asteroid">asteroid</a> services list. Its value is 0.7 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1129" rel="noopener"><code>config.R</code>, line 1129</a>. The comments on that line record where the value came from and why it was kept. A larger colour term lets more objects count, not fewer.</p>
+<p><a class="gl" href="glossary.html#term-v-minus-t">V minus T</a> is the colour term that moves the limit from the <a class="gl" href="glossary.html#term-tess-magnitude">TESS magnitude</a> band to the <a class="gl" href="glossary.html#term-v-magnitude">V magnitude</a> band that the <a class="gl" href="glossary.html#term-asteroid">asteroid</a> services list. Its value is 0.7 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1169" rel="noopener"><code>config.R</code>, line 1169</a>. The comments on that line record where the value came from and why it was kept. A larger colour term lets more objects count, not fewer.</p>
 <p>The colour term is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument v_minus_t, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -135,7 +135,7 @@
 <article class="term faq-item" id="models-setting-cap">
 <h2><span class="term-name">What is the cap?</span></h2>
 <div class="body">
-<p>The services that list <a class="gl" href="glossary.html#term-asteroid">asteroids</a> show nothing fainter than a fixed magnitude, so a limit fainter than that would mean nothing. The cap is 20 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1130" rel="noopener"><code>config.R</code>, line 1130</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a> never returns a limit above it, whatever the noise of the star. In the table of windows, 0 hit windows sit at the cap.</p>
+<p>The services that list <a class="gl" href="glossary.html#term-asteroid">asteroids</a> show nothing fainter than a fixed magnitude, so a limit fainter than that would mean nothing. The cap is 20 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1170" rel="noopener"><code>config.R</code>, line 1170</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a> never returns a limit above it, whatever the noise of the star. In the table of windows, 0 hit windows sit at the cap.</p>
 <p>The cap is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument cap, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -152,7 +152,7 @@
 <article class="term faq-item" id="models-setting-aperture">
 <h2><span class="term-name">What is the aperture radius?</span></h2>
 <div class="body">
-<p>The <a class="gl" href="glossary.html#term-aperture">aperture</a> radius is the distance from the star within which an object counts as being in the star's measurement. It is made from these settings: a <a class="gl" href="glossary.html#term-pixel">pixel</a> of 21 arcseconds (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1112" rel="noopener"><code>config.R</code>, line 1112</a>) and an aperture of 2 pixels (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1113" rel="noopener"><code>config.R</code>, line 1113</a>). Their product, from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_params.R#L7" rel="noopener"><code>ft_aperture_radius()</code>, line 7</a>, is 42 arcseconds.</p>
+<p>The <a class="gl" href="glossary.html#term-aperture">aperture</a> radius is the distance from the star within which an object counts as being in the star's measurement. It is made from these settings: a <a class="gl" href="glossary.html#term-pixel">pixel</a> of 21 arcseconds (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1152" rel="noopener"><code>config.R</code>, line 1152</a>) and an aperture of 2 pixels (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1153" rel="noopener"><code>config.R</code>, line 1153</a>). Their product, from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_params.R#L7" rel="noopener"><code>ft_aperture_radius()</code>, line 7</a>, is 42 arcseconds.</p>
 <p>The radius decides which listed objects are near enough to count and, with the object's rate of motion, how many points of the event the object can fill. It is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument radius, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -184,7 +184,7 @@
 <article class="term faq-item" id="models-setting-margin">
 <h2><span class="term-name">What is the margin?</span></h2>
 <div class="body">
-<p>A window with no hit is still reported when it holds an object that is fainter than its limit, but by no more than an allowance. The allowance is 1.5 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1131" rel="noopener"><code>config.R</code>, line 1131</a>, and the test is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_unexplained.R#L25" rel="noopener"><code>fu_faint_flag()</code>, line 25</a>.</p>
+<p>A window with no hit is still reported when it holds an object that is fainter than its limit, but by no more than an allowance. The allowance is 1.5 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1171" rel="noopener"><code>config.R</code>, line 1171</a>, and the test is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_unexplained.R#L25" rel="noopener"><code>fu_faint_flag()</code>, line 25</a>.</p>
 <p>The allowance is passed to the model at these places:</p>
 <ul>
 <li>fu_faint_flag, argument band, called in ev_a3 (R/flipped_evidence.R, line 333)</li>
@@ -195,7 +195,7 @@
 <article class="term faq-item" id="models-setting-no-rates-radius">
 <h2><span class="term-name">What is the radius for an object with no rate of motion?</span></h2>
 <div class="body">
-<p>Some objects in the answers of the second service list no rate of motion, so they cannot be followed across the window. Such an object is tested at the middle of the window only, within a wider radius of 78 arcseconds, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1114" rel="noopener"><code>config.R</code>, line 1114</a>. The test is made by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/jpl.R#L138" rel="noopener"><code>jpl_window_match()</code>, line 138</a>.</p>
+<p>Some objects in the answers of the second service list no rate of motion, so they cannot be followed across the window. Such an object is tested at the middle of the window only, within a wider radius of 78 arcseconds, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1154" rel="noopener"><code>config.R</code>, line 1154</a>. The test is made by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/jpl.R#L138" rel="noopener"><code>jpl_window_match()</code>, line 138</a>.</p>
 <p>The wider radius is passed to the model at these places:</p>
 <ul>
 <li>jpl_window_match, argument radius_no_rates, called in ev_score (R/flipped_evidence.R, line 89)</li>
@@ -205,11 +205,257 @@
 <p class="links"><strong>Read more:</strong> <a href="https://ssd-api.jpl.nasa.gov/doc/horizons.html" rel="noopener">https://ssd-api.jpl.nasa.gov/doc/horizons.html</a></p>
 </article>
 </section>
+<div class="section-head">
+<h2>Light-curve preparation and the noise cutoff</h2>
+<p class="question">How each star's light curve is prepared before the search, and the cutoff a real signal must beat, with every setting they use.</p>
+</div>
+<section id="models-search-prep" class="card" aria-label="Light-curve preparation and the noise cutoff">
+<article class="term faq-item" id="models-prep-model">
+<h2><span class="term-name">How is a light curve prepared for the search?</span></h2>
+<div class="body">
+<p>The search does not read a star's <a class="gl" href="glossary.html#term-light-curve">light curve</a> as it was downloaded. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/search.R#L23" rel="noopener"><code>prepare_binned()</code>, line 23</a> prepares it in steps, and one more rule decides whether the star is searched at all. The steps are done in this order: the cadences are split into <a class="gl" href="glossary.html#term-segment">segments</a> at every gap longer than the gap limit of 0.5 days; each segment is divided by its own <a class="gl" href="glossary.html#term-median">median</a>, so that the brightness is close to one; a segment with fewer than 720 cadences is dropped; a margin of 0.35 days is cut from each end of every segment that is kept; and what is left is averaged into points of 10 minutes, the <a class="gl" href="glossary.html#term-bin-width">bin width</a>. A star with fewer than 200 binned points is not searched.</p>
+<p>The splitting is done by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L6" rel="noopener"><code>segment_ids()</code>, line 6</a>, the division and the dropping by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L18" rel="noopener"><code>normalise_lc()</code>, line 18</a>, the trimming by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L51" rel="noopener"><code>trim_edges()</code>, line 51</a> and the averaging by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L79" rel="noopener"><code>bin_lightcurve()</code>, line 79</a>. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L71" rel="noopener"><code>prepare_lc()</code>, line 71</a> puts the splitting, the division, the dropping and the trimming together, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/search.R#L31" rel="noopener"><code>search_one()</code>, line 31</a> calls the preparation for each star and then runs the box search, which is the subject of a later slice of this page. The bin width is shared with the asteroid model, so its entry is the one on that model, named in the last column below.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Symbol</th><th>Meaning</th><th>Kind</th><th>Where it is explained</th></tr></thead><tbody>
+<tr><td>gap limit</td><td>The gap between consecutive cadences, in days, beyond which a new segment starts.</td><td>setting</td><td>What is the gap limit?</td></tr>
+<tr><td>shortest segment</td><td>The fewest cadences a segment may have and be kept.</td><td>setting</td><td>What is the shortest segment that is kept?</td></tr>
+<tr><td>edge margin</td><td>The margin, in days, cut from each end of every segment that is kept.</td><td>setting</td><td>What is the edge margin?</td></tr>
+<tr><td>bin</td><td>The bin width: the time over which the search averages neighbouring measurements.</td><td>setting</td><td>What is the bin width?</td></tr>
+<tr><td>fewest points</td><td>The fewest binned points a star needs to be searched.</td><td>setting</td><td>What is the fewest points a star needs?</td></tr>
+<tr><td>probabilities</td><td>The probabilities at which the quantiles of the flipped light curves' best SNR are reported.</td><td>setting</td><td>At which probabilities are the quantiles taken?</td></tr>
+<tr><td>cutoff</td><td>The best SNR that only a small share of flipped light curves reach, taken from the main search's committed threshold table.</td><td>result</td><td>What is the noise cutoff?</td></tr>
+<tr><td>cadence</td><td>One measurement of a star's brightness, with its time.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+<tr><td>segment</td><td>A run of cadences with no gap longer than the gap limit.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+<tr><td>flipped SNR</td><td>The best SNR the box search finds in a star's flipped light curve.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Light_curve" rel="noopener">https://en.wikipedia.org/wiki/Light_curve</a> &middot; <a href="https://en.wikipedia.org/wiki/Data_binning" rel="noopener">https://en.wikipedia.org/wiki/Data_binning</a></p>
+</article>
+<article class="term faq-item" id="models-prep-gaps">
+<h2><span class="term-name">Where do the gaps fall, and why does the search split at its gap limit?</span></h2>
+<div class="body">
+<figure class="models-figure">
+<div class="plot-host"><svg role="img" viewBox="0 0 960 620" width="960" height="620" aria-labelledby="models-gaps-title models-gaps-desc"><title id="models-gaps-title">Gaps between cadences, by length</title><desc id="models-gaps-desc">7 classes of gap, from (0.1,0.2] to (4,Inf] days, with the number of gaps in each, from 4 to 4,348 on a logarithmic scale. The class [0,0.1], with 9,899,845 gaps, is left out. The gap limit of 0.5 days falls between (0.4,0.5] and (0.5,1].</desc><line x1="150.0" y1="490.0" x2="920.0" y2="490.0" class="l-muted axis"/><line x1="150.0" y1="80.0" x2="150.0" y2="490.0" class="l-muted axis"/><line x1="150.0" y1="490.0" x2="150.0" y2="500.0" class="l-muted axis"/><text x="150.0" y="528.0" text-anchor="middle" class="s-label tick">1</text><line x1="342.5" y1="490.0" x2="342.5" y2="500.0" class="l-muted axis"/><text x="342.5" y="528.0" text-anchor="middle" class="s-label tick">10</text><line x1="535.0" y1="490.0" x2="535.0" y2="500.0" class="l-muted axis"/><text x="535.0" y="528.0" text-anchor="middle" class="s-label tick">100</text><line x1="727.5" y1="490.0" x2="727.5" y2="500.0" class="l-muted axis"/><text x="727.5" y="528.0" text-anchor="middle" class="s-label tick">1,000</text><line x1="920.0" y1="490.0" x2="920.0" y2="500.0" class="l-muted axis"/><text x="920.0" y="528.0" text-anchor="middle" class="s-label tick">10,000</text><line x1="150.0" y1="80.0" x2="265.9" y2="80.0" class="l-muted" stroke-dasharray="10"/><circle cx="265.9" cy="80.0" r="9" class="s-primary"/><text x="126.0" y="89.0" text-anchor="end" class="s-label tick">(0.1,0.2]</text><text x="288.9" y="89.0" text-anchor="start" class="s-label">4</text><line x1="150.0" y1="148.3" x2="850.4" y2="148.3" class="l-muted" stroke-dasharray="10"/><circle cx="850.4" cy="148.3" r="9" class="s-primary"/><text x="126.0" y="157.3" text-anchor="end" class="s-label tick">(0.2,0.3]</text><text x="873.4" y="157.3" text-anchor="start" class="s-label">4,348</text><line x1="150.0" y1="216.7" x2="564.9" y2="216.7" class="l-muted" stroke-dasharray="10"/><circle cx="564.9" cy="216.7" r="9" class="s-primary"/><text x="126.0" y="225.7" text-anchor="end" class="s-label tick">(0.3,0.4]</text><text x="587.9" y="225.7" text-anchor="start" class="s-label">143</text><line x1="150.0" y1="285.0" x2="705.4" y2="285.0" class="l-muted" stroke-dasharray="10"/><circle cx="705.4" cy="285.0" r="9" class="s-primary"/><text x="126.0" y="294.0" text-anchor="end" class="s-label tick">(0.4,0.5]</text><text x="728.4" y="294.0" text-anchor="start" class="s-label">768</text><line x1="150.0" y1="353.3" x2="444.8" y2="353.3" class="l-muted" stroke-dasharray="10"/><circle cx="444.8" cy="353.3" r="9" class="s-primary"/><text x="126.0" y="362.3" text-anchor="end" class="s-label tick">(0.5,1]</text><text x="467.8" y="362.3" text-anchor="start" class="s-label">34</text><line x1="150.0" y1="421.7" x2="370.6" y2="421.7" class="l-muted" stroke-dasharray="10"/><circle cx="370.6" cy="421.7" r="9" class="s-primary"/><text x="126.0" y="430.7" text-anchor="end" class="s-label tick">(1,4]</text><text x="393.6" y="430.7" text-anchor="start" class="s-label">14</text><line x1="150.0" y1="490.0" x2="800.3" y2="490.0" class="l-muted" stroke-dasharray="10"/><circle cx="800.3" cy="490.0" r="9" class="s-primary"/><text x="126.0" y="499.0" text-anchor="end" class="s-label tick">(4,Inf]</text><text x="823.3" y="499.0" text-anchor="start" class="s-label">2,388</text><text x="535.0" y="606.0" text-anchor="middle" class="s-label">Number of gaps (logarithmic scale)</text><line x1="150.0" y1="319.2" x2="920.0" y2="319.2" class="l-secondary" stroke-dasharray="10"/><text x="920.0" y="305.2" text-anchor="end" class="s-label">gap limit, 0.5 days</text></svg></div>
+<figcaption class="caption"><strong>What does this plot show?</strong> Each dot is one class of gap between consecutive <a class="gl" href="glossary.html#term-cadence">cadences</a>, by its length in days, and across is the number of gaps in that class, on a logarithmic scale. The dashed line sits where the gap limit of 0.5 days falls between neighbouring classes: a gap longer than the limit starts a new segment. The first class, [0,0.1], holds 9,899,845 gaps within the normal spacing of cadences and is left out of the plot. The short gaps below the limit stay inside one segment, and the long gaps above it split the light curve where the telescope's orbit or pointing changed.</figcaption>
+</figure>
+<p>The table counts what other limits would have done, on the same data. A lower limit would cut each <a class="gl" href="glossary.html#term-segment">segment</a> at the short gaps as well, and a higher one would change little.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Gap limit (days)</th><th>Segments</th><th>Stars with 4 segments</th><th>Short segments</th><th>Cadences in them</th></tr></thead><tbody>
+<tr><td>0.25</td><td>7,210</td><td>0</td><td>4,050</td><td>594,398</td></tr>
+<tr><td>0.5</td><td>3,257</td><td>757</td><td>103</td><td>6,664</td></tr>
+<tr><td>1</td><td>3,223</td><td>787</td><td>70</td><td>2,866</td></tr>
+<tr><td>2</td><td>3,221</td><td>788</td><td>68</td><td>2,494</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Time_series" rel="noopener">https://en.wikipedia.org/wiki/Time_series</a></p>
+</article>
+<article class="term faq-item" id="models-setting-seg-gap-days">
+<h2><span class="term-name">What is the gap limit?</span></h2>
+<div class="body">
+<p>A gap between consecutive <a class="gl" href="glossary.html#term-cadence">cadences</a> that is longer than the gap limit starts a new <a class="gl" href="glossary.html#term-segment">segment</a>; a gap exactly as long does not. The limit is 0.5 days, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L31" rel="noopener"><code>config.R</code>, line 31</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L6" rel="noopener"><code>segment_ids()</code>, line 6</a> applies it. The comment on that line records the evidence behind the value, and the plot above shows the gaps by length.</p>
+<p>The gap limit is read at these places:</p>
+<ul>
+<li>_targets.R, the top level, line 1181: another model</li>
+<li>R/calibrate.R, injected_binned, line 74: a duplicate of the preparation</li>
+<li>R/calibrate.R, run_injection, line 104: a duplicate of the preparation</li>
+<li>R/confirm_fresh.R, confirm_fresh_prepare, line 129: a duplicate of the preparation</li>
+<li>R/confirm.R, confirm_stats_one, line 296: a duplicate of the preparation</li>
+<li>R/control.R, control_one, line 281: a duplicate of the preparation</li>
+<li>R/faq.R, faq_build_values, line 534: another model</li>
+<li>R/flipped_tail.R, ft_prepare, line 35: a duplicate of the preparation</li>
+<li>R/glossary.R, build_glossary_examples, line 427: another model</li>
+<li>R/inspect.R, inspect_prepare, line 492, 501: a duplicate of the preparation</li>
+<li>R/search.R, search_one, line 40: this model</li>
+<li>R/segment_compare.R, settings_table, line 346: another model</li>
+<li>R/transit_timing.R, timing_prepare_sector, line 372: a duplicate of the preparation</li>
+<li>R/vetting.R, flipped_signals_one, line 40: a duplicate of the preparation</li>
+<li>scripts/confirm_twopass.R, binned_of, line 136: a duplicate of the preparation</li>
+<li>scripts/confirm_twopass.R, flip_task, line 259: a duplicate of the preparation</li>
+<li>scripts/fold_sector6.R, prepared, line 72: a duplicate of the preparation</li>
+<li>scripts/null_fap_sector6.R, prep, line 58: a duplicate of the preparation</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Time_series" rel="noopener">https://en.wikipedia.org/wiki/Time_series</a></p>
+</article>
+<article class="term faq-item" id="models-setting-seg-min-points">
+<h2><span class="term-name">What is the shortest segment that is kept?</span></h2>
+<div class="body">
+<p>A <a class="gl" href="glossary.html#term-segment">segment</a> with fewer <a class="gl" href="glossary.html#term-cadence">cadences</a> than 720 cadences is dropped, because its <a class="gl" href="glossary.html#term-median">median</a> is too noisy to set a level. The value is set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L36" rel="noopener"><code>config.R</code>, line 36</a> and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L18" rel="noopener"><code>normalise_lc()</code>, line 18</a> applies it, keeping a segment that has exactly that many.</p>
+<p>The value can be checked against the table of dropped segments. Of 3,257 segments of 821 stars, 103 are dropped; the longest dropped segment has 599 cadences and the shortest kept one has 952. Any value from 600 to 952 drops the same segments, so the configured value lies in that range: PASS.</p>
+<p>For a sector with another exposure time, <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/other_years.R#L186" rel="noopener"><code>scale_search_cfg()</code>, line 186</a> rescales the value by the exposure time, so the configured value is the count at the reference cadence.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/calibrate.R, injected_binned, line 74: a duplicate of the preparation</li>
+<li>R/calibrate.R, run_injection, line 104: a duplicate of the preparation</li>
+<li>R/confirm_fresh.R, confirm_fresh_prepare, line 129: a duplicate of the preparation</li>
+<li>R/confirm.R, confirm_stats_one, line 296: a duplicate of the preparation</li>
+<li>R/control.R, control_one, line 282: a duplicate of the preparation</li>
+<li>R/flipped_tail.R, ft_prepare, line 35: a duplicate of the preparation</li>
+<li>R/glossary.R, build_glossary_examples, line 428: another model</li>
+<li>R/inspect.R, inspect_prepare, line 493, 501: a duplicate of the preparation</li>
+<li>R/other_years.R, scale_search_cfg, line 190: another model</li>
+<li>R/search.R, search_one, line 40: this model</li>
+<li>R/segment_compare.R, settings_table, line 346: another model</li>
+<li>R/transit_timing.R, timing_prepare_sector, line 372: a duplicate of the preparation</li>
+<li>R/vetting.R, flipped_signals_one, line 41: a duplicate of the preparation</li>
+<li>scripts/confirm_twopass.R, binned_of, line 136: a duplicate of the preparation</li>
+<li>scripts/confirm_twopass.R, flip_task, line 259: a duplicate of the preparation</li>
+<li>scripts/fold_sector6.R, prepared, line 72: a duplicate of the preparation</li>
+<li>scripts/null_fap_sector6.R, prep, line 58: a duplicate of the preparation</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Median" rel="noopener">https://en.wikipedia.org/wiki/Median</a></p>
+</article>
+<article class="term faq-item" id="models-setting-seg-edge-trim">
+<h2><span class="term-name">What is the edge margin?</span></h2>
+<div class="body">
+<p>After the segments are normalised, the <a class="gl" href="glossary.html#term-cadence">cadences</a> closer than the edge margin to the start or the end of their <a class="gl" href="glossary.html#term-segment">segment</a> are dropped; the trim is described in the glossary as the <a class="gl" href="glossary.html#term-segment-edge-trim">segment edge trim</a>. The margin is 0.35 days, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L44" rel="noopener"><code>config.R</code>, line 44</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L51" rel="noopener"><code>trim_edges()</code>, line 51</a> applies it.</p>
+<p>The value is the smallest step of the table that removes every event of every single-event edge signal. The first margin that removes every single-event edge signal is the configured one, so the setting is the smallest step of the table that does the job, as its comment in the configuration says. The table has 17 such signals, of which 7 are above the near-cutoff floor, a lower quantile of the flipped light curves; the check is PASS. At that margin 647,338 of 9,901,701 cadences are dropped, a share of 6.5%.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th>Value</th></tr></thead><tbody>
+<tr><td>The configured edge margin (days)</td><td>0.35</td></tr>
+<tr><td>The first margin that removes every single-event edge signal (days)</td><td>0.35</td></tr>
+<tr><td>The first margin that removes every one above the floor (days)</td><td>0.35</td></tr>
+<tr><td>Single-event edge signals, in all</td><td>17</td></tr>
+<tr><td>Of them above the near-cutoff floor</td><td>7</td></tr>
+<tr><td>Cadences dropped at the configured margin</td><td>647,338</td></tr>
+<tr><td>Cadences before the trim</td><td>9,901,701</td></tr>
+<tr><td>Share dropped</td><td>6.5%</td></tr>
+</tbody></table></div>
+<p>The margin is read at these places:</p>
+<ul>
+<li>R/calibrate.R, injected_binned, line 74: a duplicate of the preparation</li>
+<li>R/calibrate.R, run_injection, line 104: a duplicate of the preparation</li>
+<li>R/confirm_fresh.R, confirm_fresh_prepare, line 129: a duplicate of the preparation</li>
+<li>R/confirm.R, confirm_stats_one, line 296: a duplicate of the preparation</li>
+<li>R/control.R, control_one, line 282: a duplicate of the preparation</li>
+<li>R/flipped_tail.R, ft_prepare, line 38: a duplicate of the preparation</li>
+<li>R/glossary.R, build_glossary_examples, line 429: another model</li>
+<li>R/inspect.R, inspect_prepare, line 494: a duplicate of the preparation</li>
+<li>R/search.R, search_one, line 41: this model</li>
+<li>R/transit_timing.R, timing_prepare_sector, line 373: a duplicate of the preparation</li>
+<li>R/vetting.R, flipped_signals_one, line 41: a duplicate of the preparation</li>
+<li>scripts/confirm_twopass.R, binned_of, line 137: a duplicate of the preparation</li>
+<li>scripts/confirm_twopass.R, flip_task, line 259: a duplicate of the preparation</li>
+<li>scripts/fold_sector6.R, prepared, line 73: a duplicate of the preparation</li>
+<li>scripts/null_fap_sector6.R, prep, line 59: a duplicate of the preparation</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Systematic_error" rel="noopener">https://en.wikipedia.org/wiki/Systematic_error</a></p>
+</article>
+<article class="term faq-item" id="models-prep-edge-margin">
+<h2><span class="term-name">What does each edge margin buy, and what does it cost?</span></h2>
+<div class="body">
+<figure class="models-figure">
+<div class="plot-host"><svg role="img" viewBox="0 0 960 620" width="960" height="620" aria-labelledby="models-edge-title models-edge-desc"><title id="models-edge-title">Signals removed and cadences dropped by each edge margin</title><desc id="models-edge-desc">Single-event edge signals removed, of 17, and of the 7 above the near-cutoff floor, and cadences dropped, against the edge margin, across 0.05 to 0.5 days. The configured margin is 0.35 days, at which 6.5% of the cadences are dropped.</desc><line x1="150.0" y1="271.0" x2="920.0" y2="271.0" class="l-muted axis"/><line x1="150.0" y1="80.0" x2="150.0" y2="271.0" class="l-muted axis"/><line x1="140.0" y1="271.0" x2="150.0" y2="271.0" class="l-muted axis"/><text x="126.0" y="280.0" text-anchor="end" class="s-label tick">0</text><line x1="140.0" y1="223.2" x2="150.0" y2="223.2" class="l-muted axis"/><text x="126.0" y="232.2" text-anchor="end" class="s-label tick">5</text><line x1="140.0" y1="175.5" x2="150.0" y2="175.5" class="l-muted axis"/><text x="126.0" y="184.5" text-anchor="end" class="s-label tick">10</text><line x1="140.0" y1="127.8" x2="150.0" y2="127.8" class="l-muted axis"/><text x="126.0" y="136.8" text-anchor="end" class="s-label tick">15</text><line x1="140.0" y1="80.0" x2="150.0" y2="80.0" class="l-muted axis"/><text x="126.0" y="89.0" text-anchor="end" class="s-label tick">20</text><text x="28.0" y="175.5" text-anchor="middle" transform="rotate(-90 28.0 175.5)" class="s-label">Signals removed</text><polyline points="227.0 271.0 304.0 242.3 381.0 194.6 458.0 175.5 535.0 137.3 612.0 137.3 689.0 108.7 766.0 108.7 920.0 108.7" class="l-primary" fill="none"/><circle cx="227.0" cy="271.0" r="9" class="s-primary"/><circle cx="304.0" cy="242.3" r="9" class="s-primary"/><circle cx="381.0" cy="194.6" r="9" class="s-primary"/><circle cx="458.0" cy="175.5" r="9" class="s-primary"/><circle cx="535.0" cy="137.3" r="9" class="s-primary"/><circle cx="612.0" cy="137.3" r="9" class="s-primary"/><circle cx="689.0" cy="108.7" r="9" class="s-primary"/><circle cx="766.0" cy="108.7" r="9" class="s-primary"/><circle cx="920.0" cy="108.7" r="9" class="s-primary"/><polyline points="227.0 271.0 304.0 251.9 381.0 251.9 458.0 232.8 535.0 223.2 612.0 223.2 689.0 204.2 766.0 204.2 920.0 204.2" class="l-secondary" fill="none"/><rect x="219.0" y="263.0" width="16.0" height="16.0" class="s-secondary"/><rect x="296.0" y="243.9" width="16.0" height="16.0" class="s-secondary"/><rect x="373.0" y="243.9" width="16.0" height="16.0" class="s-secondary"/><rect x="450.0" y="224.8" width="16.0" height="16.0" class="s-secondary"/><rect x="527.0" y="215.2" width="16.0" height="16.0" class="s-secondary"/><rect x="604.0" y="215.2" width="16.0" height="16.0" class="s-secondary"/><rect x="681.0" y="196.2" width="16.0" height="16.0" class="s-secondary"/><rect x="758.0" y="196.2" width="16.0" height="16.0" class="s-secondary"/><rect x="912.0" y="196.2" width="16.0" height="16.0" class="s-secondary"/><line x1="150.0" y1="490.0" x2="920.0" y2="490.0" class="l-muted axis"/><line x1="150.0" y1="299.0" x2="150.0" y2="490.0" class="l-muted axis"/><line x1="140.0" y1="490.0" x2="150.0" y2="490.0" class="l-muted axis"/><text x="126.0" y="499.0" text-anchor="end" class="s-label tick">0</text><line x1="140.0" y1="451.8" x2="150.0" y2="451.8" class="l-muted axis"/><text x="126.0" y="460.8" text-anchor="end" class="s-label tick">200000</text><line x1="140.0" y1="413.6" x2="150.0" y2="413.6" class="l-muted axis"/><text x="126.0" y="422.6" text-anchor="end" class="s-label tick">400000</text><line x1="140.0" y1="375.4" x2="150.0" y2="375.4" class="l-muted axis"/><text x="126.0" y="384.4" text-anchor="end" class="s-label tick">600000</text><line x1="140.0" y1="337.2" x2="150.0" y2="337.2" class="l-muted axis"/><text x="126.0" y="346.2" text-anchor="end" class="s-label tick">800000</text><line x1="140.0" y1="299.0" x2="150.0" y2="299.0" class="l-muted axis"/><text x="126.0" y="308.0" text-anchor="end" class="s-label tick">1000000</text><text x="28.0" y="394.5" text-anchor="middle" transform="rotate(-90 28.0 394.5)" class="s-label">Cadences dropped</text><polyline points="227.0 468.3 304.0 447.4 381.0 428.9 458.0 411.2 535.0 395.1 612.0 380.6 689.0 366.4 766.0 352.6 920.0 323.8" class="l-accent" fill="none"/><polygon points="227.0 459.3 236.0 468.3 227.0 477.3 218.0 468.3" class="s-accent"/><polygon points="304.0 438.4 313.0 447.4 304.0 456.4 295.0 447.4" class="s-accent"/><polygon points="381.0 419.9 390.0 428.9 381.0 437.9 372.0 428.9" class="s-accent"/><polygon points="458.0 402.2 467.0 411.2 458.0 420.2 449.0 411.2" class="s-accent"/><polygon points="535.0 386.1 544.0 395.1 535.0 404.1 526.0 395.1" class="s-accent"/><polygon points="612.0 371.6 621.0 380.6 612.0 389.6 603.0 380.6" class="s-accent"/><polygon points="689.0 357.4 698.0 366.4 689.0 375.4 680.0 366.4" class="s-accent"/><polygon points="766.0 343.6 775.0 352.6 766.0 361.6 757.0 352.6" class="s-accent"/><polygon points="920.0 314.8 929.0 323.8 920.0 332.8 911.0 323.8" class="s-accent"/><line x1="150.0" y1="490.0" x2="150.0" y2="500.0" class="l-muted axis"/><text x="150.0" y="528.0" text-anchor="middle" class="s-label tick">0.0</text><line x1="304.0" y1="490.0" x2="304.0" y2="500.0" class="l-muted axis"/><text x="304.0" y="528.0" text-anchor="middle" class="s-label tick">0.1</text><line x1="458.0" y1="490.0" x2="458.0" y2="500.0" class="l-muted axis"/><text x="458.0" y="528.0" text-anchor="middle" class="s-label tick">0.2</text><line x1="612.0" y1="490.0" x2="612.0" y2="500.0" class="l-muted axis"/><text x="612.0" y="528.0" text-anchor="middle" class="s-label tick">0.3</text><line x1="766.0" y1="490.0" x2="766.0" y2="500.0" class="l-muted axis"/><text x="766.0" y="528.0" text-anchor="middle" class="s-label tick">0.4</text><line x1="920.0" y1="490.0" x2="920.0" y2="500.0" class="l-muted axis"/><text x="920.0" y="528.0" text-anchor="middle" class="s-label tick">0.5</text><text x="535.0" y="606.0" text-anchor="middle" class="s-label">Edge margin (days)</text><line x1="689.0" y1="80.0" x2="689.0" y2="490.0" class="l-secondary" stroke-dasharray="10"/><text x="703.0" y="89.0" text-anchor="start" class="s-label">configured margin, 0.35 days</text><circle cx="150.0" cy="40.0" r="9" class="s-primary"/><text x="173.0" y="49.0" text-anchor="start" class="s-label">all</text><rect x="398.7" y="32.0" width="16.0" height="16.0" class="s-secondary"/><text x="429.7" y="49.0" text-anchor="start" class="s-label">above</text><polygon points="663.3 31.0 672.3 40.0 663.3 49.0 654.3 40.0" class="s-accent"/><text x="686.3" y="49.0" text-anchor="start" class="s-label">loss</text></svg></div>
+<figcaption class="caption"><strong>What does this plot show?</strong> Across is the edge margin, in days. In the upper panel the count of single-event edge signals removed rises with the margin, for all 17 of them and for the 7 above the near-cutoff floor; in the lower panel the count of <a class="gl" href="glossary.html#term-cadence">cadences</a> dropped rises with it as well. The dashed line is the configured margin of 0.35 days: The check of the configured margin against the table is PASS: the first margin at which every signal is removed is 0.35 days. The evidence was measured on stage 1c-seg before the trim was applied, so it shows what the trim was chosen to do and not what a later run found.</figcaption>
+</figure>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Systematic_error" rel="noopener">https://en.wikipedia.org/wiki/Systematic_error</a></p>
+</article>
+<article class="term faq-item" id="models-setting-min-binned-points">
+<h2><span class="term-name">What is the fewest points a star needs?</span></h2>
+<div class="body">
+<p>A star whose prepared light curve has fewer binned points than 200 binned points is not searched, and the search records it as having too few points. The value is set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L21" rel="noopener"><code>config.R</code>, line 21</a> and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/search.R#L31" rel="noopener"><code>search_one()</code>, line 31</a> applies it after the preparation.</p>
+<p>No plan and no comment in the configuration records why this value was chosen. This page does not invent a reason: the entry says what the setting does and that its reason is not on record, and the owner has been asked to record one or to accept the value as it is.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/b110.R, b110_stats_one, line 203: another model</li>
+<li>R/b110.R, b110_b_stat, line 377, 378: another model</li>
+<li>R/b110.R, b110_outcome, line 490, 491: another model</li>
+<li>R/confirm_fresh.R, confirm_fresh_prep_one, line 153, 154: a duplicate of the preparation</li>
+<li>R/confirm_fresh.R, confirm_fresh_stats_one, line 295: a duplicate of the preparation</li>
+<li>R/confirm.R, confirm_stats_one, line 303: a duplicate of the preparation</li>
+<li>R/search.R, search_one, line 43: this model</li>
+<li>R/transit_timing.R, timing_prepare_sector, line 374: a duplicate of the preparation</li>
+<li>R/vetting.R, flipped_signals_one, line 42: a duplicate of the preparation</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Data_binning" rel="noopener">https://en.wikipedia.org/wiki/Data_binning</a></p>
+</article>
+<article class="term faq-item" id="models-cutoff-model">
+<h2><span class="term-name">What is the noise cutoff?</span></h2>
+<div class="body">
+<p>A real signal counts only if its best <a class="gl" href="glossary.html#term-snr">SNR</a> beats the noise cutoff. The cutoff is taken from the <a class="gl" href="glossary.html#term-flipped-light-curve">flipped light curves</a>: each star's light curve turned upside down cannot hold a transit, so the best peak the box search finds in it is pure noise. The cutoff is the 99th <a class="gl" href="glossary.html#term-percentile">percentile</a> of those best peaks over the 821 stars searched, which is 52.0. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L180" rel="noopener"><code>threshold_table()</code>, line 180</a> computes it, and the value is read from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/ccd_search_main_threshold.csv" rel="noopener">plans/ccd_search_main_threshold.csv</a>, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1118" rel="noopener"><code>config.R</code>, line 1118</a>.</p>
+<p>The table below gives the quantity, its value and where it comes from. No per-star table of the main search's flipped SNR is committed, so the percentile itself cannot be recomputed on this page; the record of the run is the committed table, and its checksum is shown as the provenance. The flipped SNR itself comes from the box search of a later slice of this page.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th>Value</th></tr></thead><tbody>
+<tr><td>The probabilities of the table</td><td>0.500, 0.900, 0.950, 0.990, 0.999</td></tr>
+<tr><td>The probability that decides</td><td>0.99</td></tr>
+<tr><td>The quantile that decides</td><td>flipped_q99</td></tr>
+<tr><td>The cutoff, a best SNR</td><td>52.0</td></tr>
+<tr><td>Flipped light curves it is taken over</td><td>821</td></tr>
+<tr><td>Searched stars whose real best SNR is above it</td><td>9</td></tr>
+<tr><td>The checksum of the run's record</td><td>3101ae2896da21bdb6b529953fc34abcd5ec4b39bf1907884e91cdcf7e73d08e</td></tr>
+</tbody></table></div>
+<p>The names of the table's quantiles are the ones <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L171" rel="noopener"><code>quantile_label()</code>, line 171</a> builds from the configured probabilities: PASS.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Percentile" rel="noopener">https://en.wikipedia.org/wiki/Percentile</a></p>
+</article>
+<article class="term faq-item" id="models-setting-threshold-probs">
+<h2><span class="term-name">At which probabilities are the quantiles taken?</span></h2>
+<div class="body">
+<p>The threshold table reports the quantiles of the flipped light curves' best SNR at these probabilities: 0.500, 0.900, 0.950, 0.990, 0.999. They are set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L101" rel="noopener"><code>config.R</code>, line 101</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L180" rel="noopener"><code>threshold_table()</code>, line 180</a> reads them. Only one of them decides the cutoff; the next entry says which, and where that choice is written.</p>
+<p>The probabilities are read at these places:</p>
+<ul>
+<li>R/calibrate.R, threshold_table, line 186, 187, 188, 193: this model</li>
+<li>R/calibrate.R, threshold_by_camera, line 222, 224, 228: another model</li>
+<li>R/glossary.R, build_glossary_examples, line 335: another model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Quantile" rel="noopener">https://en.wikipedia.org/wiki/Quantile</a></p>
+</article>
+<article class="term faq-item" id="models-cutoff-quantile">
+<h2><span class="term-name">Which probability decides the cutoff, and where is that written?</span></h2>
+<div class="body">
+<p>The probability that decides is 0.99, so the quantile of the table that decides is flipped_q99. This is a literal in the code, not a setting, and it is not moved into the configuration here: moving it would change a function that existing targets run. It is held at each of these places, and the check that they all hold the same value is PASS:</p>
+<ul>
+<li>R/calibrate.R, threshold_table, line 187: 0.99</li>
+<li>R/calibrate.R, threshold_table, line 188: 0.999</li>
+<li>R/calibrate.R, threshold_by_camera, line 216: 0.99, 0.999</li>
+<li>R/vetting.R, vetting_cutoff, line 112: 0.99</li>
+</ul>
+<p>Both 0.99 and the probability above it are among the configured probabilities, so that matching them cannot silently find nothing: PASS.</p>
+<p>The choice is also a name. Every place that selects the quantile by name, in the code, the scripts, the words of this page and the dashboard's JavaScript, is found by a search and must select the name that <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L171" rel="noopener"><code>quantile_label()</code>, line 171</a> builds from the deciding probability; 41 places in 9 files do, and the check is PASS:</p>
+<ul>
+<li>dashboard/lib/charts-common.js: flipped_q99</li>
+<li>dashboard/lib/charts-sector.js: n_real_above_flipped_q99</li>
+<li>models/models.yml: flipped_q99</li>
+<li>R/calibrate.R: n_real_above_flipped_q99, n_real_above_global_q99</li>
+<li>R/ccd_search.R: n_real_above_flipped_q99, share_real_above_flipped_q99, flipped_q99</li>
+<li>R/flipped_evidence.R: flipped_q99</li>
+<li>R/variable_flag.R: flipped_q99</li>
+<li>R/vetting.R: flipped_q99</li>
+<li>scripts/record_ccd_search.R: flipped_q99, n_real_above_flipped_q99</li>
+</ul>
+<p>The cutoff of the vetting rule is computed by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/vetting.R#L112" rel="noopener"><code>vetting_cutoff()</code>, line 112</a> with the same probability.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Quantile" rel="noopener">https://en.wikipedia.org/wiki/Quantile</a></p>
+</article>
+<article class="term faq-item" id="models-prep-evidence">
+<h2><span class="term-name">Where do the tables of this page come from?</span></h2>
+<div class="body">
+<p>The plots and worked examples of this model are drawn from committed tables. Each was measured on a past stage of the run, before the setting it supports was chosen, and each has one home for its stage and plan, shown below.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Table</th><th>Stage</th><th>Plan</th><th>Why it is the basis</th></tr></thead><tbody>
+<tr><td>plans/edge_trim_cover.csv</td><td>1c-seg</td><td>plans/0010-segment-edge-trim.md</td><td>measured on the outputs of stage 1c-seg, before the edge trim was applied, as plan 0010 says</td></tr>
+<tr><td>plans/edge_trim_loss.csv</td><td>1c-seg</td><td>plans/0010-segment-edge-trim.md</td><td>cadences lost per margin, counted on the outputs of stage 1c-seg before the trim was applied</td></tr>
+<tr><td>plans/segment_drops.csv</td><td>1c</td><td>plans/0009-segment-normalisation.md</td><td>segments dropped at the configured gap limit, counted on stage 1c before segments were normalised</td></tr>
+<tr><td>plans/segment_gap_classes.csv</td><td>1c</td><td>plans/0009-segment-normalisation.md</td><td>gaps by length over the searched stars of stage 1c, before segments were normalised</td></tr>
+<tr><td>plans/segment_gap_sensitivity.csv</td><td>1c</td><td>plans/0009-segment-normalisation.md</td><td>segments, stars with four segments and short segments at each gap limit tried, on stage 1c</td></tr>
+</tbody></table></div>
+<p>These tables are frozen evidence: the pipeline does not rebuild them, and the check that no target writes them is PASS. They are:</p>
+<ul>
+<li>plans/edge_trim_cover.csv</li>
+<li>plans/edge_trim_loss.csv</li>
+<li>plans/segment_drops.csv</li>
+<li>plans/segment_gap_classes.csv</li>
+<li>plans/segment_gap_sensitivity.csv</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Data_provenance" rel="noopener">https://en.wikipedia.org/wiki/Data_provenance</a></p>
+</article>
+</section>
 <details open>
 <summary>About this page</summary>
 <div class="prose">
 <p>Every value on this page was read by code from its home: the configuration, the committed tables of windows and thresholds, and the code itself. None is typed in the words. The page is rebuilt when one of them changes, and a check fails if the committed page is out of date.</p>
-<p>This page describes one model, the brightness limit for a known asteroid, and the settings it reads. It adds no analysis and changes no setting. Other models will be added to it. Where a value cannot be found or decided, the page says so; it never fills the gap with a guess.</p>
+<p>This page describes the models the search uses, and the settings each of them reads. It adds no analysis and changes no setting. Where a value cannot be found or decided, the page says so; it never fills the gap with a guess.</p>
 </div>
 </details>
 </div>

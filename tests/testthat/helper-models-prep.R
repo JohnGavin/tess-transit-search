@@ -30,3 +30,37 @@ models_fix_asteroid_blocks <- function(dir = file.path(project_root, "tests", "t
   list(head = models_fix_read_utf8(at[["_head"]]), articles = stats::setNames(lapply(at[art], models_fix_read_utf8), art),
        freshness = models_fix_read_utf8(at[["_freshness"]]), scope = models_fix_read_utf8(at[["_scope"]]))
 }
+
+# ---- the second model (search_prep) -------------------------------------------------------------------------------------------
+prep_sub <- function() models_sub(models_fix_models(), "search_prep")
+prep_cfg <- function() models_sub_cfg(CONFIG_MODELS, "search_prep")
+
+# A scratch project folder with every file the second model reads or scans: its words, its tables, the code, the targets files, the
+# scripts and the dashboard's JavaScript. A test may change one file of the copy.
+prep_fix_root <- function(env = parent.frame()) {
+  root <- withr::local_tempdir(.local_envir = env)
+  cp <- function(files) {
+    for (f in unique(files)) {
+      dir.create(file.path(root, dirname(f)), recursive = TRUE, showWarnings = FALSE)
+      file.copy(file.path(project_root, f), file.path(root, f))
+    }
+  }
+  rel <- function(dir, pattern) file.path(dir, list.files(file.path(project_root, dir), pattern = pattern))
+  cp(c(CONFIG_MODELS$yml, CONFIG_MODELS$config_file, unlist(prep_cfg()$tables), CONFIG_FLIPPED_TAIL$ft_files$thr_main,
+       rel("R", "\\.R$"), rel(".", "^_targets.*\\.R$"), rel("scripts", "\\.R$"), rel("dashboard/lib", "\\.js$")))
+  root
+}
+
+# A config for a test: the lists the second model reads (CONFIG, CONFIG_FLIPPED_TAIL, CONFIG_STAGES, FROZEN_EVIDENCE).
+prep_fix_config <- function() list(CONFIG = CONFIG, CONFIG_FLIPPED_TAIL = CONFIG_FLIPPED_TAIL, CONFIG_STAGES = CONFIG_STAGES, FROZEN_EVIDENCE = FROZEN_EVIDENCE)
+
+prep_values_of <- function(config = prep_fix_config(), root = project_root, m = models_fix_models()) {
+  models_prep_values(m, "search_prep", config, CONFIG_MODELS, root = root)
+}
+
+# Edit one file of a scratch copy: `f(lines)` returns the new lines.
+prep_fix_edit <- function(root, file, f) {
+  p <- file.path(root, file)
+  writeLines(f(readLines(p, warn = FALSE)), p)
+  invisible(p)
+}
