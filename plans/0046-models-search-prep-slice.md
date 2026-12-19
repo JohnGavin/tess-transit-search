@@ -1,0 +1,139 @@
+# 0046: the expanded FAQ, second slice: light-curve preparation and the noise cutoff (GitHub #73)
+
+Written before any code (2026-12-19), after slice 1 (plan 0045, PR #75) merged, from the owner's "yes" to writing the plan
+for slice 2. A plan only: nothing was built, run or fetched to write it. Files and lines were read at origin/main a2ef90b
+(v0.1.18).
+
+**Charter limit, unchanged from 0045.** The page explains settings and models already used. It adds no analysis, fetches
+nothing, changes no setting's value and does not change any function an existing target runs.
+
+## What this slice covers
+
+Slice 1 covered the asteroid limit. Slice 2 covers the two steps every searched star passes through before and after the
+box search:
+
+1. **Light-curve preparation** (`R/bin.R`, `R/search.R:23-43`): split at gaps, divide each segment by its median, drop
+   short segments, trim segment edges, bin, and skip a star with too few binned points.
+2. **The noise cutoff** (`R/calibrate.R:180-201`): the signal-to-noise ratio (SNR) a real signal must beat, taken as a high
+   quantile of the best SNR found in the flipped light curves (the same star's light curve turned upside down, which can
+   hold no transit, so its best peak is pure noise; plan 0007 "4. Calibrate").
+
+Left for later slices, each with its own plan: the box search itself and its period grid (its SNR is computed in Python by
+astropy, so the registry needs another shape; plan 0018), and the two vetting rules (`min_events`, `variable_flag`; plans
+0013 and 0015), which were measured and left switched off.
+
+## Settings in this slice
+
+All are written once in `CONFIG` (`config.R:3`). `CONFIG_CCD_SEARCH` and `CONFIG_FLIPPED_TAIL` inherit them through
+`modifyList` without overriding any of them (`config.R:940-943`).
+
+| Setting | Home | Enters | Why it has its value (decision record) |
+|---|---|---|---|
+| `seg_gap_days` | `config.R:30` | `segment_ids()`, `R/bin.R:6-11`: a gap longer than this starts a segment | plan 0009, "Evidence for the two settings"; comment `config.R:23-29` |
+| `seg_min_points` | `config.R:35` | `normalise_lc()`, `R/bin.R:18-44`: a shorter segment is dropped | plan 0009; comment `config.R:31-34`; `plans/segment_drops.csv` |
+| `seg_edge_trim_days` | `config.R:43` | `trim_edges()`, `R/bin.R:51-64` | plan 0010, "Evidence for the margin"; comment `config.R:36-42`; `plans/edge_trim_cover.csv`, `plans/edge_trim_loss.csv` |
+| `bin_minutes` | `config.R:22` (already an entry in slice 1) | `bin_lightcurve()` via `prepare_binned()`, `R/search.R:23-28` | plan 0007, "3. Search" |
+| `min_binned_points` | `config.R:21` | `search_one()`, `R/search.R:43`: a star with fewer binned points is not searched | no rationale found in a plan or comment: the entry says so (see "Gaps" below) |
+| `threshold_probs` | `config.R:100` | `threshold_table()`, `R/calibrate.R:180-201`: the quantiles reported | plan 0007, "4. Calibrate" and the 1c threshold section |
+| the 99% quantile as the cutoff | a literal in code: `R/calibrate.R:186-187` (also `:216`, and the default of `vetting_cutoff()`, `R/vetting.R:112`) | which of `threshold_probs` decides | plan 0007; registered as a code constant, not moved to config (moving it would change a function an existing target runs) |
+
+The cutoff's value itself (main's `flipped_q99`) has its home in `plans/ccd_search_main_threshold.csv`, already registered in
+slice 1 as S. This slice links that entry; it adds no second copy.
+
+## Worked examples (computed by code from committed tables, no new analysis)
+
+1. **Edge trim.** `seg_edge_trim_days` is "the smallest 0.05-day step that removes every event of every single-event edge
+   signal" (`config.R:39-42`). From `plans/edge_trim_cover.csv` the code finds the first `margin_d` at which
+   `single_event_edge_removed` equals `single_event_edge_signals` (and the same for the `above_` columns), and the test checks
+   that it equals the configured value. From `plans/edge_trim_loss.csv` the page shows what that margin costs: the share of
+   cadences dropped at that margin.
+2. **Short segments.** `plans/segment_drops.csv` gives the longest dropped segment and the shortest kept segment. The test
+   checks that `seg_min_points` lies strictly between them, so any value in that range drops the same segments; the page
+   states the range and the count of segments dropped, all read from the table.
+3. **The cutoff.** The page shows the configured quantiles and the one that decides, the value from
+   `ccd_search_main_threshold.csv` and its sample size, with the rule in words. No per-star table of main's flipped SNR is
+   committed, so the quantile itself cannot be recomputed here; the page says so and links the record.
+
+## Plots (committed tables only, inline SVG, the slice-1 builders generalised)
+
+1. **"What does each edge margin buy, and what does it cost?"** `edge_trim_cover.csv` (share of single-event edge signals
+   removed) and `edge_trim_loss.csv` (share of cadences dropped), against `margin_d`, with the configured margin marked.
+2. **"Where do gaps fall, and why split at half a day?"** `plans/segment_gap_classes.csv` (gaps by length), with the
+   configured `seg_gap_days` marked; and `plans/segment_gap_sensitivity.csv` as a small generated table (segments, stars
+   with four segments, short segments at each tried gap).
+
+Each caption is a question, at least three sentences, every number read by code. Each plot states its basis (stage and
+sample) as read from the table or its plan.
+
+## Changes to the slice-1 machinery
+
+Slice 1 wired one model throughout. To take a second without copying code:
+
+1. **One block per model in `models/models.yml`.** Each model has its own `settings`, `formals`, `inputs`, `constants`,
+   `code_links` and words. A setting shared by two models (`bin_minutes`) has one entry, referenced from the second model.
+2. **`CONFIG_MODELS` holds one entry per model** (its tables, call-site files, tolerances), so `models_values()` dispatches
+   per model; the asteroid model's values and plots are unchanged, and the slice-1 tests stay green unchanged.
+3. **List-passed settings.** `search_one(item, cfg)` and `threshold_table(summary, stars, cfg)` take a whole `cfg` list.
+   The registry gains a kind "formal `cfg`, keys read", checked by scanning the function body for `cfg$<key>` (the slice-1
+   `via.reads` check, `R/models.R:190-196`, extended). Coverage test: every `cfg$<key>` read by the model's functions is
+   classed as a setting with an entry, or as belonging to another model with a reason.
+4. **Call sites in `_targets.R`.** The settings reach these functions through `stage_cfg()` and `CONFIG_STAGES`
+   (`config.R:594-612`, `R/config_stage.R:19-22`, `_targets.R:75-79`). The test checks each registered key is in the right
+   stage list (`CONFIG_STAGES$search` or `$threshold`), instead of a `passed_as` expression.
+5. **Code constants that are not one number in one function.** The 99% literal appears in three places; the constant kind
+   gains "the same literal at each listed place", and a test fails if one place changes without the others.
+6. **Plot builders.** Two generic builders in `R/models_plot.R`: a line-and-points plot against a numeric setting with the
+   configured value marked, and a bar or dot count plot; the slice-1 plots are unchanged.
+
+## Gaps the page states, not hides
+
+- `min_binned_points` has no recorded rationale. The entry says what it does and that no plan records why 200; it does
+  not invent a reason. An issue is opened for the owner to record one or accept that.
+- The comment at `config.R:127-128` (variable flag) types counts that differ from the committed
+  `plans/variable_flag_headline.csv` (66 vs 65 flagged). That setting is not in this slice; the plan records it here and the
+  build PR fixes the comment by pointing to the table instead of typing the counts (a comment-only edit, no value change).
+
+## Tests (written first; each seen red, the red run recorded in a dated note)
+
+1. Coverage: every `cfg$<key>` read by `search_one`, `prepare_binned`, `normalise_lc`, `trim_edges`, `segment_ids`,
+   `bin_lightcurve` and `threshold_table`, and every formal of the scalar functions, is classed. Red: plant a new `cfg$` read
+   in a scratch copy.
+2. Stage membership: each registered key is in the stage list its function receives. Red: register `seg_gap_days` against
+   the threshold stage.
+3. Edge-trim worked example reproduces the configured value. Red: a fixture in which the full cover is first reached at a
+   different margin; a fixture where it is never reached gives INDETERMINATE.
+4. `seg_min_points` lies inside the dropped/kept range. Red: a fixture with the range moved.
+5. The 99% constant agrees at all listed places. Red: change one in a scratch copy.
+6. Values read, not typed; propagation (change `seg_edge_trim_days` in a scratch config: the page changes everywhere and test
+   3 fails, as it must).
+7. The slice-1 tests stay green with no edit to them, apart from the move to per-model blocks if a test reads the yml shape
+   directly (each such edit listed in the PR).
+8. `build_models.R --check` storeless, as in slice 1; `build_quiz.R --check` after any glossary addition.
+
+## Out of scope
+
+- The box search and period grid, and the two vetting rules (later slices).
+- Moving the 99% literal into config, or any other change to a function an existing target runs.
+- Recomputing the cutoff from light curves.
+- Publishing the dashboard (a separate owner decision).
+
+## Merge class
+
+The PR touches `dashboard/` sources: Class C, the owner's "merge".
+
+## Open points for the reviewer
+
+- **R1.** Is this the right boundary for slice 2 (preparation plus cutoff), or should the cutoff go with the search slice?
+- **R2.** Is a body scan for `cfg$<key>` a sound coverage check, given `cfg` may also be passed on whole (e.g. `search_one`
+  calls `bls_search(..., cfg)`), so keys read further down belong to the next slice?
+- **R3.** Per-model blocks in one `models.yml`, or one file per model?
+- **R4.** Is registering the 99% literal as a code constant better than moving it into config, given the charter?
+- **R5.** Are the two plots honest about their basis (the edge-trim tables come from stage 1c-seg, not the final run)?
+
+## Review
+
+Not yet reviewed. To be cycled with the Fable model, as for plan 0045, before anything is built.
+
+## Dated notes
+
+Nothing above this heading is edited except by a dated revision section. Each note is dated and only appended.
