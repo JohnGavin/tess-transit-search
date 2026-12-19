@@ -137,3 +137,86 @@ Not yet reviewed. To be cycled with the Fable model, as for plan 0045, before an
 ## Dated notes
 
 Nothing above this heading is edited except by a dated revision section. Each note is dated and only appended.
+
+### Revision after review round 1 (2026-12-19)
+
+Round 1 was run by the `plan-reviewer` agent on the Fable model. Verdict: revise. It made three major and eight minor
+findings, all accepted below. Where this note and a section above disagree, this note wins.
+
+I checked two claims myself before accepting them:
+- `R/vetting.R:124` selects the cutoff by the metric name `"flipped_q99"`.
+- `R/other_years.R:190` rescales `seg_min_points` by exposure time.
+
+**F1 (major): the 99% choice is a name, not only a literal.** The registered constant "the cutoff is the 99th percentile"
+covers two kinds of place:
+- the 0.99 and 0.999 literals in `R/calibrate.R:187-188, 216` and `R/vetting.R:112`;
+- every consumer that selects the metric name `flipped_q99`: `R/vetting.R:124`, `R/variable_flag.R:94`,
+  `R/flipped_evidence.R:100, 149, 293, 489, 645`, `R/ccd_search.R:294` and `models/models.yml`.
+
+The consumer list is found by a parse-data search, not typed, and the dashboard's JavaScript is searched as text. Test 5
+becomes three checks:
+- `quantile_label(0.99)` equals the name the consumers select;
+- 0.99 and 0.999 are both in `CONFIG$threshold_probs`, so `match()` cannot silently return NA;
+- every consumer selects the same name.
+
+Red cases: a scratch copy where one consumer reads `flipped_q95`, and a scratch config without 0.99. Moving the literal into
+config stays out of scope (R4), and an issue is opened for a later move.
+
+**F2 (major): "where used" comes from the whole code base.**
+- The list is generated from parse data over all of `R/` and `_targets*.R`: every `$<key>` read of a registered key,
+  whatever the formal's name (`cfg`, `cfg_search`, `cfg_s`, `base_cfg`, ...).
+- Each reader is classed in the registry as this model, another model, or a duplicate preparation (`R/flipped_tail.R:35-40`,
+  `R/inspect.R:492-495`), with a reason.
+- A reader that is not classed fails test 1. `cfg[[...]]`, `with(cfg, ...)` or reassigning a list gives INDETERMINATE, not
+  a pass.
+- A list passed on whole (`bls_search(..., cfg)`) is recorded as "passed on to <function>: next slice".
+- The `seg_min_points` entry states that `scale_search_cfg()` (`R/other_years.R:190`) rescales it by exposure time for
+  other-year sectors, so the configured value is the count at the reference cadence.
+
+Red: plant a read of `seg_gap_days` under a new formal name in a scratch copy.
+
+**F3 (major): the change is additive.**
+- The asteroid model keeps its existing top-level `CONFIG_MODELS` keys and its top-level yml blocks, unchanged.
+- The new model goes under a new key, `CONFIG_MODELS$models$search_prep`, and a `models:` block in `models/models.yml`.
+- The machinery reads the top level as the asteroid model and each entry under `models` as a further model.
+- No slice-1 test is edited. A test checks that `dashboard/_models.md`'s asteroid section is byte-identical to the one on
+  main. Folding the asteroid model into `models:` is a later, separate change, guarded the same way.
+- Test 7 is restated: the slice-1 tests pass unedited.
+
+**F4.** `prepare_lc()` (`R/bin.R:71`) joins test 1's list.
+
+**F5.** The `seg_min_points` range comes from the code's rule, `seg_n >= min_points` (`R/bin.R:38`): it runs from the longest
+dropped segment plus one to the shortest kept segment, inclusive. The page and test 4 use those bounds.
+
+**F6.** The build PR fixes the config comments whose typed numbers disagree with their tables, by pointing to the table
+instead of typing the count: the 66 and 30.88 at `config.R:127-128`, and "about 5 per star" at `config.R:26`. These are
+comment-only edits; no value changes.
+
+**F7.** The gap plot leaves out the first class (gaps within normal cadence spacing). Its count goes in the caption, read
+from the table. The configured `seg_gap_days` is marked between the classes whose bounds bracket it, found by parsing the
+interval labels with a tested parser. A label the parser cannot read is INDETERMINATE.
+
+**F8.** Each evidence table gets one home for its basis: a field in `CONFIG_MODELS$models$search_prep` naming the stage and
+plan, with a reason. The page reads it from there. The page also says these tables are frozen evidence from that stage and
+are not rebuilt by the current pipeline. Before writing that, the build confirms it from code by checking that no target
+writes them.
+
+**F9.** Test 2 also checks, with the slice-1 call-site walker, that `search_one` receives `cfg_search` (`_targets.R:162`) and
+`threshold_table` receives `cfg_threshold` (`_targets.R:193`, `_targets_ccd_search.R:72`). If `test-config-deps.R` already
+checks stage membership, the new test reuses it rather than copying it.
+
+**F10.** The `modifyList` cites are `config.R:945` (`CONFIG_CCD_SEARCH`) and `:1069` (`CONFIG_FLIPPED_TAIL`). The 0.99 is on
+`R/calibrate.R:187`.
+
+**F11.** Worked example 3 gains a check: the quantile metric names in `ccd_search_main_threshold.csv` equal
+`quantile_label(CONFIG$threshold_probs)`. Red: add a probability to a scratch config. The page shows the table's
+`source_sha256` as provenance.
+
+**R1 to R5, as answered by the reviewer and accepted:**
+- **R1.** The cutoff stays in this slice. The page says the flipped SNR comes from the box search of the next slice.
+- **R2.** The scan runs on parse data and covers the whole code base, as in F2.
+- **R3.** One file, `models/models.yml`, with per-model blocks.
+- **R4.** The 99% choice is registered as a constant, not moved; see F1.
+- **R5.** The plots state their stage, that the tables are frozen, and the denominators: the 17 single-event edge signals,
+  the 7 of them above the flipped 95th percentile, and the 821 stars. All are read by code and plotted as counts, not
+  shares. They also say the evidence was measured before the trim was applied.
