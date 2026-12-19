@@ -98,7 +98,7 @@ quiz_fix_words <- function() {
            stem = "On which calendar date is {{term:btjd|BTJD}} zero?",
            explanation = "{{term:btjd|BTJD}} zero is the {{term:julian-date|Julian date}} that falls on {{correct}}."),
       list(id = "term-describe", format = "mc_term", glossary_terms = list(), source = list(glossary = "faq_linked"), distractor_rule = "other_terms",
-           stem = "Which description fits {{subject}}?", explanation = "The glossary describes {{subject}} as the first option says."),
+           stem = "Which description fits {{subject}}?", explanation = "The glossary describes {{subject}} as the correct option says."),
       list(id = "pair-length", format = "pair_larger", faq_entry = "sector-length", glossary_terms = list("sector"),
            source = list(table = "sectors", column = "length_d", key = "sector"), distractor_rule = "none",
            stem = "Which of these two completed {{term:sector|sectors}} was longer: sector {{sector_a}} or sector {{sector_b}}?",

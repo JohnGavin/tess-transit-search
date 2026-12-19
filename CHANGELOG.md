@@ -9,7 +9,15 @@
 - `config.R`: comment-only edits (two counts replaced by the table that holds them), the five evidence tables added to `FROZEN_EVIDENCE`, and `CONFIG_MODELS$models`. No value changed. `_targets.R`: file targets `models_prep_in` and `models_scan_in`; `models_md` also receives `CONFIG_STAGES` and `FROZEN_EVIDENCE`.
 - The scope sentence of the page no longer says "one model" (its fixture updated in the same commit).
 - Opened #77: `min_binned_points` has no recorded reason; the page says so and does not invent one.
-- No function an existing target runs was changed (`R/faq.R`, `R/bin.R`, `R/search.R`, `R/calibrate.R`, `R/vetting.R` are as they were).
+- No function an existing target runs was changed (`R/bin.R`, `R/search.R`, `R/calibrate.R`, `R/vetting.R` are as they were; `R/faq.R` changed only in the separate quiz and units fix below).
+- `VERSION` 0.1.19 to 0.1.20 (patch); `README.md` re-rendered.
+
+## 2026-12-19 (quiz explanation, V minus T wording and doubled units)
+
+### Completed
+- Quiz: the explanation of the term-description question said the glossary describes the term "as the first option says", but options are shuffled, so it was false for most questions. It now says "the correct option". `tests/testthat/test-quiz-wording.R` fails when an explanation claims a position that is not the correct option's.
+- Glossary: the V minus T entry said an asteroid looks fainter in the TESS band than in V. With V minus T positive it is brighter in the TESS band (V is the larger magnitude). Reworded; the value is not typed in the entry. `tests/testthat/test-glossary-wording.R` checks the direction.
+- FAQ and quiz units: a scalar placeholder already writes its unit, so the FAQ source no longer types it again ("112 sectors sectors", "3 years years", "0.5 days days", "10 minutes is the width in minutes"); `faq_scalar_text()` writes the singular unit for a value of one ("1 sector"); the quiz sector-count explanations say "the number of sectors". `tests/testthat/test-unit-wording.R` scans the built FAQ and the quiz data for a doubled unit word and for "1 <plural>".
 - `VERSION` 0.1.18 to 0.1.19 (patch); `README.md` re-rendered.
 
 ## 2026-12-19 (the Models page, first slice: the asteroid limit model; refs GitHub #73)

@@ -663,7 +663,11 @@ faq_scalar_text <- function(s) {
   if (is.null(s$shown) || length(s$shown) != 1L || is.na(s$shown)) {
     return(FAQ_NOT_AVAILABLE) # a value that could not be found is said so, never blank or NA
   }
-  if (is.null(s$unit) || !nzchar(s$unit)) s$shown else paste(s$shown, s$unit)
+  if (is.null(s$unit) || !nzchar(s$unit)) {
+    return(s$shown)
+  }
+  one <- is.numeric(s$value) && length(s$value) == 1L && !is.na(s$value) && s$value == 1
+  paste(s$shown, if (one) sub("s$", "", s$unit) else s$unit) # a count of one takes the singular unit: "1 sector", "1 day"
 }
 
 faq_cell_text <- function(x, decimals) {
