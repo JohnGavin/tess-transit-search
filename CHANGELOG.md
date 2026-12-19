@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-19 (the Models page, second slice: light-curve preparation and the noise cutoff; refs GitHub #73)
+
+### Completed
+- `Models` page: a second model after the asteroid limit, "Light-curve preparation and the noise cutoff" (`models:` block of `models/models.yml`, `CONFIG_MODELS$models$search_prep`): the gap limit, the shortest kept segment, the edge margin, the bin width (entry shared with the first model), the fewest binned points, the noise cutoff and its probabilities. Each entry's value is read from its home by code; no number is typed in the words.
+- Worked examples from committed tables (`plans/edge_trim_cover.csv`, `edge_trim_loss.csv`, `segment_drops.csv`, `segment_gap_classes.csv`, `segment_gap_sensitivity.csv`, and the threshold table), each with a check that has three outcomes: the configured edge margin against the first margin that removes every edge signal, the configured segment minimum against the range the table allows, the gap limit against the gap classes, the cutoff names against `quantile_label()`. Two new plots (a line plot with the configured value marked; a count plot on a log scale).
+- `R/models_prep.R`: the registry checks for settings handed on as a whole list (`cfg`), a scan of every reader of a registered key over `R/`, the targets files and `scripts/`, the 99th-percentile cutoff found as a literal in `R/calibrate.R` and `R/vetting.R` and as a name in the consumers, and the stage lists of `CONFIG_STAGES`. `R/models.R` is refactored without changing the first model's blocks, which are saved as fixtures and guarded (`tests/testthat/test-models-guard.R`).
+- `config.R`: comment-only edits (two counts replaced by the table that holds them), the five evidence tables added to `FROZEN_EVIDENCE`, and `CONFIG_MODELS$models`. No value changed. `_targets.R`: file targets `models_prep_in` and `models_scan_in`; `models_md` also receives `CONFIG_STAGES` and `FROZEN_EVIDENCE`.
+- The scope sentence of the page no longer says "one model" (its fixture updated in the same commit).
+- Opened #77: `min_binned_points` has no recorded reason; the page says so and does not invent one.
+- No function an existing target runs was changed (`R/faq.R`, `R/bin.R`, `R/search.R`, `R/calibrate.R`, `R/vetting.R` are as they were).
+- `VERSION` 0.1.18 to 0.1.19 (patch); `README.md` re-rendered.
+
 ## 2026-12-19 (the Models page, first slice: the asteroid limit model; refs GitHub #73)
 
 ### Completed
