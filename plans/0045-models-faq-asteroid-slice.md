@@ -300,3 +300,42 @@ Order of work, revised: (1) tests 1 to 7 red, `R/models.R`, `R/models_plot.R`, `
 (2) `models/models.yml` and glossary terms; (3) `scripts/build_models.R --check`, the `models_md` target, `models.qmd`, the
 nav pill and the static-page wiring (with F6); (4) build both dashboards, run the browser check and the contrast gate, and
 record build seconds and bytes.
+
+### Revision after review round 2 (2026-12-19)
+
+Round 2 was also run on Fable. Verdict: pass, with a recommendation to stop reviewing because what remains can only be
+settled by building. It judged F1 to F9 and R1 to R5 resolved and F10 partly resolved, and it raised four new minor
+findings. All four are accepted below. Review ends here. Building waits for the owner's go-ahead.
+
+**F11: the registry allows three more shapes.**
+- A home may be a file plus a metric. S's home is `flipped_q99` in the file named by `ft_files$thr_main`. The test checks
+  that the file exists and holds the metric.
+- One formal may map to several paths. `radius` maps to `pixel_arcsec` and `aperture_pixels`, through
+  `ft_aperture_radius()`.
+- Any setting may be registered against a call site rather than a formal. This covers `no_rates_radius_arcsec`, which
+  feeds `jpl_window_match` (`flipped_evidence.R:89, 323`), and `margin_mag`, which feeds `fu_faint_flag` (`:333`).
+  `fu_faint_flag` and `jpl_window_match` join the list of functions whose formals test 1 classes.
+
+**F12: inherited keys.** The home of `bin_minutes` is registered as `CONFIG$bin_minutes` (`config.R:22`). A test checks it is
+identical to `CONFIG_FLIPPED_TAIL$bin_minutes`, the value the model reads. The `getParseData` lookup walks parent
+expressions, including `utils::modifyList(base, list(...))`, rather than assuming a top-level `list(` call. Test 6 adds a red
+case for this: a key that exists only through inheritance must resolve to its written home.
+
+**F13: glossary additions and the quiz.** After the glossary step, run `scripts/build_quiz.R --check`. If it fails, plan
+0033's store clone and `tar_outdated` gate return for that step, exactly as allowed above for `R/faq.R`.
+
+**F14: the `models_md` target.**
+- `models/models.yml` and the CSVs it reads are declared as upstream `format = "file"` targets. The glossary file already is
+  one (`quiz_glossary_in`, `_targets.R:1202`).
+- The config values enter the target's command through `models_values(config, paths)`, so targets tracks them.
+- A test checks that `tar_manifest()` lists those inputs as dependencies of `models_md`.
+- `--check` stays the storeless guard.
+
+**Done when (supersedes the list above):**
+- Tests 1 to 7, as revised in these notes, have each been seen red and then green, and the existing tests are green.
+- `parse("_targets.R")` succeeds.
+- `scripts/build_models.R --check` and `scripts/build_quiz.R --check` exit 0.
+- The Models page in both builds shows the model's words, its equations with both branches, the worked example (with its
+  branch named), and the two plots with their computed statements and captions. It has one entry per registered setting.
+- The browser check passes on both builds. The contrast gate either passes, or is recorded as INDETERMINATE for SVG (F9).
+- A dated note records the red runs, the cross-check outcomes and the build cost.
