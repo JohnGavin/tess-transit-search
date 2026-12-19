@@ -706,7 +706,7 @@ models_prep_values <- function(models, id, config, cfg, root = ".", fenv = globa
   gs <- tab$gap_sensitivity
   with_n <- grep("^stars_with_[0-9]+$", names(gs), value = TRUE)
   gs_cols <- list(faq_col("gap_days", "Gap limit", "days", NA_integer_, sc$tables$gap_sensitivity), faq_col("n_segments", "Segments", "", 0L, sc$tables$gap_sensitivity),
-                  faq_col(with_n, paste("Stars with", sub("^stars_with_", "", with_n), "segments"), "", 0L, sc$tables$gap_sensitivity),
+                  faq_col(with_n, "Stars with the usual segments", "", 0L, sc$tables$gap_sensitivity),
                   faq_col("short_segments", "Short segments", "", 0L, sc$tables$gap_sensitivity), faq_col("short_cadences", "Cadences in them", "", 0L, sc$tables$gap_sensitivity))
   gs_tbl <- faq_table(gs[, vapply(gs_cols, function(cl) cl$id, character(1)), drop = FALSE], gs_cols)
   names_wanted <- models_cutoff_names(if (is.na(cut)) 0 else cut, if (is.na(lits$upper)) 0 else lits$upper)$cutoff

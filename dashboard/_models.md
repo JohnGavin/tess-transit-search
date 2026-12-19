@@ -238,7 +238,7 @@
 <figcaption class="caption"><strong>What does this plot show?</strong> Each dot is one class of gap between consecutive <a class="gl" href="glossary.html#term-cadence">cadences</a>, by its length in days, and across is the number of gaps in that class, on a logarithmic scale. The dashed line sits where the gap limit of 0.5 days falls between neighbouring classes: a gap longer than the limit starts a new <a class="gl" href="glossary.html#term-segment">segment</a>. The first class, [0,0.1], holds 9,899,845 gaps within the normal spacing of cadences and is left out of the plot. The short gaps below the limit stay inside one segment, and the long gaps above it split the <a class="gl" href="glossary.html#term-light-curve">light curve</a> where the telescope's <a class="gl" href="glossary.html#term-orbit">orbit</a> or pointing changed.</figcaption>
 </figure>
 <p>The table counts what other limits would have done, on the same data. A lower limit would cut each <a class="gl" href="glossary.html#term-segment">segment</a> at the short gaps as well, and a higher one would change little.</p>
-<div class="table-scroll"><table class="data"><thead><tr><th>Gap limit (days)</th><th>Segments</th><th>Stars with 4 segments</th><th>Short segments</th><th>Cadences in them</th></tr></thead><tbody>
+<div class="table-scroll"><table class="data"><thead><tr><th>Gap limit (days)</th><th>Segments</th><th>Stars with the usual segments</th><th>Short segments</th><th>Cadences in them</th></tr></thead><tbody>
 <tr><td>0.25</td><td>7,210</td><td>0</td><td>4,050</td><td>594,398</td></tr>
 <tr><td>0.5</td><td>3,257</td><td>757</td><td>103</td><td>6,664</td></tr>
 <tr><td>1</td><td>3,223</td><td>787</td><td>70</td><td>2,866</td></tr>
