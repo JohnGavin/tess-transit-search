@@ -31,7 +31,7 @@ questions:
 
       {{table:sectors}}
 
-      The table lists {{sectors_listed}} sectors, from sector {{sector_first}} to sector {{sector_last}}. Sectors differ in how many orbits they hold, which is why they differ in length; the column of orbit lengths is the [median](#term-median) over a sector's orbits, and a pause for sending data down may split an orbit into separate rows of the table, which still counts as one orbit.
+      The table lists {{sectors_listed}}, from sector {{sector_first}} to sector {{sector_last}}. Sectors differ in how many orbits they hold, which is why they differ in length; the column of orbit lengths is the [median](#term-median) over a sector's orbits, and a pause for sending data down may split an orbit into separate rows of the table, which still counts as one orbit.
     sources:
       - "https://tess.mit.edu/public/files/TESS_orbit_times.csv"
       - "https://tess.mit.edu/observations/"
@@ -46,7 +46,7 @@ questions:
   - id: time-system
     question: "What is BTJD, and how does it relate to a calendar date?"
     answer: |
-      Times in the [light curves](#term-light-curve) are in [BTJD](#term-btjd), a barycentric [Julian date](#term-julian-date) with the number {{btjd_offset}} taken off. That number is the Julian date of {{btjd_offset_date}}, so BTJD zero is that day at noon. The first [sector](#term-sector) began on {{first_sector_start}}, which is {{years_before_first_sector}} years after that day. The barycentric correction (see [BJD](#term-bjd)) moves each time to where the light would have reached the centre of the solar system, and the pipeline converts the mission table's UTC times with the same formula, so that the table and the light curves can be compared.
+      Times in the [light curves](#term-light-curve) are in [BTJD](#term-btjd), a barycentric [Julian date](#term-julian-date) with the number {{btjd_offset}} taken off. That number is the Julian date of {{btjd_offset_date}}, so BTJD zero is that day at noon. The first [sector](#term-sector) began on {{first_sector_start}}, which is {{years_before_first_sector}} after that day. The barycentric correction (see [BJD](#term-bjd)) moves each time to where the light would have reached the centre of the solar system, and the pipeline converts the mission table's UTC times with the same formula, so that the table and the light curves can be compared.
     sources:
       - "https://en.wikipedia.org/wiki/Barycentric_Julian_Date"
 
@@ -86,7 +86,7 @@ questions:
   - id: gaps
     question: "Where are the gaps in the data?"
     answer: |
-      The pipeline looks at the times of all held points taken together and calls a break of more than {{gap_threshold}} days a gap. The same threshold is used when the search splits a series into [segments](#term-segment). The table gives each gap's start, end and length in days, all in [BTJD](#term-btjd).
+      The pipeline looks at the times of all held points taken together and calls a break of more than {{gap_threshold}} a gap. The same threshold is used when the search splits a series into [segments](#term-segment). The table gives each gap's start, end and length in days, all in [BTJD](#term-btjd).
 
       {{table:gaps}}
     sources:
@@ -108,7 +108,7 @@ questions:
 
       {{list:sectors_held}}
 
-      A sector's table length is the time from the start of its first [orbit](#term-orbit) to the end of its last. The data lie inside that, and fall short of it in separate ways: a late start, an early end, and gaps inside the series longer than {{gap_threshold}} days. They are reported separately and never merged into one shortfall, since they have different causes.
+      A sector's table length is the time from the start of its first [orbit](#term-orbit) to the end of its last. The data lie inside that, and fall short of it in separate ways: a late start, an early end, and gaps inside the series longer than {{gap_threshold}}. They are reported separately and never merged into one shortfall, since they have different causes.
 
       {{table:accounting}}
     sources:
@@ -130,6 +130,6 @@ questions:
 
       {{table:checks}}
 
-      The number {{bin_width}} is the width in minutes of the bins the search averages the points into, and is not a measurement. It is shown here so that it has one home.
+      The number {{bin_width}} is the width of the bins the search averages the points into, and is not a measurement. It is shown here so that it has one home.
     sources:
       - "https://tess.mit.edu/public/files/TESS_orbit_times.csv"

@@ -16,7 +16,7 @@
   "intro": "Each question tests one fact from the FAQ page. Pick an answer, then read why it is right, with links to the FAQ entry and to the glossary. Your answers stay in this page and are never sent anywhere.",
   "provenance": {
     "values_sha256": "fb8d1d9c412576be4c02ca2c4639bb4016a311b8b2e17e62a0cee1ef767ca86a",
-    "words_sha256": "71f111489df556536562e9b7f15c99e0465cbeccd3141e298d324ac044ef8c64"
+    "words_sha256": "310f233fafd7f8c29d0187184e2a65c5804c36e45f638c0fb0f5d9391a6962e9"
   },
   "faq_questions": {
     "sectors-so-far": "How many sectors have been observed, and how many are planned?",
@@ -143,7 +143,7 @@
       ],
       "explanation": [
         {
-          "text": "The mission's table, dated 2026-11-16, lists 109 completed "
+          "text": "The mission's table, dated 2026-11-16, gives 109 as the number of completed "
         },
         {
           "term": "sector",
@@ -270,7 +270,7 @@
       ],
       "explanation": [
         {
-          "text": "The mission's table, dated 2026-11-16, lists 1 "
+          "text": "The mission's table, dated 2026-11-16, gives 1 as the number of "
         },
         {
           "term": "sector",
@@ -397,7 +397,7 @@
       ],
       "explanation": [
         {
-          "text": "The mission's table, dated 2026-11-16, lists 2 scheduled "
+          "text": "The mission's table, dated 2026-11-16, gives 2 as the number of scheduled "
         },
         {
           "term": "sector",
@@ -516,7 +516,7 @@
       ],
       "explanation": [
         {
-          "text": "The mission's table, dated 2026-11-16, lists 112 "
+          "text": "The mission's table, dated 2026-11-16, gives 112 as the number of "
         },
         {
           "term": "sector",
@@ -1228,7 +1228,7 @@
           "text": "BJD"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "time-system"
@@ -1304,7 +1304,7 @@
           "text": "BTJD"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "time-system"
@@ -1380,7 +1380,7 @@
           "text": "Cadence"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "cadence"
@@ -1456,7 +1456,7 @@
           "text": "Flux"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "brightness"
@@ -1532,7 +1532,7 @@
           "text": "Flux uncertainty"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "brightness"
@@ -1608,7 +1608,7 @@
           "text": "Full-frame image"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "cadence"
@@ -1684,7 +1684,7 @@
           "text": "INDETERMINATE"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "checks"
@@ -1760,7 +1760,7 @@
           "text": "Julian date"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "time-system"
@@ -1836,7 +1836,7 @@
           "text": "Light curve"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "time-system"
@@ -1912,7 +1912,7 @@
           "text": "MAST"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "cadence"
@@ -1988,7 +1988,7 @@
           "text": "Median"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "sector-length"
@@ -2064,7 +2064,7 @@
           "text": "Orbit"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "sector-length"
@@ -2140,7 +2140,7 @@
           "text": "ppm"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "brightness"
@@ -2216,7 +2216,7 @@
           "text": "QLP"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "cadence"
@@ -2292,7 +2292,7 @@
           "text": "Quality flags"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "quality"
@@ -2368,7 +2368,7 @@
           "text": "Quartile"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "light-curve-size"
@@ -2444,7 +2444,7 @@
           "text": "Sector"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "sector-length"
@@ -2520,7 +2520,7 @@
           "text": "Segment"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "gaps"
@@ -2596,7 +2596,7 @@
           "text": "TESS"
         },
         {
-          "text": " as the first option says; each other option describes a different term."
+          "text": " as the correct option says; each other option describes a different term."
         },
         {
           "faq": "sector-length"

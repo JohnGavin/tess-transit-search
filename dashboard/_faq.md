@@ -124,21 +124,21 @@
 <tr><td>111</td><td>2026-11-26 09:15:00</td><td>2026-12-22 08:30:00</td><td>25.97</td><td>2</td><td>12.88</td><td>scheduled</td><td>no</td><td>not available</td><td>not available</td><td>not available</td></tr>
 <tr><td>112</td><td>2026-12-22 13:30:00</td><td>2027-01-03 23:10:00</td><td>12.40</td><td>1</td><td>12.40</td><td>scheduled</td><td>no</td><td>not available</td><td>not available</td><td>not available</td></tr>
 </tbody></table></div>
-<p>The table lists 112 sectors sectors, from sector 1 to sector 112. Sectors differ in how many orbits they hold, which is why they differ in length; the column of orbit lengths is the <a class="gl" href="glossary.html#term-median">median</a> over a sector's orbits, and a pause for sending data down may split an orbit into separate rows of the table, which still counts as one orbit.</p>
+<p>The table lists 112 sectors, from sector 1 to sector 112. Sectors differ in how many orbits they hold, which is why they differ in length; the column of orbit lengths is the <a class="gl" href="glossary.html#term-median">median</a> over a sector's orbits, and a pause for sending data down may split an orbit into separate rows of the table, which still counts as one orbit.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/public/files/TESS_orbit_times.csv" rel="noopener">https://tess.mit.edu/public/files/TESS_orbit_times.csv</a> &middot; <a href="https://tess.mit.edu/observations/" rel="noopener">https://tess.mit.edu/observations/</a></p>
 </article>
 <article class="term faq-item" id="faq-sectors-so-far">
 <h2><span class="term-name">How many sectors have been observed, and how many are planned?</span></h2>
 <div class="body">
-<p>The mission's table covers every <a class="gl" href="glossary.html#term-sector">sector</a>. It lists 112 sectors in all: 109 sectors completed, 1 sectors in progress and 2 sectors scheduled. A sector counts as completed when its last <a class="gl" href="glossary.html#term-orbit">orbit</a> has ended by the date the table was created, in progress when it has started but not ended, and scheduled otherwise. The date is the table's own, so the counts change only when a new table is fetched, never with the clock.</p>
+<p>The mission's table covers every <a class="gl" href="glossary.html#term-sector">sector</a>. It lists 112 sectors in all: 109 sectors completed, 1 sector in progress and 2 sectors scheduled. A sector counts as completed when its last <a class="gl" href="glossary.html#term-orbit">orbit</a> has ended by the date the table was created, in progress when it has started but not ended, and scheduled otherwise. The date is the table's own, so the counts change only when a new table is fetched, never with the clock.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/observations/" rel="noopener">https://tess.mit.edu/observations/</a></p>
 </article>
 <article class="term faq-item" id="faq-time-system">
 <h2><span class="term-name">What is BTJD, and how does it relate to a calendar date?</span></h2>
 <div class="body">
-<p>Times in the <a class="gl" href="glossary.html#term-light-curve">light curves</a> are in <a class="gl" href="glossary.html#term-btjd">BTJD</a>, a barycentric <a class="gl" href="glossary.html#term-julian-date">Julian date</a> with the number 2,457,000 days taken off. That number is the Julian date of 2014-12-08, so BTJD zero is that day at noon. The first <a class="gl" href="glossary.html#term-sector">sector</a> began on 2018-07-25, which is 3 years years after that day. The barycentric correction (see <a class="gl" href="glossary.html#term-bjd">BJD</a>) moves each time to where the light would have reached the centre of the solar system, and the pipeline converts the mission table's UTC times with the same formula, so that the table and the light curves can be compared.</p>
+<p>Times in the <a class="gl" href="glossary.html#term-light-curve">light curves</a> are in <a class="gl" href="glossary.html#term-btjd">BTJD</a>, a barycentric <a class="gl" href="glossary.html#term-julian-date">Julian date</a> with the number 2,457,000 days taken off. That number is the Julian date of 2014-12-08, so BTJD zero is that day at noon. The first <a class="gl" href="glossary.html#term-sector">sector</a> began on 2018-07-25, which is 3 years after that day. The barycentric correction (see <a class="gl" href="glossary.html#term-bjd">BJD</a>) moves each time to where the light would have reached the centre of the solar system, and the pipeline converts the mission table's UTC times with the same formula, so that the table and the light curves can be compared.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Barycentric_Julian_Date" rel="noopener">https://en.wikipedia.org/wiki/Barycentric_Julian_Date</a></p>
 </article>
@@ -188,7 +188,7 @@
 <article class="term faq-item" id="faq-gaps">
 <h2><span class="term-name">Where are the gaps in the data?</span></h2>
 <div class="body">
-<p>The pipeline looks at the times of all held points taken together and calls a break of more than 0.5 days days a gap. The same threshold is used when the search splits a series into <a class="gl" href="glossary.html#term-segment">segments</a>. The table gives each gap's start, end and length in days, all in <a class="gl" href="glossary.html#term-btjd">BTJD</a>.</p>
+<p>The pipeline looks at the times of all held points taken together and calls a break of more than 0.5 days a gap. The same threshold is used when the search splits a series into <a class="gl" href="glossary.html#term-segment">segments</a>. The table gives each gap's start, end and length in days, all in <a class="gl" href="glossary.html#term-btjd">BTJD</a>.</p>
 <div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th><a class="gl" href="glossary.html#term-btjd">Gap starts (BTJD)</a></th><th><a class="gl" href="glossary.html#term-btjd">Gap ends (BTJD)</a></th><th>Length (days)</th></tr></thead><tbody>
 <tr><td>98</td><td>4,035.54</td><td>4,036.21</td><td>0.663</td></tr>
 </tbody></table></div>
@@ -210,7 +210,7 @@
 <div class="body">
 <p>The held <a class="gl" href="glossary.html#term-light-curve">light curves</a> are for these <a class="gl" href="glossary.html#term-sector">sectors</a>:</p>
 <p>98</p>
-<p>A sector's table length is the time from the start of its first <a class="gl" href="glossary.html#term-orbit">orbit</a> to the end of its last. The data lie inside that, and fall short of it in separate ways: a late start, an early end, and gaps inside the series longer than 0.5 days days. They are reported separately and never merged into one shortfall, since they have different causes.</p>
+<p>A sector's table length is the time from the start of its first <a class="gl" href="glossary.html#term-orbit">orbit</a> to the end of its last. The data lie inside that, and fall short of it in separate ways: a late start, an early end, and gaps inside the series longer than 0.5 days. They are reported separately and never merged into one shortfall, since they have different causes.</p>
 <div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th>Table length (days)</th><th>Data span (days)</th><th>Late start (days)</th><th>Early end (days)</th><th>Gaps over the threshold</th><th>Their total (days)</th><th>In the table</th></tr></thead><tbody>
 <tr><td>98</td><td>57.41</td><td>52.50</td><td>4.86</td><td>0.04</td><td>1</td><td>0.66</td><td>yes</td></tr>
 </tbody></table></div>
@@ -240,7 +240,7 @@
 <tr><td>data span within the table's length</td><td>PASS</td><td>sector 98: span 52.503 days of 57.406 (late start 4.859, early end 0.043, 1 internal gap over the threshold, 0.663 days)</td></tr>
 <tr><td>the forecast sector's window agrees with the config's</td><td>PASS</td><td>the table's window of sector 110 lies inside the forecast's: it starts 0.997 days after and ends 0.823 days before the forecast's window</td></tr>
 </tbody></table></div>
-<p>The number 10 minutes is the width in minutes of the bins the search averages the points into, and is not a measurement. It is shown here so that it has one home.</p>
+<p>The number 10 minutes is the width of the bins the search averages the points into, and is not a measurement. It is shown here so that it has one home.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/public/files/TESS_orbit_times.csv" rel="noopener">https://tess.mit.edu/public/files/TESS_orbit_times.csv</a></p>
 </article>
