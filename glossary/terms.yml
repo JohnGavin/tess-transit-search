@@ -819,6 +819,96 @@ terms:
     see_also: [apparent-magnitude, luminosity, parallax]
     formula: formula-absolute-magnitude
 
+  - id: asteroid
+    term: Asteroid
+    category: Stellar and planet physics
+    short: "A small rocky body that orbits the Sun, also called a minor planet; one passing in front of a star can brighten the star's light."
+    body: |
+      Asteroids move across the sky, so one can cross the [aperture](#term-aperture) of a star during a search window and add its own reflected sunlight to the star's. The Models page treats such an object as the one thing that could explain a brightening event.
+    match: [asteroid, minor planet]
+    links:
+      - {label: "Wikipedia: Asteroid", url: "https://en.wikipedia.org/wiki/Asteroid"}
+      - {label: "NASA: Asteroids", url: "https://science.nasa.gov/solar-system/asteroids/"}
+    see_also: [ephemeris, aperture, v-magnitude]
+
+  - id: ephemeris
+    term: Ephemeris
+    category: Stellar and planet physics
+    short: "A table of where a moving body such as an asteroid is in the sky at given times, with its brightness and its rate of motion."
+    body: |
+      The pipeline asks two public services for the ephemeris of every known [asteroid](#term-asteroid) near a star at the time of an event. Each answer lists a position, a V magnitude and a rate of motion, which is what the brightness limit needs.
+    match: [ephemeris, ephemerides]
+    links:
+      - {label: "Wikipedia: Ephemeris", url: "https://en.wikipedia.org/wiki/Ephemeris"}
+    see_also: [asteroid, v-magnitude]
+
+  - id: aperture
+    term: Aperture
+    category: Mission and data
+    short: "The patch of pixels whose light is added up to make one star's brightness measurement."
+    body: |
+      Light that falls inside the aperture counts as the star's. An [asteroid](#term-asteroid) inside it adds to the measured brightness; one outside does not. The pipeline gives the aperture as a radius, in arcseconds, made from a number of [pixels](#term-pixel).
+    match: aperture
+    links:
+      - {label: "Wikipedia: Photometry (astronomy)", url: "https://en.wikipedia.org/wiki/Photometry_(astronomy)"}
+    see_also: [pixel, asteroid, flux]
+
+  - id: pixel
+    term: Pixel
+    category: Mission and data
+    short: "One light-sensitive square of a TESS camera; it covers a fixed angle of sky, so a length on the sky can be counted in pixels."
+    body: |
+      The size of a pixel on the sky, in arcseconds, is set by the cameras. The pipeline does not read it from a file; it is a setting kept with the other settings of the asteroid check.
+    match: pixel
+    links:
+      - {label: "TESS mission (MIT)", url: "https://tess.mit.edu/"}
+      - {label: "Wikipedia: Pixel", url: "https://en.wikipedia.org/wiki/Pixel"}
+    see_also: [aperture, tess]
+
+  - id: tess-magnitude
+    term: TESS magnitude
+    category: Stellar and planet physics
+    short: "A star's brightness as measured in the red-to-near-infrared band that TESS observes, on a scale where smaller is brighter."
+    body: |
+      The [TIC](#term-tic) lists a TESS magnitude for every star. Asteroid brightness is listed in V instead, so the limit is worked out in the TESS band and then moved to V by the colour term ([V minus T](#term-v-minus-t)).
+    match: TESS magnitude
+    links:
+      - {label: "Stassun et al. 2019, the TIC version 8 paper", url: "https://arxiv.org/abs/1905.10694"}
+      - {label: "Wikipedia: Apparent magnitude", url: "https://en.wikipedia.org/wiki/Apparent_magnitude"}
+    see_also: [v-magnitude, v-minus-t, apparent-magnitude]
+
+  - id: v-magnitude
+    term: V magnitude
+    category: Stellar and planet physics
+    short: "Brightness in the visual band, the one the asteroid services list; smaller is brighter."
+    body: |
+      The services that list asteroids give a V magnitude for each. The limit of the Models page is a V magnitude, so a listed object can be compared with it directly.
+    match: V magnitude
+    links:
+      - {label: "Wikipedia: UBV photometric system", url: "https://en.wikipedia.org/wiki/UBV_photometric_system"}
+    see_also: [tess-magnitude, v-minus-t, apparent-magnitude]
+
+  - id: v-minus-t
+    term: V minus T
+    category: Stellar and planet physics
+    short: "The assumed difference between an asteroid's V magnitude and its TESS magnitude; it moves a limit from one band to the other."
+    body: |
+      An asteroid reflects sunlight, so it looks a little fainter in the TESS band than in V by a colour-dependent amount. The pipeline keeps one assumed value for all asteroids. The page that explains it says where the value is set and why it was kept.
+    links:
+      - {label: "Wikipedia: Color index", url: "https://en.wikipedia.org/wiki/Color_index"}
+    see_also: [tess-magnitude, v-magnitude]
+
+  - id: bin-width
+    term: Bin width
+    category: Search method
+    short: "The length of time over which neighbouring measurements are averaged into one point before the search."
+    body: |
+      Averaging lowers the noise of each point and shortens the search. The number of points that fall inside an event is its length divided by the bin width, so the width enters the brightness limit.
+    match: bin width
+    links:
+      - {label: "Wikipedia: Data binning", url: "https://en.wikipedia.org/wiki/Data_binning"}
+    see_also: [cadence, snr]
+
   - id: luminosity
     term: Luminosity (L_sun)
     category: Stellar and planet physics
