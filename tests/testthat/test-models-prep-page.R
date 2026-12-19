@@ -46,7 +46,7 @@ test_that("8. each setting entry holds the five parts #73 asks of a setting; eac
     expect_false(is.null(q), info = x$id)
     expect_match(q$answer, "\\{\\{setting:", info = x$id) # its value, read from its home
     expect_match(q$answer, "\\{\\{code:", info = x$id) # the line that computes or sets it
-    expect_match(q$answer, "\\{\\{list:uses_", info = x$id) # where it is used, from the scan
+    if (!identical(x$kind, "result")) expect_match(q$answer, "\\{\\{list:uses_", info = x$id) # where it is used, from the scan (a result is produced, not read)
     expect_gt(length(q$sources), 0L) # what to read
   }
   # the shared setting has no second entry: it points at the asteroid model's
@@ -72,7 +72,7 @@ test_that("8. glossary links: the first use of a term in each entry of the secon
   r <- faq_term_problems(blocks, g, m()$term_scan_skip)
   expect_identical(r$problems, character(0), info = paste(r$problems, collapse = "\n"))
   expect_gte(length(r$scanned), 10L)
-  unlinked <- lapply(blocks, function(b) sub("\\[([^]]*)\\]\\(#term-[a-z0-9-]+\\)", "\\1", b))
+  unlinked <- lapply(blocks, function(b) base::sub("\\[([^]]*)\\]\\(#term-[a-z0-9-]+\\)", "\\1", b))
   expect_gt(length(faq_term_problems(unlinked, g, m()$term_scan_skip)$problems), 0L)
 })
 
@@ -82,10 +82,10 @@ test_that("8. the page holds both models, in order, with the asteroid blocks unc
   expect_match(a, "<h1>Models</h1>", fixed = TRUE)
   parts <- models_fix_split_page(a)
   fx <- models_fix_asteroid_blocks()
-  for (id in names(fx$articles)) expect_identical(parts$articles[[id]], fx$articles[[id]], info = id)
+  for (id in names(fx$articles)) expect_identical(models_fix_norm_lines(parts$articles[[id]]), models_fix_norm_lines(fx$articles[[id]]), info = id)
   sub_ids <- vapply(sub()$questions, function(q) q$id, character(1))
   expect_true(all(sub_ids %in% names(parts$articles)))
-  expect_identical(names(parts$articles), c(names(fx$articles), sub_ids)) # the asteroid model first, then the second
+  expect_identical(names(parts$articles), c(vapply(mm$questions, function(q) q$id, character(1)), sub_ids)) # the asteroid model first, in its own order, then the second
   expect_identical(lengths(regmatches(a, gregexpr("<svg ", a, fixed = TRUE))), 4L)
   expect_false(grepl("{{", a, fixed = TRUE))
   expect_false(grepl("NA</td>|>NA<| NaN|not determined", a))

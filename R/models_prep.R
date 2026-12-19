@@ -736,7 +736,7 @@ models_prep_values <- function(models, id, config, cfg, root = ".", fenv = globa
     if (isTRUE(s$shared_entry) || identical(s$kind, "result")) next
     k <- models_prep_key(s)
     r <- rd$reads[rd$reads$key == k & rd$reads$class != "not_a_read" & nzchar(rd$reads$class), , drop = FALSE]
-    r <- r[order(r$file, r$line), , drop = FALSE]
+    r <- r[order(r$file, r$line, method = "radix"), , drop = FALSE] # radix: the same order in every locale (the page is a function of its inputs)
     grp <- unique(r[, c("file", "within", "class")])
     items <- vapply(seq_len(nrow(grp)), function(i) {
       ln <- r$line[r$file == grp$file[i] & r$within == grp$within[i] & r$class == grp$class[i]]
@@ -745,9 +745,9 @@ models_prep_values <- function(models, id, config, cfg, root = ".", fenv = globa
     lists[[paste0("uses_", s$id)]] <- faq_list(items, "a scan of R/, the targets files and scripts/")
   }
   lists$cutoff_places <- faq_list(if (nrow(lits$places) == 0L) character() else paste0(lits$places$file, ", ", lits$places$fn, ", line ", lits$places$line, ": ", lits$places$values), "R/calibrate.R and R/vetting.R")
-  by_file <- split(in_names, in_names$file)
+  by_file <- split(in_names, factor(in_names$file, levels = sort(unique(in_names$file), method = "radix")))
   lists$cutoff_consumers <- faq_list(vapply(names(by_file), function(f) paste0(f, ": ", paste(unique(by_file[[f]]$name), collapse = ", ")), character(1), USE.NAMES = FALSE), "a scan of the code, the words and the dashboard's JavaScript")
-  lists$frozen_tables <- faq_list(sort(paths), "config.R: FROZEN_EVIDENCE")
+  lists$frozen_tables <- faq_list(sort(paths, method = "radix"), "config.R: FROZEN_EVIDENCE")
   # plots
   cover <- tab$edge_cover[order(tab$edge_cover$margin_d), , drop = FALSE]
   loss <- tab$edge_loss[order(tab$edge_loss$margin_d), , drop = FALSE]

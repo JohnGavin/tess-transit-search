@@ -46,7 +46,9 @@ prep_fix_root <- function(env = parent.frame()) {
     }
   }
   rel <- function(dir, pattern) file.path(dir, list.files(file.path(project_root, dir), pattern = pattern))
-  cp(c(CONFIG_MODELS$yml, CONFIG_MODELS$config_file, unlist(prep_cfg()$tables), CONFIG_FLIPPED_TAIL$ft_files$thr_main,
+  cp(c(CONFIG_MODELS$yml, CONFIG_MODELS$config_file, unlist(prep_cfg()$tables), CONFIG_FLIPPED_TAIL$ft_files$thr_main, CONFIG_FLIPPED_TAIL$ft_files$thr_ccd,
+       CONFIG_MODELS$windows, CONFIG_MODELS$conclusion, CONFIG_MODELS$limit_file, CONFIG_MODELS$params_file, CONFIG_MODELS$call_site_files, CONFIG_MODELS$code_files, # the first model's inputs
+      
        rel("R", "\\.R$"), rel(".", "^_targets.*\\.R$"), rel("scripts", "\\.R$"), rel("dashboard/lib", "\\.js$")))
   root
 }
@@ -64,3 +66,7 @@ prep_fix_edit <- function(root, file, f) {
   writeLines(f(readLines(p, warn = FALSE)), p)
   invisible(p)
 }
+
+# A link of an asteroid block to config.R names a line of that file; the line moves when config.R gains a line above it, which is not a change of
+# the block (the link tests check each line against config.R itself). The guard compares the blocks with the line numbers left out.
+models_fix_norm_lines <- function(x) gsub("config\\.R#L[0-9]+", "config.R#L0", gsub("(config\\.R</code>, line )[0-9]+", "\\10", x))

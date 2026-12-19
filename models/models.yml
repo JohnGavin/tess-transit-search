@@ -579,9 +579,9 @@ models:
       - id: prep-model
         question: "How is a light curve prepared for the search?"
         answer: |
-          The search does not read a star's [light curve](#term-light-curve) as it was downloaded. {{code:prepare_binned}} prepares it in steps, and one more rule decides whether the star is searched at all. The steps are done in this order: the cadences are split into [segments](#term-segment) at every gap longer than the gap limit of {{setting:seg_gap_days}}; each segment is divided by its own [median](#term-median), so that the brightness is close to one; a segment with fewer than {{setting:seg_min_points}} is dropped; a margin of {{setting:seg_edge_trim_days}} is cut from each end of every segment that is kept; and what is left is averaged into points of {{setting:bin_minutes}}, the [bin width](#term-bin-width). A star with fewer than {{setting:min_binned_points}} is not searched.
+          The search does not read a star's [light curve](#term-light-curve) as it was downloaded. {{code:prepare_binned}} prepares it in steps, and one more rule decides whether the star is searched at all. The steps are done in this order: the [cadences](#term-cadence) are split into [segments](#term-segment) at every gap longer than the gap limit of {{setting:seg_gap_days}}; each segment is divided by its own [median](#term-median), so that the brightness is close to one; a segment with fewer than {{setting:seg_min_points}} is dropped; a margin of {{setting:seg_edge_trim_days}} is cut from each end of every segment that is kept; and what is left is averaged into points of {{setting:bin_minutes}}, the [bin width](#term-bin-width). A star with fewer than {{setting:min_binned_points}} is not searched.
 
-          The splitting is done by {{code:segment_ids}}, the division and the dropping by {{code:normalise_lc}}, the trimming by {{code:trim_edges}} and the averaging by {{code:bin_lightcurve}}. {{code:prepare_lc}} puts the splitting, the division, the dropping and the trimming together, and {{code:search_one}} calls the preparation for each star and then runs the box search, which is the subject of a later slice of this page. The bin width is shared with the asteroid model, so its entry is the one on that model, named in the last column below.
+          The splitting is done by {{code:segment_ids}}, the division and the dropping by {{code:normalise_lc}}, the trimming by {{code:trim_edges}} and the averaging by {{code:bin_lightcurve}}. {{code:prepare_lc}} puts the splitting, the division, the dropping and the trimming together, and {{code:search_one}} calls the preparation for each star and then runs the box search, which is the subject of a later slice of this page. The bin width is shared with the [asteroid](#term-asteroid) model, so its entry is the one on that model, named in the last column below.
 
           {{table:symbols}}
         sources:
@@ -593,7 +593,7 @@ models:
         answer: |
           {{plot:gaps}}
 
-          **What does this plot show?** Each dot is one class of gap between consecutive [cadences](#term-cadence), by its length in days, and across is the number of gaps in that class, on a logarithmic scale. The dashed line sits where the gap limit of {{setting:seg_gap_days}} falls between neighbouring classes: a gap longer than the limit starts a new segment. The first class, {{gap_first_label}}, holds {{gap_first_count}} gaps within the normal spacing of cadences and is left out of the plot. The short gaps below the limit stay inside one segment, and the long gaps above it split the light curve where the telescope's orbit or pointing changed.
+          **What does this plot show?** Each dot is one class of gap between consecutive [cadences](#term-cadence), by its length in days, and across is the number of gaps in that class, on a logarithmic scale. The dashed line sits where the gap limit of {{setting:seg_gap_days}} falls between neighbouring classes: a gap longer than the limit starts a new [segment](#term-segment). The first class, {{gap_first_label}}, holds {{gap_first_count}} gaps within the normal spacing of cadences and is left out of the plot. The short gaps below the limit stay inside one segment, and the long gaps above it split the [light curve](#term-light-curve) where the telescope's [orbit](#term-orbit) or pointing changed.
 
           The table counts what other limits would have done, on the same data. A lower limit would cut each [segment](#term-segment) at the short gaps as well, and a higher one would change little.
 
@@ -619,7 +619,7 @@ models:
 
           The value can be checked against the table of dropped segments. Of {{seg_n_total}} segments of {{seg_n_stars}} stars, {{seg_n_dropped}} are dropped; the longest dropped segment has {{seg_dropped_max}} cadences and the shortest kept one has {{seg_kept_min}}. Any value from {{seg_range_lo}} to {{seg_range_hi}} drops the same segments, so the configured value lies in that range: {{seg_check}}.
 
-          For a sector with another exposure time, {{code:scale_search_cfg}} rescales the value by the exposure time, so the configured value is the count at the reference cadence.
+          For a [sector](#term-sector) with another exposure time, {{code:scale_search_cfg}} rescales the value by the exposure time, so the configured value is the count at the reference cadence.
 
           The value is read at these places:
 
@@ -630,9 +630,9 @@ models:
       - id: setting-seg-edge-trim
         question: "What is the edge margin?"
         answer: |
-          After the segments are normalised, the [cadences](#term-cadence) closer than the edge margin to the start or the end of their [segment](#term-segment) are dropped; the trim is described in the glossary as the [segment edge trim](#term-segment-edge-trim). The margin is {{setting:seg_edge_trim_days}}, set at {{code:cfg_seg_edge_trim_days}}, and {{code:trim_edges}} applies it.
+          After the [segments](#term-segment) are normalised, the [cadences](#term-cadence) closer than the edge margin to the start or the end of their [segment](#term-segment) are dropped; the trim is described in the glossary as the [segment edge trim](#term-segment-edge-trim). The margin is {{setting:seg_edge_trim_days}}, set at {{code:cfg_seg_edge_trim_days}}, and {{code:trim_edges}} applies it.
 
-          The value is the smallest step of the table that removes every event of every single-event edge signal. {{alt:edge_trim}} The table has {{edge_n_signals}} such signals, of which {{edge_n_above}} are above the near-cutoff floor, a lower quantile of the flipped light curves; the check is {{edge_check}}. At that margin {{edge_loss_dropped}} of {{edge_loss_before}} cadences are dropped, a share of {{edge_loss_share}}.
+          The value is the smallest step of the table that removes every event of every single-event edge signal. {{alt:edge_trim}} The table has {{edge_n_signals}} such signals, of which {{edge_n_above}} are above the near-cutoff floor, a lower quantile of the flipped [light curves](#term-light-curve); the check is {{edge_check}}. At that margin {{edge_loss_dropped}} of {{edge_loss_before}} cadences are dropped, a share of {{edge_loss_share}}.
 
           {{table:edge_example}}
 
@@ -654,7 +654,7 @@ models:
       - id: setting-min-binned-points
         question: "What is the fewest points a star needs?"
         answer: |
-          A star whose prepared light curve has fewer binned points than {{setting:min_binned_points}} is not searched, and the search records it as having too few points. The value is set at {{code:cfg_min_binned_points}} and {{code:search_one}} applies it after the preparation.
+          A star whose prepared [light curve](#term-light-curve) has fewer binned points than {{setting:min_binned_points}} is not searched, and the search records it as having too few points. The value is set at {{code:cfg_min_binned_points}} and {{code:search_one}} applies it after the preparation.
 
           No plan and no comment in the configuration records why this value was chosen. This page does not invent a reason: the entry says what the setting does and that its reason is not on record, and the owner has been asked to record one or to accept the value as it is.
 
@@ -680,7 +680,7 @@ models:
       - id: setting-threshold-probs
         question: "At which probabilities are the quantiles taken?"
         answer: |
-          The threshold table reports the quantiles of the flipped light curves' best SNR at these probabilities: {{setting:threshold_probs}}. They are set at {{code:cfg_threshold_probs}}, and {{code:threshold_table}} reads them. Only one of them decides the cutoff; the next entry says which, and where that choice is written.
+          The threshold table reports the quantiles of the flipped [light curves](#term-light-curve)' best SNR at these probabilities: {{setting:threshold_probs}}. They are set at {{code:cfg_threshold_probs}}, and {{code:threshold_table}} reads them. Only one of them decides the cutoff; the next entry says which, and where that choice is written.
 
           The probabilities are read at these places:
 
