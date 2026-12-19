@@ -339,3 +339,60 @@ case for this: a key that exists only through inheritance must resolve to its wr
   branch named), and the two plots with their computed statements and captions. It has one entry per registered setting.
 - The browser check passes on both builds. The contrast gate either passes, or is recorded as INDETERMINATE for SVG (F9).
 - A dated note records the red runs, the cross-check outcomes and the build cost.
+
+### Build note (2026-12-19)
+
+The slice was built by the `fixer` agent on branch `plan/0045-models-faq` after the owner approved it (2026-12-19). The two review
+rounds above govern. Everything below is what was observed while building.
+
+**Red runs (each test was seen red before its code existed).**
+- Command: `Rscript --vanilla scripts/run_tests.R 'models-'` with the four test files and the helper written and no `R/models.R`.
+  Result: `TOTALS failed=4 error=34 skipped=2 passed=2`, exit 1. First failing line: `Error in models_read_yml(file.path(project_root,
+  CONFIG_MODELS$yml)): could not find function "models_read_yml"` (tests 1, 2, 3, 4, 6, 7) and `Error in models_fix_root(): object
+  'CONFIG_MODELS' not found` (the check and wiring tests). Test 5 (plots) was red for `models_svg_counted` missing.
+- Mutation reds on the finished code, each restored afterwards:
+  - A typed value in the words (`The value 0.7 is typed here.` added to the first entry): `Rscript --vanilla scripts/run_tests.R
+    'models-page'` gave `TOTALS failed=6 error=1 skipped=0 passed=90`; first line `test-models-page.R:79:3: Expected nrow(t)
+    to be identical to 0L. actual: 2`, and the build said `a number is typed in asteroid-limit-model: answer: '0'` and `'7'`.
+  - The `margin_mag` entry deleted: `run_tests.R 'models-page|models-registry'` gave `TOTALS failed=11 error=3`; the build said
+    `fu_faint_flag: the setting-class formal 'band' has no entry in the registry` and `the placeholder setting: margin_mag has no
+    value in the values`.
+  - A configuration edit without a rebuild is test 7 in `test-models-page.R` (`v_minus_t` changed in the scratch config, the page
+    not rebuilt): `models_check_files()` returns 1 with `is stale`; after the rebuild it returns 0. A missing input or an
+    unreadable `models.yml` returns 3, never 0.
+  - The other planted faults (a new formal, a renamed `svc$vmag_cap`, a changed `aperture_pixels`, a line inserted above a function
+    or a config key, a past-the-end link, a hit removed from the table, a literal colour in an SVG) are in the tests themselves.
+- Green: `run_tests.R 'models-registry|models-values|models-plot'` gave `TOTALS failed=0 error=0 skipped=0 passed=227`;
+  `run_tests.R 'models-'` gave `passed=318`, 2 listed skips (artifact and site not built in that run).
+
+**Cross-checks.**
+- `Rscript --vanilla scripts/build_models.R --check` exit 0 (`dashboard/_models.md is up to date`); `--nonsense` exit 2.
+- `Rscript --vanilla scripts/build_quiz.R --check` exit 0 after the eight glossary terms were added.
+- The worked example on the real table is TIC 293893651, rank 102 (the first TOP hit by rank whose stored limit equals the
+  box-limited recompute; the 51 TOP hits of the conclusion table equal the 51 TOP rows with a hit). Of 54 hit windows, 40 are
+  box-limited and 14 crossing-limited. The difference between the recompute and the stored limit is of the order 1e-14.
+- `dashboard/_models.md` has no hand-typed value: the builds read config.R, the committed tables and the code.
+
+**Deviations from the plan.**
+- No in-page `#anchor` links from the symbols table to the entries: the artifact router does not support them
+  (`artifact_link_problems` flags them). The table names the entry's heading instead.
+- The test "R/faq.R is not edited" was not written as a test (it would fail every later PR that edits that file); it was checked
+  once by `git diff origin/main -- R/faq.R` (empty).
+- Two helpers hold nothing the plan did not name: `models_code_literal()` finds the constants of the equations (2.5, 1440, 24 and the
+  diameter factor) in the parse data of `R/asteroid_limit.R`; `CONFIG_MODELS$code_files` lists the two other code files the page links.
+
+**Dashboards.** Both were built locally and nothing was published.
+- Site: `Rscript --vanilla scripts/build_dashboard.R --no-log` built 12 pages, 2034843 bytes; the post-render contrast audit
+  reported 0 violations.
+- Artifact: `build_dashboard_artifact.R --no-hub --no-log --stage <main checkout>/data/hf_stage --forecast-db <main
+  checkout>/data/astro.duckdb` (both read only) gave `artifact built and checked: 51 files, 42.2 MB`.
+- Browser check (`node scripts/check_artifact_browser.mjs`): the Models page draws (2 SVG, 35 table rows, 12 entries), has no
+  console error or failed request, and does not scroll sideways at 400 px at either text size. The row `page draws from the
+  snapshot quiz` FAILs: the quiz page is drawn from data by script and has no SVG, table row or `article.term` for the check to
+  count. That page has been in the list since the quiz PR (2026-11-17) and the committed CSV predates it (2026-11-16), so it is
+  not caused by this change; it is not fixed here.
+- Contrast gate (`check_dark_contrast.sh`, a static scan of inline light backgrounds): exit 0 on the built `models.html`. Planted
+  `<div style="background:#ffffff">` in a copy: exit 1 (the gate can go red for what it sees). Planted an SVG with
+  `fill="#fefefe" stroke="#ffffff"`: exit 0, so the gate cannot see SVG colours: **INDETERMINATE for SVG**, as F9 anticipated. The
+  SVG's colours are covered instead by `models_svg_problems()` (no literal colour, only the stylesheet's own classes; falsified in
+  `test-models-plot.R`) and by the browser check's computed-contrast rows.

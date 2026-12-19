@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-19 (the Models page, first slice: the asteroid limit model; refs GitHub #73)
+
+### Completed
+- New page `Models` (`dashboard/models.qmd`, body `dashboard/_models.md`, nav pill after FAQ, both builds): the asteroid brightness limit of plan 0022, its equations with both branches (box-limited and crossing-limited), a worked example chosen by a rule (the first TOP hit by rank whose stored limit equals the box-limited recompute), two inline SVG plots (matched magnitude against limit; room of each hit) and one entry for each of seven settings (value, line of code, call sites).
+- `models/models.yml`: the words (no digit, no spelled-out quantity) and a declared registry: every formal of seven functions classed as setting, data, derived or tolerance with a reason; each setting's homes in `config.R`, the formals it feeds and how call sites pass it. `R/models.R` and `R/models_plot.R` read every value from its home by code; `CONFIG_MODELS` in `config.R` holds the page's own settings.
+- Tests (`test-models-registry.R`, `-values.R`, `-plot.R`, `-page.R`): registry against the code (a new formal, a renamed setting, a moved line each go red), values read from their homes, the example, the table of hits checked against itself and the conclusion table, the plots, the wiring, and the `models_md` target (F14: file inputs are upstream edges).
+- `scripts/build_models.R` (`--check`: 0 up to date, 1 stale, 3 INDETERMINATE, 2 usage; needs no targets store) and the `models_md` target with its `models_*_in` file targets.
+- Glossary: eight terms added (asteroid, ephemeris, aperture, pixel, TESS magnitude, V magnitude, V minus T, bin width); `scripts/build_quiz.R --check` exits 0.
+- `R/faq.R` and every function an existing target uses are unchanged. In-page anchor links from the symbols table to the entries were left out, because the artifact router does not support them; the table names the entry heading instead.
+- `VERSION` 0.1.17 to 0.1.18 (patch); `README.md` re-rendered.
+
 ## 2026-12-18 (v_minus_t stays 0.7; its description is corrected; refs GitHub #69)
 
 ### Completed
