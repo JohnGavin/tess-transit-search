@@ -258,3 +258,26 @@ frozen records and are not run.
 **F15: frozen evidence.** The five evidence tables are added to `FROZEN_EVIDENCE` (`config.R:735`), and
 `tests/testthat/test-frozen-evidence.R` carries the "no target writes them" check. The page's "frozen evidence" statement
 reads that list rather than typing it.
+
+### Build note (2026-12-19)
+
+Built test-first, as the plan says. Each test file was written and run before the code existed, and went red for the reason the plan names. Commands are `nix-shell default.nix --run "Rscript --vanilla scripts/run_tests.R '<regex>'"`.
+
+**Red runs (before `R/models_prep.R` existed).**
+- `'models-prep-registry'`: `TOTALS failed=0 error=10 skipped=0 passed=0`. First error `test-models-prep-registry.R:13:3`, `could not find function "models_prep_registry_problems"`, then `could not find function "models_sub"`.
+- `'models-prep-(values|plot|page)'`: `TOTALS failed=10 error=17 skipped=0 passed=8`. First error `test-models-prep-page.R:10:3`, `models_typed_numbers` not found, then `models_prep_values`.
+- The guard (`test-models-guard.R`, first commit): red when `fixtures/models_asteroid/setting-cap.html` was changed by one character: `TOTALS failed=2 error=0 skipped=0 passed=32`, failing at `test-models-guard.R:18:5` and `:19:5`; restored, `passed=34`.
+- Scratch-copy mutations inside the tests (each red for its own reason, then green on the real files): a classed formal removed, a setting removed from the registry, a read of an unregistered key in a scratch `R/search.R`, a reader nobody classed, a rule that matches no reader, a `cfg_search` target built from another stage list, a `0.95` literal in `R/vetting.R`, a `flipped_q95` name in `R/vetting.R` and in the JavaScript, a deleted `threshold_probs` entry, a changed edge margin (check FAIL, and every place the setting appears changes), a missing evidence table (INDETERMINATE and the build stops).
+
+**Green.** `'models-prep-registry'` `failed=0 error=0 passed=121`; `'models-prep-(values|plot)'` `failed=0 error=0`; the whole `models-` group green once the page was rebuilt.
+
+**Deviations, with the reason.**
+1. `tests/testthat/helper-models.R` (a slice-1 helper, not a test) gained one line: the scratch project of `models_fix_root()` also copies the files the second model reads (`models_prep_scan_inputs()`), because the slice-1 page tests build the whole page in a scratch folder and the page now holds two models. No slice-1 test file was edited.
+2. `tests/testthat/test-models-guard.R` compares the asteroid blocks with the line numbers of `config.R` links normalised (`config.R#L<n>` and `line <n>`). Those lines move whenever `config.R` gains a line above them (this change added about 40), which is not a change of the page; the link tests check each line against `config.R` itself.
+3. The line `expect_identical(lengths(regmatches(a, gregexpr("<svg ", ...))), 2L)` of `test-models-page.R` builds the asteroid model alone, so it still holds; but the test that reads the BUILT artifact (skipped when the artifact is absent) counts the SVGs of the whole Models page and fails once the artifact is built here (the page now draws 4). It was not edited (slice-1 tests stay unedited). Proposed one-line fix for the owner: expect the count from the number of plots in the values, not a literal 2.
+4. `models_parse_cache` (content-keyed) was added to `R/models_prep.R`: the scans visit the same files many times and the registry tests build scratch copies; without it `'models-prep-registry'` took over 25 minutes.
+5. `R/models.R` was refactored without changing the first model's output (`models_home_scalars`, `models_article`, `models_read_csv` extracted; `models_fragment` and `models_page_text` take an `extra` argument; `link: false` on a home). `R/faq.R` and every function a target runs are unchanged.
+
+**Cross-checks.** The 99% cutoff is found as the literal written in `R/calibrate.R` (`threshold_table`, `threshold_by_camera`) and `R/vetting.R`, and by name in every consumer (`flipped_q99`, `n_real_above_flipped_q99`, `share_real_above_flipped_q99`, `n_real_above_global_q99`). Two other files hold a `0.99` that is a different quantity (`R/flag_analysis.R`, `scripts/confirm_twopass.R`); they are registered as other literals with their reason in `models/models.yml`, so the scan does not call them a failure and does not miss a new one.
+
+**Open item.** `min_binned_points` has no recorded reason: [#77](https://github.com/JohnGavin/tess-transit-search/issues/77). The page says so.
