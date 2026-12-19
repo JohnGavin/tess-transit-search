@@ -1,0 +1,344 @@
+# The words and the registry of the Models page (plans/0045-models-faq-asteroid-slice.md, GitHub #73). The page is built by
+# scripts/build_models.R from this file, config.R and the committed tables (R/models.R). It is shaped like faq/faq.yml, so the
+# FAQ's own checks scan it: no digit and no spelled-out quantity is typed in any sentence; every value is a placeholder filled by
+# code from its home.
+#
+# Placeholders: {{key}} or {{setting:key}} a scalar; {{code:name}} a link to the line that holds a function or a configuration key;
+# {{table:name}} and {{list:name}} a table or a list, alone in a paragraph; {{plot:name}} a plot, alone in a paragraph, whose
+# caption is the paragraph after it; {{alt:name}} the sentence of `alternatives` that a computed fact chooses.
+#
+# The registry (formals, settings, inputs, constants, code_links) is checked against the code by tests/testthat/test-models-registry.R:
+# every formal of the model's functions is classed, every setting-class formal has a setting entry, every home exists, and every
+# call site in R/flipped_evidence.R and R/flipped_poor_orbit.R passes the setting in the way written under `passed_as`.
+
+title: "Models"
+subtitle: "The models behind the dashboard, with every setting they use: its value, the line that sets it, and where it is used."
+
+freshness: >-
+  Every value on this page was read by code from its home: the configuration, the committed tables of windows and thresholds, and the
+  code itself. None is typed in the words. The page is rebuilt when one of them changes, and a check fails if the committed page is
+  out of date.
+
+scope: >-
+  This page describes one model, the brightness limit for a known asteroid, and the settings it reads. It adds no analysis and
+  changes no setting. Other models will be added to it. Where a value cannot be found or decided, the page says so; it never fills
+  the gap with a guess.
+
+number_allow: []
+
+term_scan_skip: []
+
+alternatives:
+  s_shift:
+    exact: >-
+      Because no hit window sits at the cap, a change of the SNR S by a factor k moves every limit, and so every room, by
+      {{magnitude_factor}} times the common logarithm of k magnitudes.
+    capped: >-
+      {{n_at_cap}} hit windows sit at the cap, so a change of the SNR S does not move their limits at all, and the simple rule for
+      a change of S holds only for the others.
+
+# ---- the registry -------------------------------------------------------------------------------------------------------------
+# Every formal of each function, with a class (setting, data, derived or tolerance) and the reason for it.
+formals:
+  ab_crossing_days:
+    rate: {class: data, reason: "The object's own rate of motion, read from the service answer."}
+    radius: {class: derived, reason: "Forwarded from ab_event_points, which gets it from the aperture setting."}
+  ab_event_points:
+    rate: {class: data, reason: "The object's own rate of motion, read from the service answer; missing means the object fills the box."}
+    box_days: {class: data, reason: "The length of the search box of the window, from the window table."}
+    bin_minutes: {class: derived, reason: "Forwarded from ab_object_limits, which gets it from the bin width setting."}
+    radius: {class: derived, reason: "Forwarded from ab_object_limits, which gets it from the aperture setting."}
+  ab_limit_vmag:
+    tessmag: {class: data, reason: "The star's TESS magnitude, from the catalogue."}
+    sigma: {class: data, reason: "The per-point noise of the star, measured from its light curve."}
+    n_in: {class: derived, reason: "The points inside the event, computed from the box, the bin width and the object's crossing time."}
+    snr: {class: setting, reason: "The SNR the event must reach: the main search's threshold."}
+    v_minus_t: {class: setting, reason: "The assumed colour term that moves the limit from the TESS band to V."}
+    cap: {class: setting, reason: "The faintest magnitude the services list."}
+  ab_object_limits:
+    objects: {class: data, reason: "The objects of one service answer."}
+    tessmag: {class: data, reason: "The star's TESS magnitude, from the catalogue."}
+    sigma: {class: data, reason: "The per-point noise of the star, measured from its light curve."}
+    box_days: {class: data, reason: "The length of the search box of the window, from the window table."}
+    bin_minutes: {class: setting, reason: "The bin width of the search."}
+    snr: {class: setting, reason: "The SNR the event must reach: the main search's threshold."}
+    v_minus_t: {class: setting, reason: "The assumed colour term that moves the limit from the TESS band to V."}
+    cap: {class: setting, reason: "The faintest magnitude the services list."}
+    radius: {class: setting, reason: "The aperture radius, made from the pixel scale and the pixels of the aperture."}
+  ab_window_match:
+    objects: {class: data, reason: "The objects of one service answer."}
+    star_ra: {class: data, reason: "The star's position, from the catalogue."}
+    star_dec: {class: data, reason: "The star's position, from the catalogue."}
+    box_days: {class: data, reason: "The length of the search box of the window, from the window table."}
+    tessmag: {class: data, reason: "The star's TESS magnitude, from the catalogue."}
+    sigma: {class: data, reason: "The per-point noise of the star, measured from its light curve."}
+    bin_minutes: {class: setting, reason: "The bin width of the search."}
+    snr: {class: setting, reason: "The SNR the event must reach: the main search's threshold."}
+    v_minus_t: {class: setting, reason: "The assumed colour term that moves the limit from the TESS band to V."}
+    cap: {class: setting, reason: "The faintest magnitude the services list."}
+    radius: {class: setting, reason: "The aperture radius, made from the pixel scale and the pixels of the aperture."}
+  fu_faint_flag:
+    m: {class: data, reason: "The matched objects of one window."}
+    band: {class: setting, reason: "The allowance above the limit within which a fainter object is still reported."}
+    tol: {class: tolerance, reason: "The numerical tolerance of the upper edge of the band, a float comparison and not a modelling choice."}
+  jpl_window_match:
+    objects: {class: data, reason: "The objects of one service answer."}
+    star_ra: {class: data, reason: "The star's position, from the catalogue."}
+    star_dec: {class: data, reason: "The star's position, from the catalogue."}
+    half_hours: {class: derived, reason: "Half of the search box, in hours, computed from the window table."}
+    v_lim: {class: derived, reason: "The limit of each object, computed by ab_object_limits."}
+    radius: {class: setting, reason: "The aperture radius, made from the pixel scale and the pixels of the aperture."}
+    radius_no_rates: {class: setting, reason: "The wider radius used for an object that lists no rate of motion."}
+
+# One entry per setting: its homes (where the value is read from), the formals it feeds, and the expressions with which the call
+# sites pass it. `entry` is the id of the question that explains it.
+settings:
+  - id: snr
+    entry: setting-snr
+    symbol: "S"
+    meaning: "The signal-to-noise ratio an event must reach; the main search's threshold decides it."
+    homes:
+      - {key: s_main, root: CONFIG_FLIPPED_TAIL, path: "ft_files$thr_main", kind: file, metric: flipped_q99, signif: true}
+      - {key: s_ccd, root: CONFIG_FLIPPED_TAIL, path: "ft_files$thr_ccd", kind: file, metric: flipped_q99, signif: true}
+      - {key: s_tail, root: CONFIG_FLIPPED_TAIL, path: "ft_a2$snr_tail", kind: config}
+    feeds:
+      - {fn: ab_limit_vmag, arg: snr}
+      - {fn: ab_object_limits, arg: snr}
+      - {fn: ab_window_match, arg: snr}
+    passed_as: [snr, s_rule]
+  - id: v_minus_t
+    entry: setting-v-minus-t
+    symbol: "V - T"
+    meaning: "The assumed colour term that moves the limit from the TESS band to V."
+    homes:
+      - {key: v_minus_t, root: CONFIG_FLIPPED_TAIL, path: "ft_service$v_minus_t", kind: config, unit: mag}
+    feeds:
+      - {fn: ab_limit_vmag, arg: v_minus_t}
+      - {fn: ab_object_limits, arg: v_minus_t}
+      - {fn: ab_window_match, arg: v_minus_t}
+    passed_as: ["svc$v_minus_t", v_minus_t]
+  - id: vmag_cap
+    entry: setting-cap
+    symbol: "cap"
+    meaning: "The faintest magnitude the services list; no limit is fainter."
+    homes:
+      - {key: vmag_cap, root: CONFIG_FLIPPED_TAIL, path: "ft_service$vmag_cap", kind: config, unit: mag}
+    feeds:
+      - {fn: ab_limit_vmag, arg: cap}
+      - {fn: ab_object_limits, arg: cap}
+      - {fn: ab_window_match, arg: cap}
+    passed_as: ["svc$vmag_cap", cap]
+  - id: aperture
+    entry: setting-aperture
+    symbol: "R"
+    meaning: "The aperture radius, made from the pixel scale and the number of pixels of the aperture."
+    homes:
+      - {key: pixel_arcsec, root: CONFIG_FLIPPED_TAIL, path: "ft_service$pixel_arcsec", kind: config, unit: arcseconds}
+      - {key: aperture_pixels, root: CONFIG_FLIPPED_TAIL, path: "ft_service$aperture_pixels", kind: config, unit: pixels}
+      - {key: aperture_radius, root: CONFIG_FLIPPED_TAIL, path: "ft_service", kind: derived, fn: ft_aperture_radius, arg: "ft_service", unit: arcseconds}
+    feeds:
+      - {fn: ab_object_limits, arg: radius}
+      - {fn: ab_window_match, arg: radius}
+      - {fn: jpl_window_match, arg: radius}
+    passed_as: [radius]
+    via:
+      fn: ft_aperture_radius
+      reads: [aperture_pixels, pixel_arcsec]
+  - id: bin_minutes
+    entry: setting-bin-width
+    symbol: "bin"
+    meaning: "The bin width: the time over which the search averages neighbouring measurements."
+    homes:
+      - {key: bin_minutes, root: CONFIG_FLIPPED_TAIL, path: "bin_minutes", kind: config, unit: minutes}
+    same_as: {root: CONFIG, path: "bin_minutes"}
+    feeds:
+      - {fn: ab_object_limits, arg: bin_minutes}
+      - {fn: ab_window_match, arg: bin_minutes}
+    passed_as: [bin_minutes]
+  - id: margin_mag
+    entry: setting-margin
+    symbol: "margin"
+    meaning: "The allowance above the limit within which a fainter object is still reported."
+    homes:
+      - {key: margin_mag, root: CONFIG_FLIPPED_TAIL, path: "ft_service$margin_mag", kind: config, unit: mag}
+    feeds:
+      - {fn: fu_faint_flag, arg: band}
+    passed_as: ["svc$margin_mag"]
+  - id: no_rates_radius
+    entry: setting-no-rates-radius
+    symbol: "R_no_rates"
+    meaning: "The wider radius used for an object that lists no rate of motion."
+    homes:
+      - {key: no_rates_radius, root: CONFIG_FLIPPED_TAIL, path: "ft_service$no_rates_radius_arcsec", kind: config, unit: arcseconds}
+    feeds:
+      - {fn: jpl_window_match, arg: radius_no_rates}
+    passed_as: ["svc$no_rates_radius_arcsec"]
+
+# What the model reads from the data, for the table of symbols.
+inputs:
+  - {id: t_star, symbol: "T_star", meaning: "The star's TESS magnitude, from the catalogue."}
+  - {id: t_obj, symbol: "T_obj", meaning: "The TESS magnitude of the asteroid."}
+  - {id: sigma, symbol: "sigma", meaning: "The noise of one point of the star's light curve, relative to its brightness."}
+  - {id: box, symbol: "box", meaning: "The length of the search box of the window, in days."}
+  - {id: n_in, symbol: "n_in", meaning: "The number of binned points inside the event."}
+  - {id: rate, symbol: "rate", meaning: "The asteroid's rate of motion, in arcseconds per hour."}
+
+# The numbers the equations hold, found in the code by the parse data (R/models.R, models_code_literal), never typed here.
+constants:
+  - {name: magnitude_factor, fn: ab_limit_vmag, line_has: "log10(snr", side: before, token: "*"}
+  - {name: minutes_per_day, fn: ab_event_points, line_has: "bin_minutes /", side: after, token: "/"}
+  - {name: hours_per_day, fn: ab_crossing_days, line_has: "radius / rate", side: after, token: "/"}
+  - {name: diameter_factor, fn: ab_crossing_days, line_has: "radius / rate", side: before, token: "*"}
+
+# The functions the page links to, by the line each is defined on.
+code_links:
+  - {name: ab_limit_vmag, file_key: limit_file}
+  - {name: ab_event_points, file_key: limit_file}
+  - {name: ab_crossing_days, file_key: limit_file}
+  - {name: ab_object_limits, file_key: limit_file}
+  - {name: ab_window_match, file_key: limit_file}
+  - {name: ft_aperture_radius, file_key: params_file}
+  - {name: fu_faint_flag, file: "R/flipped_unexplained.R"}
+  - {name: jpl_window_match, file: "R/jpl.R"}
+
+# ---- the words ----------------------------------------------------------------------------------------------------------------
+questions:
+  - id: asteroid-limit-model
+    question: "What is the asteroid brightness limit?"
+    answer: |
+      Some of the brightening events the search finds could be made by a known [asteroid](#term-asteroid) that drifted across the star's [aperture](#term-aperture). The limit says how bright such an object has to be to make an event of the size the search saw. An object fainter than the limit cannot have made the event; a brighter one can.
+
+      Of the {{answered_top}} top windows that were answered, {{explained_top}} have a listed object at or brighter than the limit.
+
+      The limit is worked out for each window from the star's [TESS magnitude](#term-tess-magnitude), the noise of its measurements and the length of the event. Every setting it depends on is described below, each with its value, the line of code that uses it and the places where it is used. The equations come next, then a worked example, then plots of the hit windows.
+    sources:
+      - "https://en.wikipedia.org/wiki/Asteroid"
+
+  - id: asteroid-limit-equations
+    question: "What are the equations of the limit?"
+    answer: |
+      An object of [TESS magnitude](#term-tess-magnitude) T_obj that stays inside the [aperture](#term-aperture) of a star of TESS magnitude T_star adds a fraction f of the star's light. The box search measures the [SNR](#term-snr) of the event from that fraction, the noise of each point and the number of points inside the event. Solving for the faintest object that still reaches the SNR the rule needs gives the limit, as set out in the table. The scale factor of the magnitude scale is {{magnitude_factor}}, read from the code of {{code:ab_limit_vmag}}.
+
+      {{table:equations}}
+
+      The number of points inside the event depends on a case. If the object fills the whole search box, the points are the box length divided by the [bin width](#term-bin-width), and at least one. If it crosses the aperture sooner, only the crossing time counts. The crossing time needs the object's own rate of motion, which the table of windows does not hold, so only the first case can be recomputed from that table. The points are counted by {{code:ab_event_points}} and the crossing time by {{code:ab_crossing_days}}. One limit for each listed object comes from {{code:ab_object_limits}}, and {{code:ab_window_match}} applies it to a window.
+
+      Each symbol, and the entry that explains it, is in the table below.
+
+      {{table:symbols}}
+    sources:
+      - "https://en.wikipedia.org/wiki/Signal-to-noise_ratio"
+
+  - id: asteroid-limit-example
+    question: "Can the limit be reproduced by hand?"
+    answer: |
+      One hit window of the committed table of windows is worked below, with the settings of today. It is the first top hit, in rank order, whose stored limit equals the limit recomputed for an object that fills the whole search box; the rule is applied by code and not by choice.
+
+      {{table:worked_example}}
+
+      The star is TIC {{ex_tic}}, rank {{ex_rank}} among the top stars. The recomputed limit differs from the stored one by {{ex_diff}}, within the tolerance of {{limit_tol}}, so the equations on this page are the ones that produced the stored limit.
+
+      Of the {{hits_all}} hit windows in the table, {{n_box_limited}} can be recomputed this way and {{n_crossing_limited}} cannot, because the object crossed the [aperture](#term-aperture) before the box ended and the table holds no rate of motion. The hits of each condition are counted below.
+
+      {{table:hits_by_condition}}
+
+      The table is checked in these ways. No matched object is fainter than the limit of its window: {{integrity_faint}}. The number of top hits equals the explained count of the conclusion table: {{integrity_count}}.
+    sources:
+      - "https://en.wikipedia.org/wiki/Apparent_magnitude"
+
+  - id: asteroid-limit-counted
+    question: "How do the matched objects compare with their limits?"
+    answer: |
+      {{plot:counted}}
+
+      **What does this plot show?** Each marker is one hit window: across is the limit of that window, and up is the [V magnitude](#term-v-magnitude) of the best matched object. A marker on the dashed line has a matched object exactly as bright as its limit. A marker above the line would be a fault, and the first check of the worked example reports {{integrity_faint}}. The limit never exceeds the cap of {{setting:vmag_cap}}, and {{n_at_cap}} hit windows sit at it.
+    sources:
+      - "https://en.wikipedia.org/wiki/Apparent_magnitude"
+
+  - id: asteroid-limit-room
+    question: "How much room does each hit have?"
+    answer: |
+      {{plot:room}}
+
+      **What does this plot show?** Each marker is one hit window, sorted from the least room to the most. Room is the limit minus the [V magnitude](#term-v-magnitude) of the matched object, in magnitudes. The vertical line is the colour term of {{setting:v_minus_t}}, and {{n_below_vmt}} hit windows have less room than that. {{alt:s_shift}}
+    sources:
+      - "https://en.wikipedia.org/wiki/Color_index"
+
+  - id: setting-snr
+    question: "What is S, the SNR a hit must reach?"
+    answer: |
+      S is the [SNR](#term-snr) that the model asks a moving object to be able to reach. The value that decides is {{setting:s_main}}, read from the main search's committed threshold table; the configuration line that names that table is {{code:cfg_s_main}}.
+
+      Other values of S exist and the limit does not use them: {{setting:s_ccd}} from the table of the CCD search ({{code:cfg_s_ccd}}) and {{setting:s_tail}}, the value of an earlier issue ({{code:cfg_s_tail}}). A larger S makes the limit brighter, so fewer objects can explain an event. The function that applies it is {{code:ab_limit_vmag}}.
+
+      S is passed to the model at these places:
+
+      {{list:uses_snr}}
+    sources:
+      - "https://en.wikipedia.org/wiki/Signal-to-noise_ratio"
+
+  - id: setting-v-minus-t
+    question: "What is V minus T?"
+    answer: |
+      [V minus T](#term-v-minus-t) is the colour term that moves the limit from the [TESS magnitude](#term-tess-magnitude) band to the [V magnitude](#term-v-magnitude) band that the [asteroid](#term-asteroid) services list. Its value is {{setting:v_minus_t}}, set at {{code:cfg_v_minus_t}}. The comments on that line record where the value came from and why it was kept. A larger colour term lets more objects count, not fewer.
+
+      The colour term is passed to the model at these places:
+
+      {{list:uses_v_minus_t}}
+    sources:
+      - "https://en.wikipedia.org/wiki/Color_index"
+
+  - id: setting-cap
+    question: "What is the cap?"
+    answer: |
+      The services that list [asteroids](#term-asteroid) show nothing fainter than a fixed magnitude, so a limit fainter than that would mean nothing. The cap is {{setting:vmag_cap}}, set at {{code:cfg_vmag_cap}}, and {{code:ab_limit_vmag}} never returns a limit above it, whatever the noise of the star. In the table of windows, {{n_at_cap}} hit windows sit at the cap.
+
+      The cap is passed to the model at these places:
+
+      {{list:uses_vmag_cap}}
+    sources:
+      - "https://en.wikipedia.org/wiki/Apparent_magnitude"
+
+  - id: setting-aperture
+    question: "What is the aperture radius?"
+    answer: |
+      The [aperture](#term-aperture) radius is the distance from the star within which an object counts as being in the star's measurement. It is made from these settings: a [pixel](#term-pixel) of {{setting:pixel_arcsec}} ({{code:cfg_pixel_arcsec}}) and an aperture of {{setting:aperture_pixels}} ({{code:cfg_aperture_pixels}}). Their product, from {{code:ft_aperture_radius}}, is {{setting:aperture_radius}}.
+
+      The radius decides which listed objects are near enough to count and, with the object's rate of motion, how many points of the event the object can fill. It is passed to the model at these places:
+
+      {{list:uses_aperture}}
+    sources:
+      - "https://en.wikipedia.org/wiki/Photometry_(astronomy)"
+
+  - id: setting-bin-width
+    question: "What is the bin width?"
+    answer: |
+      The [bin width](#term-bin-width) is the length of time, {{setting:bin_minutes}}, over which the search averages neighbouring measurements into one point. It is set once for the whole pipeline, at {{code:cfg_bin_minutes}}, and the [asteroid](#term-asteroid) check reads the same value from its own copy of the settings; a test fails if they differ. The number of points inside an event is its length divided by the bin width, which is what {{code:ab_event_points}} does.
+
+      The bin width is passed to the model at these places:
+
+      {{list:uses_bin_minutes}}
+    sources:
+      - "https://en.wikipedia.org/wiki/Data_binning"
+
+  - id: setting-margin
+    question: "What is the margin?"
+    answer: |
+      A window with no hit is still reported when it holds an object that is fainter than its limit, but by no more than an allowance. The allowance is {{setting:margin_mag}}, set at {{code:cfg_margin_mag}}, and the test is {{code:fu_faint_flag}}.
+
+      The allowance is passed to the model at these places:
+
+      {{list:uses_margin_mag}}
+    sources:
+      - "https://en.wikipedia.org/wiki/Apparent_magnitude"
+
+  - id: setting-no-rates-radius
+    question: "What is the radius for an object with no rate of motion?"
+    answer: |
+      Some objects in the answers of the second service list no rate of motion, so they cannot be followed across the window. Such an object is tested at the middle of the window only, within a wider radius of {{setting:no_rates_radius}}, set at {{code:cfg_no_rates_radius}}. The test is made by {{code:jpl_window_match}}.
+
+      The wider radius is passed to the model at these places:
+
+      {{list:uses_no_rates_radius}}
+    sources:
+      - "https://ssd-api.jpl.nasa.gov/doc/horizons.html"
