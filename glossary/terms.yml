@@ -893,7 +893,7 @@ terms:
     category: Stellar and planet physics
     short: "The assumed difference between an asteroid's V magnitude and its TESS magnitude; it moves a limit from one band to the other."
     body: |
-      An asteroid reflects sunlight, so it looks a little fainter in the TESS band than in V by a colour-dependent amount. The pipeline keeps one assumed value for all asteroids. The page that explains it says where the value is set and why it was kept.
+      An asteroid reflects sunlight and is a little redder than the Sun, and the TESS band is a red one, so it looks a little brighter in the TESS band than in V by a colour-dependent amount: its V magnitude is the larger number. The pipeline keeps one assumed value for all asteroids. The page that explains it says where the value is set and why it was kept.
     links:
       - {label: "Wikipedia: Color index", url: "https://en.wikipedia.org/wiki/Color_index"}
     see_also: [tess-magnitude, v-magnitude]
