@@ -1,0 +1,32 @@
+<article class="term faq-item" id="models-asteroid-limit-equations">
+<h2><span class="term-name">What are the equations of the limit?</span></h2>
+<div class="body">
+<p>An object of <a class="gl" href="glossary.html#term-tess-magnitude">TESS magnitude</a> T_obj that stays inside the <a class="gl" href="glossary.html#term-aperture">aperture</a> of a star of TESS magnitude T_star adds a fraction f of the star's light. The box search measures the <a class="gl" href="glossary.html#term-snr">SNR</a> of the event from that fraction, the noise of each point and the number of points inside the event. Solving for the faintest object that still reaches the SNR the rule needs gives the limit, as set out in the table. The scale factor of the magnitude scale is 2.5, read from the code of <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a>.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Step</th><th>Equation</th></tr></thead><tbody>
+<tr><td>Light the object adds</td><td>f = 10^(-(T_obj - T_star) / 2.5)</td></tr>
+<tr><td>Signal-to-noise of the event</td><td>SNR = f x sqrt(n_in) / sigma</td></tr>
+<tr><td>Faintest object that reaches S</td><td>T_lim = T_star - 2.5 x log10(S x sigma / sqrt(n_in))</td></tr>
+<tr><td>The limit in V</td><td>V_lim = min(T_lim + (V - T), cap)</td></tr>
+<tr><td>Points inside the event, box-limited</td><td>n_in = box / (bin_minutes / 1440)</td></tr>
+<tr><td>Points inside the event, crossing-limited</td><td>n_in = min(crossing, box) / (bin_minutes / 1440), crossing = 2 x R / rate / 24</td></tr>
+</tbody></table></div>
+<p>The number of points inside the event depends on a case. If the object fills the whole search box, the points are the box length divided by the <a class="gl" href="glossary.html#term-bin-width">bin width</a>, and at least one. If it crosses the aperture sooner, only the crossing time counts. The crossing time needs the object's own rate of motion, which the table of windows does not hold, so only the first case can be recomputed from that table. The points are counted by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L27" rel="noopener"><code>ab_event_points()</code>, line 27</a> and the crossing time by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L21" rel="noopener"><code>ab_crossing_days()</code>, line 21</a>. One limit for each listed object comes from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L51" rel="noopener"><code>ab_object_limits()</code>, line 51</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L60" rel="noopener"><code>ab_window_match()</code>, line 60</a> applies it to a window.</p>
+<p>Each symbol, and the entry that explains it, is in the table below.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Symbol</th><th>Meaning</th><th>Kind</th><th>Where it is explained</th></tr></thead><tbody>
+<tr><td>S</td><td>The signal-to-noise ratio an event must reach; the main search's threshold decides it.</td><td>setting</td><td>What is S, the SNR a hit must reach?</td></tr>
+<tr><td>V - T</td><td>The assumed colour term that moves the limit from the TESS band to V.</td><td>setting</td><td>What is V minus T?</td></tr>
+<tr><td>cap</td><td>The faintest magnitude the services list; no limit is fainter.</td><td>setting</td><td>What is the cap?</td></tr>
+<tr><td>R</td><td>The aperture radius, made from the pixel scale and the number of pixels of the aperture.</td><td>setting</td><td>What is the aperture radius?</td></tr>
+<tr><td>bin</td><td>The bin width: the time over which the search averages neighbouring measurements.</td><td>setting</td><td>What is the bin width?</td></tr>
+<tr><td>margin</td><td>The allowance above the limit within which a fainter object is still reported.</td><td>setting</td><td>What is the margin?</td></tr>
+<tr><td>R_no_rates</td><td>The wider radius used for an object that lists no rate of motion.</td><td>setting</td><td>What is the radius for an object with no rate of motion?</td></tr>
+<tr><td>T_star</td><td>The star's TESS magnitude, from the catalogue.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+<tr><td>T_obj</td><td>The TESS magnitude of the asteroid.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+<tr><td>sigma</td><td>The noise of one point of the star's light curve, relative to its brightness.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+<tr><td>box</td><td>The length of the search box of the window, in days.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+<tr><td>n_in</td><td>The number of binned points inside the event.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+<tr><td>rate</td><td>The asteroid's rate of motion, in arcseconds per hour.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Signal-to-noise_ratio" rel="noopener">https://en.wikipedia.org/wiki/Signal-to-noise_ratio</a></p>
+</article>

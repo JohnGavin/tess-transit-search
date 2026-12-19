@@ -1,0 +1,17 @@
+<article class="term faq-item" id="models-setting-cap">
+<h2><span class="term-name">What is the cap?</span></h2>
+<div class="body">
+<p>The services that list <a class="gl" href="glossary.html#term-asteroid">asteroids</a> show nothing fainter than a fixed magnitude, so a limit fainter than that would mean nothing. The cap is 20 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1130" rel="noopener"><code>config.R</code>, line 1130</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a> never returns a limit above it, whatever the noise of the star. In the table of windows, 0 hit windows sit at the cap.</p>
+<p>The cap is passed to the model at these places:</p>
+<ul>
+<li>ab_window_match, argument cap, called in ev_score (R/flipped_evidence.R, line 86)</li>
+<li>ab_object_limits, argument cap, called in ev_score (R/flipped_evidence.R, line 88)</li>
+<li>ab_limit_vmag, argument cap, called in ev_a2_limits (R/flipped_evidence.R, line 107)</li>
+<li>ab_limit_vmag, argument cap, called in ev_a2_check (R/flipped_evidence.R, line 214)</li>
+<li>ab_window_match, argument cap, called in ev_a3 (R/flipped_evidence.R, line 320)</li>
+<li>ab_object_limits, argument cap, called in ev_a3 (R/flipped_evidence.R, line 322)</li>
+<li>ab_window_match, argument cap, called in po_new_match (R/flipped_poor_orbit.R, line 24)</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Apparent_magnitude" rel="noopener">https://en.wikipedia.org/wiki/Apparent_magnitude</a></p>
+</article>

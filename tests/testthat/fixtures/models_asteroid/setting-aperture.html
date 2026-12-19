@@ -1,0 +1,17 @@
+<article class="term faq-item" id="models-setting-aperture">
+<h2><span class="term-name">What is the aperture radius?</span></h2>
+<div class="body">
+<p>The <a class="gl" href="glossary.html#term-aperture">aperture</a> radius is the distance from the star within which an object counts as being in the star's measurement. It is made from these settings: a <a class="gl" href="glossary.html#term-pixel">pixel</a> of 21 arcseconds (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1112" rel="noopener"><code>config.R</code>, line 1112</a>) and an aperture of 2 pixels (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1113" rel="noopener"><code>config.R</code>, line 1113</a>). Their product, from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_params.R#L7" rel="noopener"><code>ft_aperture_radius()</code>, line 7</a>, is 42 arcseconds.</p>
+<p>The radius decides which listed objects are near enough to count and, with the object's rate of motion, how many points of the event the object can fill. It is passed to the model at these places:</p>
+<ul>
+<li>ab_window_match, argument radius, called in ev_score (R/flipped_evidence.R, line 86)</li>
+<li>ab_object_limits, argument radius, called in ev_score (R/flipped_evidence.R, line 88)</li>
+<li>jpl_window_match, argument radius, called in ev_score (R/flipped_evidence.R, line 89)</li>
+<li>ab_window_match, argument radius, called in ev_a3 (R/flipped_evidence.R, line 320)</li>
+<li>ab_object_limits, argument radius, called in ev_a3 (R/flipped_evidence.R, line 322)</li>
+<li>jpl_window_match, argument radius, called in ev_a3 (R/flipped_evidence.R, line 323)</li>
+<li>ab_window_match, argument radius, called in po_new_match (R/flipped_poor_orbit.R, line 24)</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Photometry_(astronomy)" rel="noopener">https://en.wikipedia.org/wiki/Photometry_(astronomy)</a></p>
+</article>

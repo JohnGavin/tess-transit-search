@@ -1,0 +1,17 @@
+<article class="term faq-item" id="models-setting-v-minus-t">
+<h2><span class="term-name">What is V minus T?</span></h2>
+<div class="body">
+<p><a class="gl" href="glossary.html#term-v-minus-t">V minus T</a> is the colour term that moves the limit from the <a class="gl" href="glossary.html#term-tess-magnitude">TESS magnitude</a> band to the <a class="gl" href="glossary.html#term-v-magnitude">V magnitude</a> band that the <a class="gl" href="glossary.html#term-asteroid">asteroid</a> services list. Its value is 0.7 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1129" rel="noopener"><code>config.R</code>, line 1129</a>. The comments on that line record where the value came from and why it was kept. A larger colour term lets more objects count, not fewer.</p>
+<p>The colour term is passed to the model at these places:</p>
+<ul>
+<li>ab_window_match, argument v_minus_t, called in ev_score (R/flipped_evidence.R, line 86)</li>
+<li>ab_object_limits, argument v_minus_t, called in ev_score (R/flipped_evidence.R, line 88)</li>
+<li>ab_limit_vmag, argument v_minus_t, called in ev_a2_limits (R/flipped_evidence.R, line 107)</li>
+<li>ab_limit_vmag, argument v_minus_t, called in ev_a2_check (R/flipped_evidence.R, line 214)</li>
+<li>ab_window_match, argument v_minus_t, called in ev_a3 (R/flipped_evidence.R, line 320)</li>
+<li>ab_object_limits, argument v_minus_t, called in ev_a3 (R/flipped_evidence.R, line 322)</li>
+<li>ab_window_match, argument v_minus_t, called in po_new_match (R/flipped_poor_orbit.R, line 24)</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Color_index" rel="noopener">https://en.wikipedia.org/wiki/Color_index</a></p>
+</article>

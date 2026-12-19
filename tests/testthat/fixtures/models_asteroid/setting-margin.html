@@ -1,0 +1,11 @@
+<article class="term faq-item" id="models-setting-margin">
+<h2><span class="term-name">What is the margin?</span></h2>
+<div class="body">
+<p>A window with no hit is still reported when it holds an object that is fainter than its limit, but by no more than an allowance. The allowance is 1.5 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1131" rel="noopener"><code>config.R</code>, line 1131</a>, and the test is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_unexplained.R#L25" rel="noopener"><code>fu_faint_flag()</code>, line 25</a>.</p>
+<p>The allowance is passed to the model at these places:</p>
+<ul>
+<li>fu_faint_flag, argument band, called in ev_a3 (R/flipped_evidence.R, line 333)</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Apparent_magnitude" rel="noopener">https://en.wikipedia.org/wiki/Apparent_magnitude</a></p>
+</article>
