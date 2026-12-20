@@ -692,7 +692,7 @@ models:
 
           {{alt:min_binned_control}}
 
-          No plan and no comment in the configuration records why this value was first chosen. This page does not invent a reason: it shows what the value does, and the owner has been asked to record a reason or to accept the value as it is on this evidence.
+          No plan and no comment in the configuration records why this value was first chosen. This page does not invent a reason: it shows what the value does. On this evidence the owner accepted the value as it is, and the decision is recorded in the comment beside it at {{code:cfg_min_binned_points}}.
 
           The value is read at these places:
 

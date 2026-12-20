@@ -20,7 +20,7 @@ CONFIG <- list(
   # --- reduction / search (grid matches bench/bls_bench.py) ---
   # The fewest binned points a star needs to be searched (search_one(), R/search.R). No plan records why 200 was first chosen (GitHub #77).
   # What it does to the stars the runs searched is measured, by code, in plans/min_binned_evidence.csv (plans/0047-min-binned-points.md):
-  # read the counts there, they are not typed here.
+  # read the counts there, they are not typed here. Owner decision 2026-12-20 (#77): the value is accepted on that evidence.
   min_binned_points = 200L,
   bin_minutes = 10,
   # Per-segment normalisation (plans/0009). A gap between consecutive cadences

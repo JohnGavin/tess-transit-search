@@ -41,7 +41,8 @@ test_that("3b. the entry's numbers come from the table and config: no typed digi
   expect_match(txt, as.character(CONFIG$min_binned_points))
   expect_match(txt, paste0("\\b", faq_fmt(v$scalars$mb_fewest_all$value)))
   expect_match(txt, "not rescaled by cadence")
-  expect_match(txt, "has been asked to record a reason or to accept the value") # the owner has not accepted it yet
+  expect_match(txt, "the owner accepted the value as it is") # owner decision 2026-12-20 (#77)
+  expect_false(grepl("has been asked to record a reason", txt, fixed = TRUE))
   expect_false(grepl("no reason is recorded", txt))
 })
 
