@@ -187,3 +187,29 @@ stage as "per row". A test ties the page's stated stages to the CSV.
 
 **R1-R4, as the reviewer answered and accepted:** no new search run (R1); M2 from the other-years outputs (R2); the check
 extends the existing test (R3); one table, one row per run, with the stage in the rows (R4).
+
+### Build note (2026-12-20)
+
+Built test-first. Commands are `nix-shell default.nix --run "Rscript --vanilla scripts/run_tests.R '<regex>'"` in the worktree.
+
+**Red runs (each for the plan's reason).**
+- `'unit-wording'`, with the new test of the built Models page and the page as on main: `TOTALS failed=1 error=0 skipped=0 passed=22`. The failure at `test-unit-wording.R:79:3` named exactly the two phrases, `"cadences than 720 cadences"` and `"binned points than 200 binned points"` (F7). After fixes 1 and 2 (and fix 3, the full stop) it is green.
+- `'min-binned'`, before `R/min_binned.R` existed: `TOTALS failed=5 error=13 skipped=1 passed=5`, the errors being `could not find function "min_binned_evidence"` (and `min_binned_fresh_summary`, `min_binned_control_row`, `min_binned_prepare`); the table, frozen-evidence and script tests failed because the table, the config entries and the script did not exist.
+- `'min-binned-page'`, run against main's `models/models.yml` (restored straight after) with the code in place: `TOTALS failed=8 error=0 skipped=0 passed=43`: the entry did not say the minimum is "not rescaled by cadence", had no alternative sentences, and kept "no reason is recorded". The page tests were written after the functions they read; the red run is therefore against the old words, not against absent code.
+- Scratch mutations inside the tests (each red, then green on the real files): an excluded star in a run of many (INDETERMINATE, never a pass); every star stopped before the check; a `search_error` row and an unknown status; a searched star with fewer points than the minimum; a missing column; a stored row the recompute does not reproduce (status, and a count off by one); the table missing (the build stops with INDETERMINATE); a code file that names the table (`models_frozen_problems()` fails); the table removed from `FROZEN_EVIDENCE`; a configured value above the fewest searched count (the page flips to "would exclude"); the planted `days than 0.5 days` and `minutes than 10 minutes`.
+
+**What was measured (by `scripts/record_min_binned.R`, from the main checkout's gitignored data and targets store, nothing fetched).**
+- Stage 1c: 821 of 1,000 stars reached the check, 179 stopped before it, 0 excluded, fewest searched 930. CCD search: 35,039 of 35,039, 0 excluded, fewest 919. Fresh sector 6 (1800 s): 998 of 1,000, 0 excluded, fewest 381. Fresh sector 32 (600 s): 999 of 1,000, 0 excluded, fewest 2,319. So the range that gives the same search is 1 to 381 across the runs, as the plan expected; the premise held.
+- The control star, sector 6 (2018): with the settings unchanged the code measured 0 cadences left after the segment rule and 0 binned points, so the star was excluded at any positive value; the segment minimum removed it, not this setting. With the segment minimum scaled, 824 cadences and 761 binned points are left, the stored count. The inference of the reviewer is now measured, not assumed.
+- Sector 110: no output of that run was present locally; the row says "not checked".
+- Time meaning (F1): 200 binned points are 1.39 days at a cadence up to the 10-minute bin, 4.17 days at 1800 s.
+
+**Deviations, with the reason.**
+1. `tests/expected_skips.csv` gained one row, for `test-min-binned.R` 4b (the comparison with the gitignored inputs): the inputs are absent in CI and on a fresh clone, so the skip is expected. `MIN_BINNED_DATA_DIR` points the test at a checkout's `data/` (run that way here: `skipped=0`, 179 passed in `'min-binned|unit-wording'`).
+2. `n_too_few` was dropped from the table: it equals `n_excluded`, and a second copy of a value is a defect (one home per value).
+3. Reader rules for `R/min_binned.R` and `scripts/record_min_binned.R` were added to the `readers:` block of `models/models.yml`, because both read registered keys; the page's "read at these places" list shows them.
+4. The plan said the table's rows give the cadence; the rows of stage 1c and the CCD search take it from `CONFIG$confirm_ref_exptime_s` (the cadence the settings were written for), and say so in `note`, because those runs' summaries do not record a cadence.
+5. The page words "the owner has been asked to record a reason or to accept the value" stay: the owner has not answered.
+6. The page lists the control-star measure `measured_cadences` / `measured_binned` from the targets store, which is not committed; the table's `note` says so. Everything else in the table can be recomputed from the committed `plans/confirm_fresh_fetch.csv` and the gitignored inputs by test 4b.
+
+**Verification.** `run_tests.R 'min-binned|models|unit-wording|frozen|quiz|faq|glossary'` (final): `TOTALS failed=0 error=0 skipped=7 passed=2459`, exit 3 only for the two skips that need a targets store (`test-faq-values.R`, `test-glossary.R`; not on the allow-list for a local run, as known). `scripts/build_models.R --check` exit 0; `scripts/build_quiz.R --check` exit 0; `r_code_check.sh R/min_binned.R`: no violations.

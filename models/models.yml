@@ -417,6 +417,8 @@ models:
       - {file: R/transit_timing.R, class: duplicate_preparation, reason: "The timing work prepares a light curve with prepare_binned and applies the point count."}
       - {file: R/b110.R, class: another_model, reason: "The Sector 110 gate reads the bin width and the point count to decide whether a star is eligible; it prepares nothing itself."}
       - {file: R/other_years.R, class: another_model, reason: "scale_search_cfg() rescales the shortest segment by exposure time for other sectors, so the configured value is the count at the reference cadence."}
+      - {file: R/min_binned.R, class: another_model, reason: "The evidence for the minimum of binned points: it recomputes the preparation of the control star's excluded sector with the search settings, to measure what removed it."}
+      - {file: scripts/record_min_binned.R, class: another_model, reason: "Records the evidence for the minimum of binned points: it passes the configured minimum and the bin width to the measurement."}
       - {file: R/segment_compare.R, class: another_model, reason: "The record of plan 0009 reports the two segment settings."}
       - {file: R/faq.R, class: another_model, reason: "The FAQ's values show the gap limit and the bin width."}
       - {file: R/glossary.R, class: another_model, reason: "The glossary's worked examples show the settings and the probabilities."}
@@ -567,6 +569,30 @@ models:
       - {name: scale_search_cfg, file: "R/other_years.R"}
 
     alternatives:
+      min_binned_same:
+        same: >-
+          In every run of a whole set of stars no star was excluded by the minimum, so any value from the lowest possible up to {{mb_fewest_all}}, the fewest points among the
+          stars that were searched, would have searched exactly the stars that were searched, and so given the same results. The configured value is
+          inside that range, and the check of that is {{mb_check}}.
+        exclude: >-
+          The configured value is above {{mb_fewest_all}}, the fewest points among the stars that were searched, so it would exclude stars that the runs
+          searched, and the range of values that give the same search no longer holds it. The check of that is {{mb_check}}.
+        indeterminate: >-
+          The table does not let this page say that a range of values gives the same search: a run could not be decided, or a star was excluded and
+          has no count. The check is {{mb_check}}.
+      min_binned_control:
+        segment: >-
+          The one star the minimum is recorded as excluding is the control star's [sector](#term-sector) {{mb_ctl_label}}, searched with the settings unchanged. The
+          code recomputed its preparation: the segment rule left {{mb_ctl_cadences}}, so the preparation left {{mb_ctl_binned}}, and the star would
+          be excluded at any positive value of this setting. It was the segment minimum that removed it, not this setting: scaled to the cadence of
+          that sector with {{code:scale_search_cfg}}, the star keeps {{mb_ctl_scaled}} and is searched.
+        minimum: >-
+          The one star the minimum is recorded as excluding is the control star's [sector](#term-sector) {{mb_ctl_label}}, searched with the settings unchanged. The
+          code recomputed its preparation: {{mb_ctl_cadences}} were left after the segment rule and {{mb_ctl_binned}} binned points, fewer than the
+          minimum, so this setting is what excluded it.
+        indeterminate: >-
+          The table could not measure why the control star's [sector](#term-sector) was excluded, so this page does not say whether the minimum or the segment minimum
+          removed it.
       edge_trim:
         exact: >-
           The first margin that removes every single-event edge signal is the configured one, so the setting is the smallest step of the
@@ -615,7 +641,7 @@ models:
       - id: setting-seg-min-points
         question: "What is the shortest segment that is kept?"
         answer: |
-          A [segment](#term-segment) with fewer [cadences](#term-cadence) than {{setting:seg_min_points}} is dropped, because its [median](#term-median) is too noisy to set a level. The value is set at {{code:cfg_seg_min_points}} and {{code:normalise_lc}} applies it, keeping a segment that has exactly that many.
+          A [segment](#term-segment) of [cadences](#term-cadence) is dropped when it holds fewer than {{setting:seg_min_points}}, because its [median](#term-median) is too noisy to set a level. The value is set at {{code:cfg_seg_min_points}} and {{code:normalise_lc}} applies it, keeping a segment that has exactly that many.
 
           The value can be checked against the table of dropped segments. Of {{seg_n_total}} segments of {{seg_n_stars}} stars, {{seg_n_dropped}} are dropped; the longest dropped segment has {{seg_dropped_max}} cadences and the shortest kept one has {{seg_kept_min}}. Any value from {{seg_range_lo}} to {{seg_range_hi}} drops the same segments, so the configured value lies in that range: {{seg_check}}.
 
@@ -647,16 +673,26 @@ models:
         answer: |
           {{plot:edge}}
 
-          **What does this plot show?** Across is the edge margin, in days. In the upper panel the count of single-event edge signals removed rises with the margin, for all {{edge_n_signals}} of them and for the {{edge_n_above}} above the near-cutoff floor; in the lower panel the count of [cadences](#term-cadence) dropped rises with it as well. The dashed line is the configured margin of {{setting:seg_edge_trim_days}}: The check of the configured margin against the table is {{edge_check}}: the first margin at which every signal is removed is {{edge_first_margin}}. The evidence was measured on {{basis_edge_stage}} before the trim was applied, so it shows what the trim was chosen to do and not what a later run found.
+          **What does this plot show?** Across is the edge margin, in days. In the upper panel the count of single-event edge signals removed rises with the margin, for all {{edge_n_signals}} of them and for the {{edge_n_above}} above the near-cutoff floor; in the lower panel the count of [cadences](#term-cadence) dropped rises with it as well. The dashed line is the configured margin of {{setting:seg_edge_trim_days}}. The check of the configured margin against the table is {{edge_check}}: the first margin at which every signal is removed is {{edge_first_margin}}. The evidence was measured on {{basis_edge_stage}} before the trim was applied, so it shows what the trim was chosen to do and not what a later run found.
         sources:
           - "https://en.wikipedia.org/wiki/Systematic_error"
 
       - id: setting-min-binned-points
         question: "What is the fewest points a star needs?"
         answer: |
-          A star whose prepared [light curve](#term-light-curve) has fewer binned points than {{setting:min_binned_points}} is not searched, and the search records it as having too few points. The value is set at {{code:cfg_min_binned_points}} and {{code:search_one}} applies it after the preparation.
+          A star whose prepared [light curve](#term-light-curve) has fewer than {{setting:min_binned_points}} is not searched, and the search records it as having too few points. The value is set at {{code:cfg_min_binned_points}} and {{code:search_one}} applies it after the preparation.
 
-          No plan and no comment in the configuration records why this value was chosen. This page does not invent a reason: the entry says what the setting does and that its reason is not on record, and the owner has been asked to record one or to accept the value as it is.
+          In time, the minimum is {{mb_days_bin}} of [light curve](#term-light-curve) with no empty bin when the [cadence](#term-cadence) is no longer than the [bin width](#term-bin-width), because {{code:bin_lightcurve}} keeps one point for each non-empty bin. When the cadence is longer than the bin, each binned point is one cadence, so the minimum is {{mb_days_long}} at the longest cadence measured here, {{mb_cadence_long}}. The minimum is not rescaled by cadence: {{code:scale_search_cfg}} rescales only the shortest [segment](#term-segment).
+
+          What the value does to the stars that were searched is measured by code from the output of each run, with the stage it was measured on and the checksum of its input, in the committed table named in the evidence entry of this page. A star that stopped before this check, for lack of data or of good rows, is not affected by the value. The runs are:
+
+          {{list:min_binned_runs}}
+
+          {{alt:min_binned_same}}
+
+          {{alt:min_binned_control}}
+
+          No plan and no comment in the configuration records why this value was first chosen. This page does not invent a reason: it shows what the value does, and the owner has been asked to record a reason or to accept the value as it is on this evidence.
 
           The value is read at these places:
 
