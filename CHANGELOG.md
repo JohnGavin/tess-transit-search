@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20 (owner accepts `min_binned_points` = 200; GitHub #77)
+
+### Completed
+- The owner accepted the value 200 on the evidence in `plans/min_binned_evidence.csv` (plan 0047). The comment beside the value in `config.R` records the decision, and the Models page entry "What is the fewest points a star needs?" now says the value was accepted, in place of "the owner has been asked". No value changes.
+- `tests/testthat/test-min-binned-page.R` checks the new sentence. It was red on main's wording (2 failures) and is green after the change.
+- `VERSION` 0.1.21 to 0.1.22 (patch); `README.md` re-rendered.
+
 ## 2026-12-20 (the evidence for `min_binned_points`, and three wording fixes on the Models page; refs GitHub #77)
 
 ### Completed
