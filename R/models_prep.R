@@ -697,6 +697,18 @@ models_prep_values <- function(models, id, config, cfg, root = ".", fenv = globa
   fp <- if (is.null(frozen)) "INDETERMINATE" else models_frozen_problems(paths, frozen, root, sc$scan)
   state <- if (is.null(frozen)) "INDETERMINATE" else if (length(fp) == 0L) "PASS" else "FAIL"
   put("frozen_check", state, state, "config.R: FROZEN_EVIDENCE", "check")
+  # the minimum of binned points (plans/0047-min-binned-points.md): read from the committed table and the configured value
+  mbv <- min_binned_page(tab$min_binned, cfgv("min_binned_points"), cfgv("bin_minutes") * 60)
+  txt <- function(x) if (is.na(x)) FAQ_NOT_DETERMINED else x
+  put("mb_check", mbv$check, mbv$check, sc$tables$min_binned, "check")
+  put("mb_fewest_all", mbv$fewest_all, cnt(mbv$fewest_all), sc$tables$min_binned, "count", "binned points")
+  put("mb_days_bin", mbv$days_bin, if (is.na(mbv$days_bin)) FAQ_NOT_DETERMINED else formatC(mbv$days_bin, digits = 3L, format = "g"), sc$tables$min_binned, "example", "days")
+  put("mb_days_long", mbv$days_long, if (is.na(mbv$days_long)) FAQ_NOT_DETERMINED else formatC(mbv$days_long, digits = 3L, format = "g"), sc$tables$min_binned, "example", "days")
+  put("mb_cadence_long", mbv$cadence_long, cnt(mbv$cadence_long), sc$tables$min_binned, "count", "seconds")
+  put("mb_ctl_label", mbv$ctl_label, txt(mbv$ctl_label), sc$tables$min_binned, "count")
+  put("mb_ctl_cadences", mbv$ctl_cadences, cnt(mbv$ctl_cadences), sc$tables$min_binned, "count", "cadences")
+  put("mb_ctl_binned", mbv$ctl_binned, cnt(mbv$ctl_binned), sc$tables$min_binned, "count", "binned points")
+  put("mb_ctl_scaled", mbv$ctl_scaled, cnt(mbv$ctl_scaled), sc$tables$min_binned, "count", "binned points")
   # tables
   src <- paste(sc$tables$edge_cover, "and", sc$tables$edge_loss)
   ex <- data.frame(quantity = c("The configured edge margin (days)", "The first margin that removes every single-event edge signal (days)", "The first margin that removes every one above the floor (days)",
@@ -748,6 +760,7 @@ models_prep_values <- function(models, id, config, cfg, root = ".", fenv = globa
   by_file <- split(in_names, factor(in_names$file, levels = sort(unique(in_names$file), method = "radix")))
   lists$cutoff_consumers <- faq_list(vapply(names(by_file), function(f) paste0(f, ": ", paste(unique(by_file[[f]]$name), collapse = ", ")), character(1), USE.NAMES = FALSE), "a scan of the code, the words and the dashboard's JavaScript")
   lists$frozen_tables <- faq_list(sort(paths, method = "radix"), "config.R: FROZEN_EVIDENCE")
+  lists$min_binned_runs <- faq_list(min_binned_run_items(tab$min_binned), sc$tables$min_binned)
   # plots
   cover <- tab$edge_cover[order(tab$edge_cover$margin_d), , drop = FALSE]
   loss <- tab$edge_loss[order(tab$edge_loss$margin_d), , drop = FALSE]
@@ -763,7 +776,7 @@ models_prep_values <- function(models, id, config, cfg, root = ".", fenv = globa
                       if (is.na(after)) "could not be placed between two classes" else paste("falls between", gc$gap_days[keep[after]], "and", gc$gap_days[keep[after] + 1L]))
   gaps_svg <- models_svg_count_plot(gc$gap_days[keep], gc$n_gaps[keep], after, paste0("gap limit, ", format(cfgv("seg_gap_days")), " days"), "Number of gaps (logarithmic scale)", g, "gaps", "Gaps between cadences, by length", gap_desc)
   list(schema = 1L, scalars = scalars, tables = tables, lists = lists, plots = list(edge = list(svg = edge_svg, source = src), gaps = list(svg = gaps_svg, source = sc$tables$gap_classes)),
-       choices = list(edge_trim = if (identical(ec$result, "PASS")) "exact" else "other"))
+       choices = list(edge_trim = if (identical(ec$result, "PASS")) "exact" else "other", min_binned_same = mbv$same, min_binned_control = mbv$control))
 }
 
 # The symbols table of a further model: its settings, results and inputs, with the heading of the entry that explains each (the first model's

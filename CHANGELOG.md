@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-20 (the evidence for `min_binned_points`, and three wording fixes on the Models page; refs GitHub #77)
+
+### Completed
+- `plans/min_binned_evidence.csv`: one row per run, written by `scripts/record_min_binned.R` (input and output paths are arguments; exit 2 on a missing input) through the tested `min_binned_evidence()` in `R/min_binned.R`. Rows: stage 1c, the CCD search, fresh sectors 6 and 32, the control star's sector 6 with the settings unchanged and with the segment minimum scaled, and Sector 110 (not checked: no local output). Each row records its stage, the checksum of its input, the stars that reached the check, those that stopped before it, those the minimum excluded, the fewest searched count and the range of values that gives the same search. In every run of a whole set of stars no star was excluded.
+- The one exclusion on record, the control star's 2018 sector with the settings unchanged, was measured by code: the segment rule left no cadence, so the segment minimum, not this setting, removed it. Scaled to the cadence of that sector the star keeps 761 binned points.
+- What 200 binned points stand for in time follows the cadence (the longer of the bin and the cadence); the minimum is not rescaled by cadence, only the segment minimum is.
+- Models page, entry "What is the fewest points a star needs?": the "no reason is recorded" paragraph is replaced by this evidence, every number read from the table or from config; the sentence that the owner has been asked to record a reason or accept the value stays (the owner has not yet answered). The table is in `FROZEN_EVIDENCE` and in `CONFIG_MODELS$models$search_prep` (`tables`, `basis` with the stage "per row").
+- Wording fixes: "fewer than 720 cadences", "fewer than 200 binned points" (the unit was said twice) and a capital letter after a colon. `tests/testthat/test-unit-wording.R` now scans `dashboard/_models.md` and fails on "<unit> than <value> <unit>", using the registry's unit fields (red first on the page as it was: exactly the two phrases).
+- `config.R`: comment-only edit at `min_binned_points`; the value is unchanged (200), as is every function a target runs.
+- `VERSION` 0.1.20 to 0.1.21 (patch); `README.md` re-rendered. Refs #77, not closed: the owner closes it after accepting the value.
+
 ## 2026-12-19 (the Models page, second slice: light-curve preparation and the noise cutoff; refs GitHub #73)
 
 ### Completed

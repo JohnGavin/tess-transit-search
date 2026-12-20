@@ -18,6 +18,9 @@ CONFIG <- list(
   download_timeout_s = 120,
 
   # --- reduction / search (grid matches bench/bls_bench.py) ---
+  # The fewest binned points a star needs to be searched (search_one(), R/search.R). No plan records why 200 was first chosen (GitHub #77).
+  # What it does to the stars the runs searched is measured, by code, in plans/min_binned_evidence.csv (plans/0047-min-binned-points.md):
+  # read the counts there, they are not typed here.
   min_binned_points = 200L,
   bin_minutes = 10,
   # Per-segment normalisation (plans/0009). A gap between consecutive cadences
@@ -743,7 +746,10 @@ FROZEN_EVIDENCE <- c(
   "plans/edge_trim_loss.csv", # stage 1c-seg, plan 0010
   "plans/segment_drops.csv", # stage 1c, plan 0009
   "plans/segment_gap_classes.csv", # stage 1c, plan 0009
-  "plans/segment_gap_sensitivity.csv" # stage 1c, plan 0009
+  "plans/segment_gap_sensitivity.csv", # stage 1c, plan 0009
+  # the evidence for min_binned_points (plans/0047-min-binned-points.md, GitHub #77): one row per run, each with its own stage. Written by
+  # scripts/record_min_binned.R from a path given as an argument, so no code names it.
+  "plans/min_binned_evidence.csv"
 )
 
 CONFIG_NOT_IN_TARGETS <- c("n_workers", "hf_repo",
@@ -830,7 +836,8 @@ CONFIG_MODELS <- list(
       scan = list(r_dir = "R", targets_pattern = "^_targets.*\\.R$", scripts_dir = "scripts", js_dir = "dashboard/lib"),
       # the committed evidence tables the page quotes (every one is in FROZEN_EVIDENCE) and, for each, its one home of the stage and plan
       tables = list(edge_cover = "plans/edge_trim_cover.csv", edge_loss = "plans/edge_trim_loss.csv", seg_drops = "plans/segment_drops.csv",
-                    gap_classes = "plans/segment_gap_classes.csv", gap_sensitivity = "plans/segment_gap_sensitivity.csv"),
+                    gap_classes = "plans/segment_gap_classes.csv", gap_sensitivity = "plans/segment_gap_sensitivity.csv",
+                    min_binned = "plans/min_binned_evidence.csv"),
       basis = list(
         edge_cover = list(stage = "1c-seg", plan = "plans/0010-segment-edge-trim.md",
                           reason = "measured on the outputs of stage 1c-seg, before the edge trim was applied, as plan 0010 says"),
@@ -841,7 +848,10 @@ CONFIG_MODELS <- list(
         gap_classes = list(stage = "1c", plan = "plans/0009-segment-normalisation.md",
                            reason = "gaps by length over the searched stars of stage 1c, before segments were normalised"),
         gap_sensitivity = list(stage = "1c", plan = "plans/0009-segment-normalisation.md",
-                               reason = "segments, stars with four segments and short segments at each gap limit tried, on stage 1c")
+                               reason = "segments, stars with four segments and short segments at each gap limit tried, on stage 1c"),
+        # the stage of each run is in the rows of the table, its one home; this entry names the plan and says so
+        min_binned = list(stage = "per row", plan = "plans/0047-min-binned-points.md",
+                          reason = "one row per run, each with its own stage and the checksum of its input, measured by plans/0047-min-binned-points.md; none is typed here")
       ),
       margin_tol = 1e-9, # two margins or gap limits are the same when they differ by less than this (days)
       gap_class_skip = 1L, # the first gap class (gaps within the normal spacing of cadences) is left out of the plot; its count is in the caption
