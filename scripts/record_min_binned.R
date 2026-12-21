@@ -41,7 +41,7 @@ unscaled <- as.data.frame(nanoparquet::read_parquet(inputs[4L]))
 scaled <- as.data.frame(nanoparquet::read_parquet(inputs[5L]))
 hit <- which(unscaled$search_status == "too_few_points")
 if (length(hit) == 1L) {
-  rd <- function(name) tryCatch(targets::tar_read_raw(name, store = store), error = function(e) NULL)
+  rd <- function(name) tryCatch(targets::tar_read_raw(name, store = store), error = function(e) { message("could not read ", name, " from the store: ", conditionMessage(e)); NULL })
   plan <- rd("other_plan")
   fetched <- rd("other_fetched")
   cfg_search <- rd("cfg_search")
