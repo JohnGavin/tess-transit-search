@@ -10,6 +10,22 @@
 ### Known Limitations
 - The changed script was parse-checked only; it was not run (it needs the targets store), and the test suite was not run locally (CI `tests` passed on the PR).
 
+## 2026-12-20 (dashboard artifact version 8; session end)
+
+### Completed
+- Republished the dashboard artifact as version 8 (`1797777938-7e9c`) so the public Models page shows the owner's acceptance of `min_binned_points` = 200. Only `index.html` and `data/snapshot.json` changed from version 7; the live page was read back and holds the new sentence and not the old one. Recorded in `plans/artifact_published.csv` and `plans/run_log.csv` (PR #82, auto-merged).
+- GitHub #77 closed with a summary comment.
+
+### Failed Approaches
+- `cc-worktree.sh` does not know this project ("Project 'tess-transit-search' not found"), and the Agent tool's worktree isolation fails because the umbrella folder is not a git repo. Workaround: `git worktree add` under `~/docs_gh/worktrees/tess-transit-search/`, and dispatch agents pinned to that worktree.
+- `gh run list --commit <short sha>` found no run; watching the run id or `gh pr checks --watch` works.
+- arrow and duckplyr are not in the project shell; `nanoparquet::read_parquet` reads the parquet files.
+
+### Known Limitations
+- Three roborev reviews are open above the autoclose threshold: jobs 16500 and 17616 (high) and 17817 (low).
+- The Models page says "Stage 1c, the main run (stage 1c)", repeating the stage.
+- Older, not addressed: the test-forecast-history git commit error; the quiz browser-check failure; artifact layout guard B faults and the missing tab-scroll-top snippet.
+
 ## 2026-12-20 (owner accepts `min_binned_points` = 200; GitHub #77)
 
 ### Completed
