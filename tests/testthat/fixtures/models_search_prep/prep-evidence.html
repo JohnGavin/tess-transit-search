@@ -1,0 +1,24 @@
+<article class="term faq-item" id="models-prep-evidence">
+<h2><span class="term-name">Where do the tables of this page come from?</span></h2>
+<div class="body">
+<p>The plots and worked examples of this model are drawn from committed tables. Each was measured on a past stage of the run, before the setting it supports was chosen, and each has one home for its stage and plan, shown below.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Table</th><th>Stage</th><th>Plan</th><th>Why it is the basis</th></tr></thead><tbody>
+<tr><td>plans/edge_trim_cover.csv</td><td>1c-seg</td><td>plans/0010-segment-edge-trim.md</td><td>measured on the outputs of stage 1c-seg, before the edge trim was applied, as plan 0010 says</td></tr>
+<tr><td>plans/edge_trim_loss.csv</td><td>1c-seg</td><td>plans/0010-segment-edge-trim.md</td><td>cadences lost per margin, counted on the outputs of stage 1c-seg before the trim was applied</td></tr>
+<tr><td>plans/segment_drops.csv</td><td>1c</td><td>plans/0009-segment-normalisation.md</td><td>segments dropped at the configured gap limit, counted on stage 1c before segments were normalised</td></tr>
+<tr><td>plans/segment_gap_classes.csv</td><td>1c</td><td>plans/0009-segment-normalisation.md</td><td>gaps by length over the searched stars of stage 1c, before segments were normalised</td></tr>
+<tr><td>plans/segment_gap_sensitivity.csv</td><td>1c</td><td>plans/0009-segment-normalisation.md</td><td>segments, stars with four segments and short segments at each gap limit tried, on stage 1c</td></tr>
+<tr><td>plans/min_binned_evidence.csv</td><td>per row</td><td>plans/0047-min-binned-points.md</td><td>one row per run, each with its own stage and the checksum of its input, measured by plans/0047-min-binned-points.md; none is typed here</td></tr>
+</tbody></table></div>
+<p>These tables are frozen evidence: the pipeline does not rebuild them, and the check that no target writes them is PASS. They are:</p>
+<ul>
+<li>plans/edge_trim_cover.csv</li>
+<li>plans/edge_trim_loss.csv</li>
+<li>plans/min_binned_evidence.csv</li>
+<li>plans/segment_drops.csv</li>
+<li>plans/segment_gap_classes.csv</li>
+<li>plans/segment_gap_sensitivity.csv</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Data_provenance" rel="noopener">https://en.wikipedia.org/wiki/Data_provenance</a></p>
+</article>

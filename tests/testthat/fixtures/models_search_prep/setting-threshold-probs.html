@@ -1,0 +1,13 @@
+<article class="term faq-item" id="models-setting-threshold-probs">
+<h2><span class="term-name">At which probabilities are the quantiles taken?</span></h2>
+<div class="body">
+<p>The threshold table reports the quantiles of the flipped <a class="gl" href="glossary.html#term-light-curve">light curves</a>' best SNR at these probabilities: 0.500, 0.900, 0.950, 0.990, 0.999. They are set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L104" rel="noopener"><code>config.R</code>, line 104</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L180" rel="noopener"><code>threshold_table()</code>, line 180</a> reads them. Only one of them decides the cutoff; the next entry says which, and where that choice is written.</p>
+<p>The probabilities are read at these places:</p>
+<ul>
+<li>R/calibrate.R, threshold_table, line 186, 187, 188, 193: this model</li>
+<li>R/calibrate.R, threshold_by_camera, line 222, 224, 228: another model</li>
+<li>R/glossary.R, build_glossary_examples, line 335: another model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Quantile" rel="noopener">https://en.wikipedia.org/wiki/Quantile</a></p>
+</article>

@@ -70,3 +70,10 @@ prep_fix_edit <- function(root, file, f) {
 # A link of an asteroid block to config.R names a line of that file; the line moves when config.R gains a line above it, which is not a change of
 # the block (the link tests check each line against config.R itself). The guard compares the blocks with the line numbers left out.
 models_fix_norm_lines <- function(x) gsub("config\\.R#L[0-9]+", "config.R#L0", gsub("(config\\.R</code>, line )[0-9]+", "\\10", x))
+
+# The saved blocks of the second model: list of the articles by id, read from tests/testthat/fixtures/models_search_prep/ (made from the page
+# as built at fd68256, before plan 0048's slice, so the test can go red on any machine after merge).
+models_fix_prep_blocks <- function(dir = file.path(project_root, "tests", "testthat", "fixtures", "models_search_prep")) {
+  files <- list.files(dir, pattern = "\\.html$", full.names = TRUE)
+  stats::setNames(lapply(files, models_fix_read_utf8), sub("\\.html$", "", basename(files)))
+}

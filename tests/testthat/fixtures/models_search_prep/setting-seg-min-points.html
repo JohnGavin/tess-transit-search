@@ -1,0 +1,31 @@
+<article class="term faq-item" id="models-setting-seg-min-points">
+<h2><span class="term-name">What is the shortest segment that is kept?</span></h2>
+<div class="body">
+<p>A <a class="gl" href="glossary.html#term-segment">segment</a> of <a class="gl" href="glossary.html#term-cadence">cadences</a> is dropped when it holds fewer than 720 cadences, because its <a class="gl" href="glossary.html#term-median">median</a> is too noisy to set a level. The value is set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L39" rel="noopener"><code>config.R</code>, line 39</a> and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L18" rel="noopener"><code>normalise_lc()</code>, line 18</a> applies it, keeping a segment that has exactly that many.</p>
+<p>The value can be checked against the table of dropped segments. Of 3,257 segments of 821 stars, 103 are dropped; the longest dropped segment has 599 cadences and the shortest kept one has 952. Any value from 600 to 952 drops the same segments, so the configured value lies in that range: PASS.</p>
+<p>For a <a class="gl" href="glossary.html#term-sector">sector</a> with another exposure time, <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/other_years.R#L186" rel="noopener"><code>scale_search_cfg()</code>, line 186</a> rescales the value by the exposure time, so the configured value is the count at the reference cadence.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/calibrate.R, injected_binned, line 74: a duplicate of the preparation</li>
+<li>R/calibrate.R, run_injection, line 104: a duplicate of the preparation</li>
+<li>R/confirm.R, confirm_stats_one, line 296: a duplicate of the preparation</li>
+<li>R/confirm_fresh.R, confirm_fresh_prepare, line 129: a duplicate of the preparation</li>
+<li>R/control.R, control_one, line 282: a duplicate of the preparation</li>
+<li>R/flipped_tail.R, ft_prepare, line 35: a duplicate of the preparation</li>
+<li>R/glossary.R, build_glossary_examples, line 428: another model</li>
+<li>R/inspect.R, inspect_prepare, line 493, 501: a duplicate of the preparation</li>
+<li>R/min_binned.R, min_binned_prepare, line 117: another model</li>
+<li>R/min_binned.R, min_binned_control_row, line 137: another model</li>
+<li>R/other_years.R, scale_search_cfg, line 190: another model</li>
+<li>R/search.R, search_one, line 40: this model</li>
+<li>R/segment_compare.R, settings_table, line 346: another model</li>
+<li>R/transit_timing.R, timing_prepare_sector, line 372: a duplicate of the preparation</li>
+<li>R/vetting.R, flipped_signals_one, line 41: a duplicate of the preparation</li>
+<li>scripts/confirm_twopass.R, binned_of, line 136: a duplicate of the preparation</li>
+<li>scripts/confirm_twopass.R, flip_task, line 259: a duplicate of the preparation</li>
+<li>scripts/fold_sector6.R, prepared, line 72: a duplicate of the preparation</li>
+<li>scripts/null_fap_sector6.R, prep, line 58: a duplicate of the preparation</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Median" rel="noopener">https://en.wikipedia.org/wiki/Median</a></p>
+</article>
