@@ -100,8 +100,8 @@
 <article class="term faq-item" id="models-setting-snr">
 <h2><span class="term-name">What is S, the SNR a hit must reach?</span></h2>
 <div class="body">
-<p>S is the <a class="gl" href="glossary.html#term-snr">SNR</a> that the model asks a moving object to be able to reach. The value that decides is 52.0, read from the main search's committed threshold table; the configuration line that names that table is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1128" rel="noopener"><code>config.R</code>, line 1128</a>.</p>
-<p>Other values of S exist and the limit does not use them: 95.4 from the table of the CCD search (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1129" rel="noopener"><code>config.R</code>, line 1129</a>) and 500, the value of an earlier issue (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1249" rel="noopener"><code>config.R</code>, line 1249</a>). A larger S makes the limit brighter, so fewer objects can explain an event. The function that applies it is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a>.</p>
+<p>S is the <a class="gl" href="glossary.html#term-snr">SNR</a> that the model asks a moving object to be able to reach. The value that decides is 52.0, read from the main search's committed threshold table; the configuration line that names that table is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1184" rel="noopener"><code>config.R</code>, line 1184</a>.</p>
+<p>Other values of S exist and the limit does not use them: 95.4 from the table of the CCD search (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1185" rel="noopener"><code>config.R</code>, line 1185</a>) and 500, the value of an earlier issue (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1305" rel="noopener"><code>config.R</code>, line 1305</a>). A larger S makes the limit brighter, so fewer objects can explain an event. The function that applies it is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a>.</p>
 <p>S is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument snr, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -118,7 +118,7 @@
 <article class="term faq-item" id="models-setting-v-minus-t">
 <h2><span class="term-name">What is V minus T?</span></h2>
 <div class="body">
-<p><a class="gl" href="glossary.html#term-v-minus-t">V minus T</a> is the colour term that moves the limit from the <a class="gl" href="glossary.html#term-tess-magnitude">TESS magnitude</a> band to the <a class="gl" href="glossary.html#term-v-magnitude">V magnitude</a> band that the <a class="gl" href="glossary.html#term-asteroid">asteroid</a> services list. Its value is 0.7 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1179" rel="noopener"><code>config.R</code>, line 1179</a>. The comments on that line record where the value came from and why it was kept. A larger colour term lets more objects count, not fewer.</p>
+<p><a class="gl" href="glossary.html#term-v-minus-t">V minus T</a> is the colour term that moves the limit from the <a class="gl" href="glossary.html#term-tess-magnitude">TESS magnitude</a> band to the <a class="gl" href="glossary.html#term-v-magnitude">V magnitude</a> band that the <a class="gl" href="glossary.html#term-asteroid">asteroid</a> services list. Its value is 0.7 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1235" rel="noopener"><code>config.R</code>, line 1235</a>. The comments on that line record where the value came from and why it was kept. A larger colour term lets more objects count, not fewer.</p>
 <p>The colour term is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument v_minus_t, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -135,7 +135,7 @@
 <article class="term faq-item" id="models-setting-cap">
 <h2><span class="term-name">What is the cap?</span></h2>
 <div class="body">
-<p>The services that list <a class="gl" href="glossary.html#term-asteroid">asteroids</a> show nothing fainter than a fixed magnitude, so a limit fainter than that would mean nothing. The cap is 20 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1180" rel="noopener"><code>config.R</code>, line 1180</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a> never returns a limit above it, whatever the noise of the star. In the table of windows, 0 hit windows sit at the cap.</p>
+<p>The services that list <a class="gl" href="glossary.html#term-asteroid">asteroids</a> show nothing fainter than a fixed magnitude, so a limit fainter than that would mean nothing. The cap is 20 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1236" rel="noopener"><code>config.R</code>, line 1236</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a> never returns a limit above it, whatever the noise of the star. In the table of windows, 0 hit windows sit at the cap.</p>
 <p>The cap is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument cap, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -152,7 +152,7 @@
 <article class="term faq-item" id="models-setting-aperture">
 <h2><span class="term-name">What is the aperture radius?</span></h2>
 <div class="body">
-<p>The <a class="gl" href="glossary.html#term-aperture">aperture</a> radius is the distance from the star within which an object counts as being in the star's measurement. It is made from these settings: a <a class="gl" href="glossary.html#term-pixel">pixel</a> of 21 arcseconds (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1162" rel="noopener"><code>config.R</code>, line 1162</a>) and an aperture of 2 pixels (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1163" rel="noopener"><code>config.R</code>, line 1163</a>). Their product, from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_params.R#L7" rel="noopener"><code>ft_aperture_radius()</code>, line 7</a>, is 42 arcseconds.</p>
+<p>The <a class="gl" href="glossary.html#term-aperture">aperture</a> radius is the distance from the star within which an object counts as being in the star's measurement. It is made from these settings: a <a class="gl" href="glossary.html#term-pixel">pixel</a> of 21 arcseconds (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1218" rel="noopener"><code>config.R</code>, line 1218</a>) and an aperture of 2 pixels (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1219" rel="noopener"><code>config.R</code>, line 1219</a>). Their product, from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_params.R#L7" rel="noopener"><code>ft_aperture_radius()</code>, line 7</a>, is 42 arcseconds.</p>
 <p>The radius decides which listed objects are near enough to count and, with the object's rate of motion, how many points of the event the object can fill. It is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument radius, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -184,7 +184,7 @@
 <article class="term faq-item" id="models-setting-margin">
 <h2><span class="term-name">What is the margin?</span></h2>
 <div class="body">
-<p>A window with no hit is still reported when it holds an object that is fainter than its limit, but by no more than an allowance. The allowance is 1.5 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1181" rel="noopener"><code>config.R</code>, line 1181</a>, and the test is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_unexplained.R#L25" rel="noopener"><code>fu_faint_flag()</code>, line 25</a>.</p>
+<p>A window with no hit is still reported when it holds an object that is fainter than its limit, but by no more than an allowance. The allowance is 1.5 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1237" rel="noopener"><code>config.R</code>, line 1237</a>, and the test is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_unexplained.R#L25" rel="noopener"><code>fu_faint_flag()</code>, line 25</a>.</p>
 <p>The allowance is passed to the model at these places:</p>
 <ul>
 <li>fu_faint_flag, argument band, called in ev_a3 (R/flipped_evidence.R, line 333)</li>
@@ -195,7 +195,7 @@
 <article class="term faq-item" id="models-setting-no-rates-radius">
 <h2><span class="term-name">What is the radius for an object with no rate of motion?</span></h2>
 <div class="body">
-<p>Some objects in the answers of the second service list no rate of motion, so they cannot be followed across the window. Such an object is tested at the middle of the window only, within a wider radius of 78 arcseconds, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1164" rel="noopener"><code>config.R</code>, line 1164</a>. The test is made by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/jpl.R#L138" rel="noopener"><code>jpl_window_match()</code>, line 138</a>.</p>
+<p>Some objects in the answers of the second service list no rate of motion, so they cannot be followed across the window. Such an object is tested at the middle of the window only, within a wider radius of 78 arcseconds, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1220" rel="noopener"><code>config.R</code>, line 1220</a>. The test is made by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/jpl.R#L138" rel="noopener"><code>jpl_window_match()</code>, line 138</a>.</p>
 <p>The wider radius is passed to the model at these places:</p>
 <ul>
 <li>jpl_window_match, argument radius_no_rates, called in ev_score (R/flipped_evidence.R, line 89)</li>
@@ -214,7 +214,7 @@
 <h2><span class="term-name">How is a light curve prepared for the search?</span></h2>
 <div class="body">
 <p>The search does not read a star's <a class="gl" href="glossary.html#term-light-curve">light curve</a> as it was downloaded. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/search.R#L23" rel="noopener"><code>prepare_binned()</code>, line 23</a> prepares it in steps, and one more rule decides whether the star is searched at all. The steps are done in this order: the <a class="gl" href="glossary.html#term-cadence">cadences</a> are split into <a class="gl" href="glossary.html#term-segment">segments</a> at every gap longer than the gap limit of 0.5 days; each segment is divided by its own <a class="gl" href="glossary.html#term-median">median</a>, so that the brightness is close to one; a segment with fewer than 720 cadences is dropped; a margin of 0.35 days is cut from each end of every segment that is kept; and what is left is averaged into points of 10 minutes, the <a class="gl" href="glossary.html#term-bin-width">bin width</a>. A star with fewer than 200 binned points is not searched.</p>
-<p>The splitting is done by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L6" rel="noopener"><code>segment_ids()</code>, line 6</a>, the division and the dropping by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L18" rel="noopener"><code>normalise_lc()</code>, line 18</a>, the trimming by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L51" rel="noopener"><code>trim_edges()</code>, line 51</a> and the averaging by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L79" rel="noopener"><code>bin_lightcurve()</code>, line 79</a>. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L71" rel="noopener"><code>prepare_lc()</code>, line 71</a> puts the splitting, the division, the dropping and the trimming together, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/search.R#L31" rel="noopener"><code>search_one()</code>, line 31</a> calls the preparation for each star and then runs the box search, which is the subject of a later slice of this page. The bin width is shared with the <a class="gl" href="glossary.html#term-asteroid">asteroid</a> model, so its entry is the one on that model, named in the last column below.</p>
+<p>The splitting is done by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L6" rel="noopener"><code>segment_ids()</code>, line 6</a>, the division and the dropping by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L18" rel="noopener"><code>normalise_lc()</code>, line 18</a>, the trimming by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L51" rel="noopener"><code>trim_edges()</code>, line 51</a> and the averaging by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L79" rel="noopener"><code>bin_lightcurve()</code>, line 79</a>. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L71" rel="noopener"><code>prepare_lc()</code>, line 71</a> puts the splitting, the division, the dropping and the trimming together, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/search.R#L31" rel="noopener"><code>search_one()</code>, line 31</a> calls the preparation for each star and then runs the box search, which is explained by the box search model, further down this page. The bin width is shared with the <a class="gl" href="glossary.html#term-asteroid">asteroid</a> model, so its entry is the one on that model, named in the last column below.</p>
 <div class="table-scroll"><table class="data"><thead><tr><th>Symbol</th><th>Meaning</th><th>Kind</th><th>Where it is explained</th></tr></thead><tbody>
 <tr><td>gap limit</td><td>The gap between consecutive cadences, in days, beyond which a new segment starts.</td><td>setting</td><td>What is the gap limit?</td></tr>
 <tr><td>shortest segment</td><td>The fewest cadences a segment may have and be kept.</td><td>setting</td><td>What is the shortest segment that is kept?</td></tr>
@@ -269,8 +269,6 @@
 <li>R/transit_timing.R, timing_prepare_sector, line 372: a duplicate of the preparation</li>
 <li>R/vetting.R, flipped_signals_one, line 40: a duplicate of the preparation</li>
 <li>_targets.R, the top level, line 1181: another model</li>
-<li>scripts/confirm_twopass.R, binned_of, line 136: a duplicate of the preparation</li>
-<li>scripts/confirm_twopass.R, flip_task, line 259: a duplicate of the preparation</li>
 <li>scripts/fold_sector6.R, prepared, line 72: a duplicate of the preparation</li>
 <li>scripts/null_fap_sector6.R, prep, line 58: a duplicate of the preparation</li>
 </ul>
@@ -300,8 +298,6 @@
 <li>R/segment_compare.R, settings_table, line 346: another model</li>
 <li>R/transit_timing.R, timing_prepare_sector, line 372: a duplicate of the preparation</li>
 <li>R/vetting.R, flipped_signals_one, line 41: a duplicate of the preparation</li>
-<li>scripts/confirm_twopass.R, binned_of, line 136: a duplicate of the preparation</li>
-<li>scripts/confirm_twopass.R, flip_task, line 259: a duplicate of the preparation</li>
 <li>scripts/fold_sector6.R, prepared, line 72: a duplicate of the preparation</li>
 <li>scripts/null_fap_sector6.R, prep, line 58: a duplicate of the preparation</li>
 </ul>
@@ -337,8 +333,6 @@
 <li>R/search.R, search_one, line 41: this model</li>
 <li>R/transit_timing.R, timing_prepare_sector, line 373: a duplicate of the preparation</li>
 <li>R/vetting.R, flipped_signals_one, line 41: a duplicate of the preparation</li>
-<li>scripts/confirm_twopass.R, binned_of, line 137: a duplicate of the preparation</li>
-<li>scripts/confirm_twopass.R, flip_task, line 259: a duplicate of the preparation</li>
 <li>scripts/fold_sector6.R, prepared, line 73: a duplicate of the preparation</li>
 <li>scripts/null_fap_sector6.R, prep, line 59: a duplicate of the preparation</li>
 </ul>
@@ -393,8 +387,8 @@
 <article class="term faq-item" id="models-cutoff-model">
 <h2><span class="term-name">What is the noise cutoff?</span></h2>
 <div class="body">
-<p>A real signal counts only if its best <a class="gl" href="glossary.html#term-snr">SNR</a> beats the noise cutoff. The cutoff is taken from the <a class="gl" href="glossary.html#term-flipped-light-curve">flipped light curves</a>: each star's light curve turned upside down cannot hold a transit, so the best peak the box search finds in it is pure noise. The cutoff is the 99th <a class="gl" href="glossary.html#term-percentile">percentile</a> of those best peaks over the 821 stars searched, which is 52.0. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L180" rel="noopener"><code>threshold_table()</code>, line 180</a> computes it, and the value is read from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/ccd_search_main_threshold.csv" rel="noopener">plans/ccd_search_main_threshold.csv</a>, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1128" rel="noopener"><code>config.R</code>, line 1128</a>.</p>
-<p>The table below gives the quantity, its value and where it comes from. No per-star table of the main search's flipped SNR is committed, so the percentile itself cannot be recomputed on this page; the record of the run is the committed table, and its checksum is shown as the provenance. The flipped SNR itself comes from the box search of a later slice of this page.</p>
+<p>A real signal counts only if its best <a class="gl" href="glossary.html#term-snr">SNR</a> beats the noise cutoff. The cutoff is taken from the <a class="gl" href="glossary.html#term-flipped-light-curve">flipped light curves</a>: each star's light curve turned upside down cannot hold a transit, so the best peak the box search finds in it is pure noise. The cutoff is the 99th <a class="gl" href="glossary.html#term-percentile">percentile</a> of those best peaks over the 821 stars searched, which is 52.0. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L180" rel="noopener"><code>threshold_table()</code>, line 180</a> computes it, and the value is read from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/ccd_search_main_threshold.csv" rel="noopener">plans/ccd_search_main_threshold.csv</a>, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1184" rel="noopener"><code>config.R</code>, line 1184</a>.</p>
+<p>The table below gives the quantity, its value and where it comes from. No per-star table of the main search's flipped SNR is committed, so the percentile itself cannot be recomputed on this page; the record of the run is the committed table, and its checksum is shown as the provenance. The flipped SNR itself comes from the box search, which is explained by the box search model, further down this page.</p>
 <div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th>Value</th></tr></thead><tbody>
 <tr><td>The probabilities of the table</td><td>0.500, 0.900, 0.950, 0.990, 0.999</td></tr>
 <tr><td>The probability that decides</td><td>0.99</td></tr>
@@ -411,7 +405,7 @@
 <article class="term faq-item" id="models-setting-threshold-probs">
 <h2><span class="term-name">At which probabilities are the quantiles taken?</span></h2>
 <div class="body">
-<p>The threshold table reports the quantiles of the flipped <a class="gl" href="glossary.html#term-light-curve">light curves</a>' best SNR at these probabilities: 0.500, 0.900, 0.950, 0.990, 0.999. They are set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L104" rel="noopener"><code>config.R</code>, line 104</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L180" rel="noopener"><code>threshold_table()</code>, line 180</a> reads them. Only one of them decides the cutoff; the next entry says which, and where that choice is written.</p>
+<p>The threshold table reports the quantiles of the flipped <a class="gl" href="glossary.html#term-light-curve">light curves</a>' best SNR at these probabilities: 0.500, 0.900, 0.950, 0.990, 0.999. They are set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L105" rel="noopener"><code>config.R</code>, line 105</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L180" rel="noopener"><code>threshold_table()</code>, line 180</a> reads them. Only one of them decides the cutoff; the next entry says which, and where that choice is written.</p>
 <p>The probabilities are read at these places:</p>
 <ul>
 <li>R/calibrate.R, threshold_table, line 186, 187, 188, 193: this model</li>
@@ -468,6 +462,380 @@
 <li>plans/segment_drops.csv</li>
 <li>plans/segment_gap_classes.csv</li>
 <li>plans/segment_gap_sensitivity.csv</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Data_provenance" rel="noopener">https://en.wikipedia.org/wiki/Data_provenance</a></p>
+</article>
+</section>
+<div class="section-head">
+<h2>The box search and its period grid</h2>
+<p class="question">How the search fits a box to a prepared light curve over a grid of trial periods and keeps its highest peaks, with every setting it uses.</p>
+</div>
+<section id="models-box-search" class="card" aria-label="The box search and its period grid">
+<article class="term faq-item" id="models-box-model">
+<h2><span class="term-name">How does the box search find a period?</span></h2>
+<div class="body">
+<p>The search takes a star's prepared <a class="gl" href="glossary.html#term-light-curve">light curve</a>, the one <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/search.R#L23" rel="noopener"><code>prepare_binned()</code>, line 23</a> makes, and looks for a repeating dip in it. It fits a flat-bottomed dip, a <a class="gl" href="glossary.html#term-box">box</a>, to the light curve at many <a class="gl" href="glossary.html#term-trial-period">trial periods</a> and scores each fit. This is the <a class="gl" href="glossary.html#term-bls">BLS</a> search, and the pipeline runs <a class="gl" href="glossary.html#term-astropy">astropy</a>'s implementation through <a class="gl" href="glossary.html#term-reticulate">reticulate</a>: the score is astropy's, computed in Python, and this page does not recompute it. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bls.R#L27" rel="noopener"><code>bls_search()</code>, line 27</a> makes the call, picks the highest peaks of the score with <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bls.R#L8" rel="noopener"><code>pick_peaks()</code>, line 8</a> and asks astropy for the statistics of each peak.</p>
+<p>The trial periods are the <a class="gl" href="glossary.html#term-period-grid">period grid</a>: <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L119" rel="noopener"><code>search_periods()</code>, line 119</a> chooses it by the setting twopass, from the grids listed in the entry on grids. At each trial period the box is tried at each of the widths 0.03, 0.05, 0.08, 0.12, 0.20 days, and the score is the <a class="gl" href="glossary.html#term-objective">objective</a> snr. The search keeps the highest 3 peaks after masking the periods within a share 0.02 of each chosen peak and of its simple multiples, so that the next peak is a different signal and not an alias of the first. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/search.R#L31" rel="noopener"><code>search_one()</code>, line 31</a> runs this search on the real <a class="gl" href="glossary.html#term-light-curve">light curve</a> and on its <a class="gl" href="glossary.html#term-flipped-light-curve">flipped</a> twin, which keeps one peak.</p>
+<p>The settings, the values astropy computes and the constants of the code are in the entries below. This page explains settings already in use: it adds no analysis, and it changes no setting.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Symbol</th><th>Meaning</th><th>Kind</th><th>Where it is explained</th></tr></thead><tbody>
+<tr><td>box widths</td><td>The widths of the boxes tried, in days.</td><td>setting</td><td>What are the box widths?</td></tr>
+<tr><td>shortest period</td><td>The shortest trial period, in days.</td><td>setting</td><td>What is the shortest trial period?</td></tr>
+<tr><td>period ceiling</td><td>The longest trial period, in days.</td><td>setting</td><td>What is the period ceiling?</td></tr>
+<tr><td>frequency factor</td><td>The step of the autoperiod grid, as a factor of its default.</td><td>setting</td><td>What is the frequency factor?</td></tr>
+<tr><td>grid</td><td>Which grid of trial periods the search uses.</td><td>setting</td><td>Which grid is used?</td></tr>
+<tr><td>oversampling</td><td>How many steps of the Ofir grid fit in the shift of a box by its own duration.</td><td>setting</td><td>What is the oversampling?</td></tr>
+<tr><td>star density</td><td>The mean density of the star the Ofir grid is sized for, in solar mean densities.</td><td>setting</td><td>What is the star density of the grid?</td></tr>
+<tr><td>objective</td><td>What the score of a fit is: the quantity astropy maximises.</td><td>setting</td><td>What is the objective?</td></tr>
+<tr><td>peaks kept</td><td>How many of the highest peaks the search keeps for each star.</td><td>setting</td><td>How many peaks are kept?</td></tr>
+<tr><td>mask share</td><td>The share of a period masked around a chosen peak and its simple multiples.</td><td>setting</td><td>What is the mask share?</td></tr>
+<tr><td>binned light curve</td><td>The times, normalised brightness and uncertainty of the points the preparation leaves, binned.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+<tr><td>baseline</td><td>The length of the light curve in days, from its first time to its last.</td><td>input</td><td>An input read from the data, not a setting</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Box_least_squares" rel="noopener">https://en.wikipedia.org/wiki/Box_least_squares</a> &middot; <a href="https://docs.astropy.org/en/stable/timeseries/bls.html" rel="noopener">https://docs.astropy.org/en/stable/timeseries/bls.html</a></p>
+</article>
+<article class="term faq-item" id="models-box-external">
+<h2><span class="term-name">What does astropy compute, and what does R do with it?</span></h2>
+<div class="body">
+<p>The box search is computed in Python. The settings reach astropy as arguments of its methods, and R reads the result back. The first is checked as far as the code can be read: for each setting that is handed on, the check finds the call in R and the argument it is given in, by its name or, when R writes it without a name, by its position among the unnamed arguments. The positions are the ones the installed astropy declares, which a separate test reads from astropy itself. The check of the calls is PASS.</p>
+<ul>
+<li>bls_search: durations to the duration argument of power, by position: PASS</li>
+<li>bls_search: objective to the objective argument of power, by name: PASS</li>
+<li>autoperiod_periods: durations to the duration argument of autoperiod, by position: PASS</li>
+<li>autoperiod_periods: min_period to the minimum_period argument of autoperiod, by name: PASS</li>
+<li>autoperiod_periods: max_period to the maximum_period argument of autoperiod, by name: PASS</li>
+<li>autoperiod_periods: frequency_factor to the frequency_factor argument of autoperiod, by name: PASS</li>
+<li>twopass_periods: durations to the duration argument of power, by position: PASS</li>
+<li>twopass_periods: objective to the objective argument of power, by name: PASS</li>
+</ul>
+<p>What astropy returns, and what R reads of it, is in the table below. R does not recompute any of it on this page; the check that each field is read where the registry says is PASS.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>What astropy returns</th><th>Read by</th><th>What it is</th></tr></thead><tbody>
+<tr><td>bls$power</td><td>bls_search</td><td>The method that fits a box at every trial period and returns the fields below.</td></tr>
+<tr><td>res$power</td><td>bls_search</td><td>The score of the fit at each trial period; with the signal-to-noise objective it is the depth divided by its error.</td></tr>
+<tr><td>res$depth</td><td>bls_search</td><td>The depth of the best box at each trial period.</td></tr>
+<tr><td>res$depth_err</td><td>bls_search</td><td>The uncertainty of that depth.</td></tr>
+<tr><td>res$depth_snr</td><td>bls_search</td><td>The depth divided by its uncertainty, the signal-to-noise ratio the page calls the SNR.</td></tr>
+<tr><td>res$duration</td><td>bls_search</td><td>The width of the best box at each trial period; astropy returns a width of its own grid, close to the one configured.</td></tr>
+<tr><td>res$transit_time</td><td>bls_search</td><td>The epoch of the best box at each trial period.</td></tr>
+<tr><td>bls$compute_stats</td><td>bls_search</td><td>The statistics of one peak, among them the depth of the odd and of the even events.</td></tr>
+<tr><td>stats_list$depth_odd</td><td>odd_even_sigma</td><td>The depth of the odd events and its uncertainty.</td></tr>
+<tr><td>stats_list$depth_even</td><td>odd_even_sigma</td><td>The depth of the even events and its uncertainty.</td></tr>
+</tbody></table></div>
+<p>What R computes itself, without Python, is the picking of the peaks (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bls.R#L8" rel="noopener"><code>pick_peaks()</code>, line 8</a>), the number of trial periods of the Ofir grid (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L44" rel="noopener"><code>ofir_grid_size()</code>, line 44</a>), the union of both passes (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L85" rel="noopener"><code>twopass_union()</code>, line 85</a>) and the depth and <a class="gl" href="glossary.html#term-snr">signal-to-noise ratio</a> of each single event (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bls.R#L74" rel="noopener"><code>transit_events()</code>, line 74</a>); <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bls.R#L57" rel="noopener"><code>odd_even_sigma()</code>, line 57</a> turns the depths of the odd and the even events into one difference in units of its uncertainty. Those are the parts the worked examples below recompute.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th>How it is computed</th><th>Where</th></tr></thead><tbody>
+<tr><td>Trial periods of the autoperiod grid</td><td>(1 / shortest period - 1 / longest period) / (frequency factor x shortest width / baseline squared)</td><td>R/period_grid.R</td></tr>
+<tr><td>Trial periods of the Ofir grid</td><td>the number of steps in f^(1/3) that cover the period range, with the fractional duration at each, in `ofir_grid_size()`</td><td>R/period_grid.R: ofir_grid_size</td></tr>
+<tr><td>Fractional duration at a period of one day</td><td>from the star's mean density and the Sun's mass parameter and radius, in `ofir_q1()`</td><td>R/period_grid.R: ofir_q1</td></tr>
+<tr><td>Event depth and its signal-to-noise ratio</td><td>the mean of the points in the event against the median of those outside, over the scatter of the points, in `transit_events()`</td><td>R/bls.R: transit_events</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://docs.astropy.org/en/stable/timeseries/bls.html" rel="noopener">https://docs.astropy.org/en/stable/timeseries/bls.html</a></p>
+</article>
+<article class="term faq-item" id="models-box-grids">
+<h2><span class="term-name">Which period grids exist, and how is each built?</span></h2>
+<div class="body">
+<figure class="models-figure">
+<div class="plot-host"><svg role="img" viewBox="0 0 960 620" width="960" height="620" aria-labelledby="models-grids-title models-grids-desc"><title id="models-grids-title">Trial periods of each grid</title><desc id="models-grids-desc">The median number of trial periods of each grid on the 6 curves of the timing table, on a logarithmic scale, from 5,518 to 162,486. The configured grid is twopass.</desc><line x1="150.0" y1="490.0" x2="920.0" y2="490.0" class="l-muted axis"/><line x1="150.0" y1="80.0" x2="150.0" y2="490.0" class="l-muted axis"/><line x1="150.0" y1="490.0" x2="150.0" y2="500.0" class="l-muted axis"/><text x="150.0" y="528.0" text-anchor="middle" class="s-label tick">1,000</text><line x1="406.7" y1="490.0" x2="406.7" y2="500.0" class="l-muted axis"/><text x="406.7" y="528.0" text-anchor="middle" class="s-label tick">10,000</text><line x1="663.3" y1="490.0" x2="663.3" y2="500.0" class="l-muted axis"/><text x="663.3" y="528.0" text-anchor="middle" class="s-label tick">100,000</text><line x1="920.0" y1="490.0" x2="920.0" y2="500.0" class="l-muted axis"/><text x="920.0" y="528.0" text-anchor="middle" class="s-label tick">1,000,000</text><line x1="150.0" y1="80.0" x2="717.4" y2="80.0" class="l-muted" stroke-dasharray="10"/><circle cx="717.4" cy="80.0" r="9" class="s-primary"/><text x="126.0" y="89.0" text-anchor="end" class="s-label tick">autoperiod</text><text x="740.4" y="89.0" text-anchor="start" class="s-label">162,486</text><line x1="150.0" y1="285.0" x2="340.4" y2="285.0" class="l-muted" stroke-dasharray="10"/><circle cx="340.4" cy="285.0" r="9" class="s-primary"/><text x="126.0" y="294.0" text-anchor="end" class="s-label tick">ofir</text><text x="363.4" y="294.0" text-anchor="start" class="s-label">5,518</text><line x1="150.0" y1="490.0" x2="393.5" y2="490.0" class="l-muted" stroke-dasharray="10"/><circle cx="393.5" cy="490.0" r="9" class="s-primary"/><text x="126.0" y="499.0" text-anchor="end" class="s-label tick">twopass</text><text x="416.5" y="499.0" text-anchor="start" class="s-label">8,888</text><text x="535.0" y="606.0" text-anchor="middle" class="s-label">Median trial periods (logarithmic scale)</text><line x1="150.0" y1="387.5" x2="920.0" y2="387.5" class="l-secondary" stroke-dasharray="10"/><text x="920.0" y="373.5" text-anchor="end" class="s-label">configured grid, twopass</text></svg></div>
+<figcaption class="caption"><strong>How many periods does each grid try, and what does the time saving come to?</strong> Across is the number of trial periods, on a logarithmic scale, as the median over the 6 curves of the timing table, for each of the 3 grids that <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L119" rel="noopener"><code>search_periods()</code>, line 119</a> accepts; the grid the configuration selects, twopass, is the one below the dashed line. The configured grid tries far fewer periods than the autoperiod grid, and the median ratio of their times is 5.57. The rule of the plan asked for at least    5, and the check of that median against the rule is PASS.</figcaption>
+</figure>
+<p>The grids the code accepts, as <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L119" rel="noopener"><code>search_periods()</code>, line 119</a> names them, are below; the check that these names are the ones the registry lists and that the configured grid is one of them is PASS.</p>
+<ul>
+<li>autoperiod: astropy's own grid: equal steps in frequency, sized by the shortest box width and the baseline.</li>
+<li>ofir: A grid sized by the transit itself, after Ofir: finer where a short period would let a box slip out of its transit.</li>
+<li>twopass: The Ofir grid first, then the autoperiod periods near its best peak and near that period halved and doubled.</li>
+</ul>
+<p>The autoperiod grid is astropy's, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L95" rel="noopener"><code>autoperiod_periods()</code>, line 95</a> asks for it. The Ofir grid, <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L102" rel="noopener"><code>ofir_periods()</code>, line 102</a>, is made by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L64" rel="noopener"><code>ofir_period_grid()</code>, line 64</a> from the length of the light curve (its <a class="gl" href="glossary.html#term-baseline">baseline</a>), the period range, the 3 of the setting and a fractional duration that <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L25" rel="noopener"><code>ofir_q1()</code>, line 25</a> computes for a star of 1 times the Sun's mean density. The combined grid, <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L111" rel="noopener"><code>twopass_periods()</code>, line 111</a>, takes the Ofir grid as its first pass, finds its highest peak, and in the second pass adds the autoperiod periods inside a window of 0.05 of a period around the centres c(p, p/2, 2 * p), where p is the best period of pass one; <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L85" rel="noopener"><code>twopass_union()</code>, line 85</a> makes the union and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/grid_loss.R#L179" rel="noopener"><code>refine_periods()</code>, line 179</a> selects the periods inside the windows. The speed was timed while another job loaded the machine, which the load on the machine, from 21.2 to 36.4, records; a time ratio is a limit of that timing and not a fixed property of the grid.</p>
+<p>The table of counts below recomputes the number of trial periods from the formulas and compares it with the committed table of <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/0018-period-grid.md" rel="noopener">plan 0018</a>. The table was measured at the settings of that run, and the check that the formulas reproduce it at today's settings is PASS.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Curve</th><th>Baseline (days)</th><th>Autoperiod, table</th><th>Autoperiod, formula</th><th>Ofir, table</th><th>Ofir, formula</th><th>Agree</th></tr></thead><tbody>
+<tr><td>synthetic</td><td>57.49</td><td>216,429</td><td>216,428</td><td>6,368</td><td>6,368</td><td>yes</td></tr>
+<tr><td>star_279360420</td><td>50.12</td><td>164,455</td><td>164,454</td><td>5,551</td><td>5,551</td><td>yes</td></tr>
+<tr><td>star_21746842</td><td>50.15</td><td>164,688</td><td>164,687</td><td>5,555</td><td>5,555</td><td>yes</td></tr>
+<tr><td>star_143093220</td><td>50.17</td><td>164,825</td><td>164,824</td><td>5,557</td><td>5,557</td><td>yes</td></tr>
+<tr><td>star_247632664</td><td>36.38</td><td>86,635</td><td>86,634</td><td>4,029</td><td>4,029</td><td>yes</td></tr>
+<tr><td>star_279248380</td><td>50.07</td><td>164,152</td><td>164,151</td><td>5,546</td><td>5,546</td><td>yes</td></tr>
+<tr><td>control</td><td>49.98</td><td>163,548</td><td>163,547</td><td>5,536</td><td>5,536</td><td>yes</td></tr>
+</tbody></table></div>
+<p>One curve, worked step by step with the formulas of the code:</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th>Value</th></tr></thead><tbody>
+<tr><td>Baseline (days)</td><td>49.9781</td></tr>
+<tr><td>Fractional duration at one day</td><td>0.075639</td></tr>
+<tr><td>Oversampling</td><td>3</td></tr>
+<tr><td>Trial periods of the Ofir grid, by the formula</td><td>5,536</td></tr>
+<tr><td>Trial periods of the Ofir grid, in the table</td><td>5,536</td></tr>
+<tr><td>Trial periods of the autoperiod grid, by the formula</td><td>163,547</td></tr>
+<tr><td>Trial periods of the autoperiod grid, in the table</td><td>163,548</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Nyquist_frequency" rel="noopener">https://en.wikipedia.org/wiki/Nyquist_frequency</a> &middot; <a href="https://arxiv.org/abs/1309.6003" rel="noopener">https://arxiv.org/abs/1309.6003</a></p>
+</article>
+<article class="term faq-item" id="models-box-recovery">
+<h2><span class="term-name">Does the faster grid find as many injected signals?</span></h2>
+<div class="body">
+<figure class="models-figure">
+<div class="plot-host"><svg role="img" viewBox="0 0 960 620" width="960" height="620" aria-labelledby="models-recovered-title models-recovered-desc"><title id="models-recovered-title">Injected signals recovered by each grid</title><desc id="models-recovered-desc">Signals recovered at each of 3 injected depths by each of 4 grids, on the fresh design, from 100 to 100 injected signals at each depth.</desc><line x1="150.0" y1="490.0" x2="920.0" y2="490.0" class="l-muted axis"/><line x1="150.0" y1="80.0" x2="150.0" y2="490.0" class="l-muted axis"/><line x1="140.0" y1="490.0" x2="150.0" y2="490.0" class="l-muted axis"/><text x="126.0" y="499.0" text-anchor="end" class="s-label tick">0</text><line x1="140.0" y1="408.0" x2="150.0" y2="408.0" class="l-muted axis"/><text x="126.0" y="417.0" text-anchor="end" class="s-label tick">20</text><line x1="140.0" y1="326.0" x2="150.0" y2="326.0" class="l-muted axis"/><text x="126.0" y="335.0" text-anchor="end" class="s-label tick">40</text><line x1="140.0" y1="244.0" x2="150.0" y2="244.0" class="l-muted axis"/><text x="126.0" y="253.0" text-anchor="end" class="s-label tick">60</text><line x1="140.0" y1="162.0" x2="150.0" y2="162.0" class="l-muted axis"/><text x="126.0" y="171.0" text-anchor="end" class="s-label tick">80</text><line x1="140.0" y1="80.0" x2="150.0" y2="80.0" class="l-muted axis"/><text x="126.0" y="89.0" text-anchor="end" class="s-label tick">100</text><text x="28.0" y="285.0" text-anchor="middle" transform="rotate(-90 28.0 285.0)" class="s-label">Signals recovered</text><polyline points="227.0 330.1 381.0 186.6 920.0 112.8" class="l-primary" fill="none"/><circle cx="227.0" cy="330.1" r="9" class="s-primary"/><circle cx="381.0" cy="186.6" r="9" class="s-primary"/><circle cx="920.0" cy="112.8" r="9" class="s-primary"/><polyline points="227.0 338.3 381.0 182.5 920.0 112.8" class="l-secondary" fill="none"/><rect x="219.0" y="330.3" width="16.0" height="16.0" class="s-secondary"/><rect x="373.0" y="174.5" width="16.0" height="16.0" class="s-secondary"/><rect x="912.0" y="104.8" width="16.0" height="16.0" class="s-secondary"/><polyline points="227.0 350.6 381.0 182.5 920.0 129.2" class="l-accent" fill="none"/><polygon points="227.0 341.6 236.0 350.6 227.0 359.6 218.0 350.6" class="s-accent"/><polygon points="381.0 173.5 390.0 182.5 381.0 191.5 372.0 182.5" class="s-accent"/><polygon points="920.0 120.2 929.0 129.2 920.0 138.2 911.0 129.2" class="s-accent"/><polyline points="227.0 490.0 381.0 461.3 920.0 465.4" class="l-muted" fill="none"/><polygon points="227.0 481.0 236.0 499.0 218.0 499.0" class="s-muted"/><polygon points="381.0 452.3 390.0 470.3 372.0 470.3" class="s-muted"/><polygon points="920.0 456.4 929.0 474.4 911.0 474.4" class="s-muted"/><line x1="150.0" y1="490.0" x2="150.0" y2="500.0" class="l-muted axis"/><text x="150.0" y="528.0" text-anchor="middle" class="s-label tick">0.000</text><line x1="304.0" y1="490.0" x2="304.0" y2="500.0" class="l-muted axis"/><text x="304.0" y="528.0" text-anchor="middle" class="s-label tick">0.002</text><line x1="458.0" y1="490.0" x2="458.0" y2="500.0" class="l-muted axis"/><text x="458.0" y="528.0" text-anchor="middle" class="s-label tick">0.004</text><line x1="612.0" y1="490.0" x2="612.0" y2="500.0" class="l-muted axis"/><text x="612.0" y="528.0" text-anchor="middle" class="s-label tick">0.006</text><line x1="766.0" y1="490.0" x2="766.0" y2="500.0" class="l-muted axis"/><text x="766.0" y="528.0" text-anchor="middle" class="s-label tick">0.008</text><line x1="920.0" y1="490.0" x2="920.0" y2="500.0" class="l-muted axis"/><text x="920.0" y="528.0" text-anchor="middle" class="s-label tick">0.010</text><text x="535.0" y="606.0" text-anchor="middle" class="s-label">Injected depth (fraction of the flux)</text><circle cx="150.0" cy="40.0" r="9" class="s-primary"/><text x="173.0" y="49.0" text-anchor="start" class="s-label">autoperiod</text><rect x="334.5" y="32.0" width="16.0" height="16.0" class="s-secondary"/><text x="365.5" y="49.0" text-anchor="start" class="s-label">twopass</text><polygon points="535.0 31.0 544.0 40.0 535.0 49.0 526.0 40.0" class="s-accent"/><text x="558.0" y="49.0" text-anchor="start" class="s-label">ofir</text><polygon points="727.5 31.0 736.5 49.0 718.5 49.0" class="s-muted"/><text x="750.5" y="49.0" text-anchor="start" class="s-label">ofir_coarse</text></svg></div>
+<figcaption class="caption"><strong>Does the faster grid find as many injected signals?</strong> Across is the depth of the injected signal, and up is how many of the 100 signals injected at each depth each grid recovered, on the fresh design of the second amendment of <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/0018-period-grid.md" rel="noopener">plan 0018</a>. Each grid has its own shape as well as its own colour. At the smallest depth the autoperiod grid recovers 39 and the configured grid 37 The coarse grid is the plan's control, which shows that the rule can fail.</figcaption>
+</figure>
+<p>The rule of that plan allowed the configured grid to recover at most 3 fewer in all and 2 fewer at each depth than the autoperiod grid, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L145" rel="noopener"><code>non_inferior_r1()</code>, line 145</a> applies it. In all the loss is 1. The loss at the smallest depth is 2, which is exactly the loss the rule allows there, 2: the grid passes the rule at its limit and not with room to spare. The state of the rule recomputed from the table is PASS, the state of the committed decision table is PASS, and the check that they agree is PASS. The outcome the table records for the whole rule is ADOPT.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Depth</th><th>Injected</th><th>Autoperiod recovered</th><th>Configured grid recovered</th><th>Loss</th></tr></thead><tbody>
+<tr><td>0.001</td><td>100</td><td>39</td><td>37</td><td>2</td></tr>
+<tr><td>0.003</td><td>100</td><td>74</td><td>75</td><td>-1</td></tr>
+<tr><td>0.01</td><td>100</td><td>92</td><td>92</td><td>0</td></tr>
+</tbody></table></div>
+<p>The speed of the grid, per curve, from the committed timing table; The median time ratio is at or above the least the rule asks for, but 2 of the 6 curves fall under it, so the saving was not the same on every curve.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Curve</th><th>Autoperiod (s)</th><th>Configured grid (s)</th><th>Time ratio</th><th>Periods tried by the configured grid</th></tr></thead><tbody>
+<tr><td>star_92845958</td><td>5.39</td><td>0.91</td><td>5.92</td><td>28,637</td></tr>
+<tr><td>star_442870380</td><td>4.95</td><td>1.02</td><td>4.87</td><td>24,651</td></tr>
+<tr><td>star_21621460</td><td>6.39</td><td>1.11</td><td>5.79</td><td>9,538</td></tr>
+<tr><td>star_219422872</td><td>4.47</td><td>1.02</td><td>4.37</td><td>7,540</td></tr>
+<tr><td>star_389439702</td><td>5.44</td><td>0.872</td><td>6.24</td><td>8,238</td></tr>
+<tr><td>control</td><td> 4.6</td><td>0.859</td><td>5.35</td><td>8,161</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Statistical_power" rel="noopener">https://en.wikipedia.org/wiki/Statistical_power</a></p>
+</article>
+<article class="term faq-item" id="models-box-ceiling">
+<h2><span class="term-name">Why do the longest box width and the period ceiling matter?</span></h2>
+<div class="body">
+<figure class="models-figure">
+<div class="plot-host"><svg role="img" viewBox="0 0 960 620" width="960" height="620" aria-labelledby="models-ceiling-title models-ceiling-desc"><title id="models-ceiling-title">Stars at the widest width and near the ceiling</title><desc id="models-ceiling-desc">The number of the 84 stars whose best box is at the widest width and whose best period is near the ceiling, in each of two runs, from 1 to 41, on a logarithmic scale.</desc><line x1="150.0" y1="490.0" x2="920.0" y2="490.0" class="l-muted axis"/><line x1="150.0" y1="80.0" x2="150.0" y2="490.0" class="l-muted axis"/><line x1="150.0" y1="490.0" x2="150.0" y2="500.0" class="l-muted axis"/><text x="150.0" y="528.0" text-anchor="middle" class="s-label tick">1</text><line x1="535.0" y1="490.0" x2="535.0" y2="500.0" class="l-muted axis"/><text x="535.0" y="528.0" text-anchor="middle" class="s-label tick">10</text><line x1="920.0" y1="490.0" x2="920.0" y2="500.0" class="l-muted axis"/><text x="920.0" y="528.0" text-anchor="middle" class="s-label tick">100</text><line x1="150.0" y1="80.0" x2="762.6" y2="80.0" class="l-muted" stroke-dasharray="10"/><circle cx="762.6" cy="80.0" r="9" class="s-primary"/><text x="126.0" y="89.0" text-anchor="end" class="s-label tick">widest width, first run</text><text x="785.6" y="89.0" text-anchor="start" class="s-label">39</text><line x1="150.0" y1="216.7" x2="770.9" y2="216.7" class="l-muted" stroke-dasharray="10"/><circle cx="770.9" cy="216.7" r="9" class="s-primary"/><text x="126.0" y="225.7" text-anchor="end" class="s-label tick">widest width, second run</text><text x="793.9" y="225.7" text-anchor="start" class="s-label">41</text><line x1="150.0" y1="353.3" x2="475.4" y2="353.3" class="l-muted" stroke-dasharray="10"/><circle cx="475.4" cy="353.3" r="9" class="s-primary"/><text x="126.0" y="362.3" text-anchor="end" class="s-label tick">near the ceiling, first run</text><text x="498.4" y="362.3" text-anchor="start" class="s-label">7</text><line x1="150.0" y1="490.0" x2="150.0" y2="490.0" class="l-muted" stroke-dasharray="10"/><circle cx="150.0" cy="490.0" r="9" class="s-primary"/><text x="126.0" y="499.0" text-anchor="end" class="s-label tick">near the ceiling, second run</text><text x="173.0" y="499.0" text-anchor="start" class="s-label">1</text><text x="535.0" y="606.0" text-anchor="middle" class="s-label">Stars (logarithmic scale)</text><line x1="150.0" y1="285.0" x2="920.0" y2="285.0" class="l-secondary" stroke-dasharray="10"/><text x="920.0" y="271.0" text-anchor="end" class="s-label">widths above the line, ceilings below</text></svg></div>
+<figcaption class="caption"><strong>Why do the longest box width and the period ceiling matter?</strong> Each dot is a count of the 84 stars of the stage runs. The upper dots count the stars whose best box sits at the widest width a run tried, in each run of the box widths, and the lower dots count the stars whose best period lies within the margin of the ceiling, in each run of the ceiling. Many stars sit at the widest width, so the widest width tried limits what the search can say; and the stars near the old ceiling mostly left it when the ceiling was raised, so the ceiling limited the search too. The values were changed by experiment, and their present values were not chosen as optima.</figcaption>
+</figure>
+<p>The counts of the ceiling table recomputed from its 84 rows, against the margin 5% and the old ceiling 20 days, are below; the check that they reproduce the columns of the table is PASS. The table of the box widths is a summary with no row for each star, so its counts are quoted, not recomputed.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th>Value</th></tr></thead><tbody>
+<tr><td>Stars</td><td>84</td></tr>
+<tr><td>Best box at the widest width, first run</td><td>39</td></tr>
+<tr><td>Best box at the widest width, second run</td><td>41</td></tr>
+<tr><td>Best period near the ceiling, first run</td><td>7</td></tr>
+<tr><td>Best period near the ceiling, second run</td><td>1</td></tr>
+<tr><td>Stars whose best period in the second run is beyond the old ceiling</td><td>13</td></tr>
+<tr><td>The same counts as the columns of the table</td><td>yes</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Orbital_period" rel="noopener">https://en.wikipedia.org/wiki/Orbital_period</a></p>
+</article>
+<article class="term faq-item" id="models-setting-bls-durations">
+<h2><span class="term-name">What are the box widths?</span></h2>
+<div class="body">
+<p>The search tries a box of each of these <a class="gl" href="glossary.html#term-duration">durations</a> at every trial period: 0.03, 0.05, 0.08, 0.12, 0.20 days, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L51" rel="noopener"><code>config.R</code>, line 51</a>. The widths are in days, not in <a class="gl" href="glossary.html#term-cadence">cadences</a>, so they do not depend on the cadence of the data, and no setting rescales them for other <a class="gl" href="glossary.html#term-sector">sectors</a>; the <a class="gl" href="glossary.html#term-bin-width">bin width</a>, which does depend on it, is another setting. The value reaches astropy as the duration argument of its power method and of its autoperiod method, and the entry on astropy lists the calls. astropy requires the longest width to be below the shortest trial period.</p>
+<p>Where the value comes from, which is not a reason for it: the widths were the ones of the first stage of the project and of the benchmark it used. A longer set was tried and reverted by the owner, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/0007-precompute-and-host.md" rel="noopener">plan 0007</a> records it. This page does not invent a reason for the choice of these widths: no reason is recorded (<a href="https://github.com/JohnGavin/tess-transit-search/issues/87" rel="noopener">the open issue</a>). astropy returns a width of its own grid, so a width it reports is close to the one configured and is compared within a tolerance, never for equality.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/bls.R, bls_search, line 28: this model</li>
+<li>R/confirm.R, confirm_spectrum, line 198: a duplicate of the search</li>
+<li>R/confirm_fresh.R, confirm_fresh_stats_one, line 287: a duplicate of the search</li>
+<li>R/fold_sector.R, bls_spectrum, line 23: a duplicate of the search</li>
+<li>R/grid_loss.R, two_pass_search, line 196, 198, 202: a duplicate of the search</li>
+<li>R/period_grid.R, autoperiod_periods, line 96: this model</li>
+<li>R/period_grid.R, twopass_periods, line 113: this model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://docs.astropy.org/en/stable/timeseries/bls.html" rel="noopener">https://docs.astropy.org/en/stable/timeseries/bls.html</a></p>
+</article>
+<article class="term faq-item" id="models-setting-bls-min-period">
+<h2><span class="term-name">What is the shortest trial period?</span></h2>
+<div class="body">
+<p>No trial period is shorter than 0.5 days, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L52" rel="noopener"><code>config.R</code>, line 52</a>. The value is the lower end of the range of the autoperiod grid, <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L95" rel="noopener"><code>autoperiod_periods()</code>, line 95</a>, and of the Ofir grid, <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L102" rel="noopener"><code>ofir_periods()</code>, line 102</a>. The only constraint recorded is that astropy needs the longest box width to be below it. No reason for the value itself is recorded (<a href="https://github.com/JohnGavin/tess-transit-search/issues/87" rel="noopener">the open issue</a>); this page does not invent one.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/grid_loss.R, two_pass_search, line 198: a duplicate of the search</li>
+<li>R/period_grid.R, autoperiod_periods, line 96: this model</li>
+<li>R/period_grid.R, ofir_periods, line 103: this model</li>
+<li>R/signal_b.R, signal_b_search_sector, line 52: another model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Orbital_period" rel="noopener">https://en.wikipedia.org/wiki/Orbital_period</a></p>
+</article>
+<article class="term faq-item" id="models-setting-bls-max-period">
+<h2><span class="term-name">What is the period ceiling?</span></h2>
+<div class="body">
+<p>No trial period is longer than 28 days, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L53" rel="noopener"><code>config.R</code>, line 53</a>. The ceiling was raised by an experiment, recorded in <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/0007-precompute-and-host.md" rel="noopener">plan 0007</a>, which showed that it mattered; the plot above shows how many stars had their best period near the old ceiling. The experiment did not choose the present value as an optimum, and no reason is recorded for it and not a neighbour (<a href="https://github.com/JohnGavin/tess-transit-search/issues/87" rel="noopener">the open issue</a>). How many transits a long period gives in a <a class="gl" href="glossary.html#term-sector">sector</a> was not measured there either.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/grid_loss.R, two_pass_search, line 199: a duplicate of the search</li>
+<li>R/period_grid.R, autoperiod_periods, line 97: this model</li>
+<li>R/period_grid.R, ofir_periods, line 103: this model</li>
+<li>R/signal_b.R, signal_b_search_sector, line 53: another model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Orbital_period" rel="noopener">https://en.wikipedia.org/wiki/Orbital_period</a></p>
+</article>
+<article class="term faq-item" id="models-setting-bls-frequency-factor">
+<h2><span class="term-name">What is the frequency factor?</span></h2>
+<div class="body">
+<p>The autoperiod grid has equal steps in <a class="gl" href="glossary.html#term-frequency">frequency</a>, and the frequency factor, 1, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L54" rel="noopener"><code>config.R</code>, line 54</a>, scales the step: a smaller factor makes a finer grid. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L95" rel="noopener"><code>autoperiod_periods()</code>, line 95</a> passes it to astropy. It is read by the autoperiod grid and also by the second pass of the combined grid, which is the configured one. The benchmark of the first stage used the same factor, which is where the value comes from, and no reason for it is recorded (<a href="https://github.com/JohnGavin/tess-transit-search/issues/87" rel="noopener">the open issue</a>).</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/grid_loss.R, two_pass_search, line 200: a duplicate of the search</li>
+<li>R/period_grid.R, autoperiod_periods, line 98: this model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://docs.astropy.org/en/stable/timeseries/bls.html" rel="noopener">https://docs.astropy.org/en/stable/timeseries/bls.html</a></p>
+</article>
+<article class="term faq-item" id="models-setting-bls-period-grid">
+<h2><span class="term-name">Which grid is used?</span></h2>
+<div class="body">
+<p>The grid is twopass, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L64" rel="noopener"><code>config.R</code>, line 64</a> and chosen by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L119" rel="noopener"><code>search_periods()</code>, line 119</a> from the grids in the entry on grids. It was adopted by the rule that <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/0018-period-grid.md" rel="noopener">plan 0018</a> wrote before any result, and its second amendment records the run that passed it. The decision table reads ADOPT.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/period_grid.R, search_periods, line 120: this model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://arxiv.org/abs/1309.6003" rel="noopener">https://arxiv.org/abs/1309.6003</a></p>
+</article>
+<article class="term faq-item" id="models-setting-bls-grid-oversample">
+<h2><span class="term-name">What is the oversampling?</span></h2>
+<div class="body">
+<p>The <a class="gl" href="glossary.html#term-oversampling">oversampling</a> is 3, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L65" rel="noopener"><code>config.R</code>, line 65</a>: how many grid steps fit in the shift of a box by its own duration. A larger value makes the Ofir grid finer. It was fixed before any result, in <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/0018-period-grid.md" rel="noopener">plan 0018</a>, and the table of counts shows what it costs in periods.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/period_grid.R, ofir_periods, line 104: this model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://arxiv.org/abs/1309.6003" rel="noopener">https://arxiv.org/abs/1309.6003</a></p>
+</article>
+<article class="term faq-item" id="models-setting-bls-grid-density">
+<h2><span class="term-name">What is the star density of the grid?</span></h2>
+<div class="body">
+<p>The Ofir grid is sized for a transit of a star whose mean density is 1 times that of the Sun, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L66" rel="noopener"><code>config.R</code>, line 66</a> and used by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/period_grid.R#L25" rel="noopener"><code>ofir_q1()</code>, line 25</a>. It was fixed before any result, in <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/0018-period-grid.md" rel="noopener">plan 0018</a>, with its stated limit for denser stars.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/confirm.R, confirm_grid, line 190: a duplicate of the search</li>
+<li>R/period_grid.R, ofir_periods, line 104: this model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://arxiv.org/abs/1309.6003" rel="noopener">https://arxiv.org/abs/1309.6003</a></p>
+</article>
+<article class="term faq-item" id="models-setting-bls-objective">
+<h2><span class="term-name">What is the objective?</span></h2>
+<div class="body">
+<p>The score of a fit, the <a class="gl" href="glossary.html#term-objective">objective</a>, is snr, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L67" rel="noopener"><code>config.R</code>, line 67</a>: the <a class="gl" href="glossary.html#term-bls-power">BLS power</a> that astropy maximises is the depth of the box divided by its uncertainty, the <a class="gl" href="glossary.html#term-snr">SNR</a>. The value reaches astropy as the objective argument of its power method. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/0007-precompute-and-host.md" rel="noopener">plan 0007</a> names the signal-to-noise ratio as what is kept. No plan compares objectives, and no reason for the choice is recorded (<a href="https://github.com/JohnGavin/tess-transit-search/issues/87" rel="noopener">the open issue</a>).</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/bls.R, bls_search, line 29: this model</li>
+<li>R/confirm.R, confirm_spectrum, line 198: a duplicate of the search</li>
+<li>R/fold_sector.R, bls_spectrum, line 23: a duplicate of the search</li>
+<li>R/grid_loss.R, two_pass_search, line 196, 202: a duplicate of the search</li>
+<li>R/period_grid.R, twopass_periods, line 113: this model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://docs.astropy.org/en/stable/timeseries/bls.html" rel="noopener">https://docs.astropy.org/en/stable/timeseries/bls.html</a></p>
+</article>
+<article class="term faq-item" id="models-setting-bls-top-n">
+<h2><span class="term-name">How many peaks are kept?</span></h2>
+<div class="body">
+<p>The search keeps the highest 3 peaks of each star's peaks, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L68" rel="noopener"><code>config.R</code>, line 68</a>; <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bls.R#L8" rel="noopener"><code>pick_peaks()</code>, line 8</a> picks them. The number is the default of an argument of <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bls.R#L27" rel="noopener"><code>bls_search()</code>, line 27</a>, and some calls pass another number. These are all the calls that do, each classed by the registry; the check is PASS:</p>
+<ul>
+<li>R/search.R, search_one: The flipped light curve keeps one peak, a noise measurement.</li>
+<li>R/calibrate.R, inject_and_search: The injection run keeps the best peak only, to ask whether it is the injected period.</li>
+<li>R/flipped_tail.R, ft_flipped_events: The flipped-tail work keeps the best peak of a flipped light curve.</li>
+</ul>
+<p><a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/0007-precompute-and-host.md" rel="noopener">plan 0007</a> says to keep this number of peaks per star, and the positive control uses it; no reason for the number is recorded (<a href="https://github.com/JohnGavin/tess-transit-search/issues/87" rel="noopener">the open issue</a>).</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/bls.R, bls_search, line 27: this model</li>
+<li>R/signal_b.R, signal_b_peak, line 70: another model</li>
+<li>scripts/fold_sector6.R, prepared, line 77, 82: a duplicate of the search</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Peak_(geometry)" rel="noopener">https://en.wikipedia.org/wiki/Peak_(geometry)</a></p>
+</article>
+<article class="term faq-item" id="models-setting-peak-mask-frac">
+<h2><span class="term-name">What is the mask share?</span></h2>
+<div class="body">
+<p>After a peak is chosen, the periods within the share 0.02 of it, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L69" rel="noopener"><code>config.R</code>, line 69</a>, are masked, and so are the periods within the same share of its simple multiples, so that the next peak is not an alias of the first. The multiples are a constant of <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bls.R#L8" rel="noopener"><code>pick_peaks()</code>, line 8</a>: 1,2,0.5,3,1/3. For one period of the positive control, found at 3.182 days by the ofir grid, the windows are below; the check that <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bls.R#L8" rel="noopener"><code>pick_peaks()</code>, line 8</a> masks exactly the periods inside them is PASS. This illustrates the rule on that period and is not a result. No reason for the share or for the multiples is recorded (<a href="https://github.com/JohnGavin/tess-transit-search/issues/87" rel="noopener">the open issue</a>).</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Multiple of the period</th><th>Centre (days)</th><th>Lowest masked (days)</th><th>Highest masked (days)</th></tr></thead><tbody>
+<tr><td>    1</td><td>3.1822</td><td>3.1185</td><td>3.2458</td></tr>
+<tr><td>    2</td><td>6.3643</td><td> 6.237</td><td>6.4916</td></tr>
+<tr><td>  0.5</td><td>1.5911</td><td>1.5593</td><td>1.6229</td></tr>
+<tr><td>    3</td><td>9.5465</td><td>9.3556</td><td>9.7374</td></tr>
+<tr><td>0.3333</td><td>1.0607</td><td>1.0395</td><td>1.0819</td></tr>
+</tbody></table></div>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/bls.R, bls_search, line 30: this model</li>
+<li>R/signal_b.R, signal_b_peak, line 70: another model</li>
+<li>scripts/fold_sector6.R, prepared, line 77: a duplicate of the search</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Harmonic" rel="noopener">https://en.wikipedia.org/wiki/Harmonic</a></p>
+</article>
+<article class="term faq-item" id="models-box-constants">
+<h2><span class="term-name">Which constants are written in the code and not in the configuration?</span></h2>
+<div class="body">
+<p>Some values the search uses are written in the code and not in the configuration. Moving one would change a function that existing targets run, so they are registered where they are, and the check that every place holds the value its home holds is PASS. A place that is a separate tolerance is reported and may differ.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Constant</th><th>Value in the code</th><th>Places</th><th>Why</th></tr></thead><tbody>
+<tr><td>The window of the second pass, as a share of a period</td><td>0.05</td><td>4</td><td>Plan 0018's second amendment: a setting would change the hash of the search settings, so the window is a constant.</td></tr>
+<tr><td>The centres of the second pass</td><td>if (harmonics) c(best, best/2, 2 * best) else best</td><td>1</td><td>Plan 0018's amendments: where alternate transits fall in data gaps, a period and its double are the same data, so the second pass looks at both.</td></tr>
+<tr><td>The multiples of a chosen period that are masked</td><td>c(1, 2, 0.5, 3, 1/3)</td><td>2</td><td>Only the comment of the code says the multiples are the simple harmonics.</td></tr>
+<tr><td>The algorithm variant astropy is asked for</td><td>fast</td><td>5</td><td>The origin is the benchmark; no comparison of variants is read here as a decision.</td></tr>
+<tr><td>The seconds in a day, used by the Ofir grid</td><td>86400</td><td>1</td><td>A definition.</td></tr>
+<tr><td>The solar mass parameter, used by the Ofir grid</td><td>1.3271244e20</td><td>1</td><td>The nominal value of the IAU, stated in the comment of the code that holds it.</td></tr>
+<tr><td>The solar radius, used by the Ofir grid</td><td>6.957e8</td><td>1</td><td>The nominal value of the IAU, stated in the comment of the code that holds it.</td></tr>
+</tbody></table></div>
+<p>The window of the second pass is a code constant, 0.05, and 2 typed copies of it exist besides the home; the configuration's comment points at the home and does not type the value. The algorithm variant astropy is asked for is <code>fast</code>.</p>
+<ul>
+<li>R/period_grid.R, TWOPASS_WINDOW, line 80: 0.05 (home)</li>
+<li>R/grid_loss.R, refine_periods, line 179: 0.05 (copy)</li>
+<li>R/grid_loss.R, two_pass_search, line 192: 0.05 (copy)</li>
+<li>R/grid_loss.R, local_rel_step, line 54: 0.05 (separate)</li>
+<li>R/period_grid.R, twopass_union, line 85: if (harmonics) c(best, best/2, 2 * best) else best (home)</li>
+<li>R/bls.R, pick_peaks, line 8: c(1, 2, 0.5, 3, 1/3) (home)</li>
+<li>R/grid_loss.R, GRID_LOSS_RULE, line 7: c(1/3, 1/2, 2, 3) (copy)</li>
+<li>R/bls.R, bls_search, line 27: fast (home)</li>
+<li>R/period_grid.R, twopass_periods, line 111: fast (copy)</li>
+<li>R/confirm.R, confirm_spectrum, line 195: fast (copy)</li>
+<li>R/fold_sector.R, bls_spectrum, line 19: fast (copy)</li>
+<li>R/grid_loss.R, two_pass_search, line 192: fast (copy)</li>
+<li>R/period_grid.R, SECONDS_PER_DAY, line 19: 86400 (home)</li>
+<li>R/followup.R, GM_SUN_M3_S2, line 25: 1.3271244e20 (home)</li>
+<li>R/followup.R, R_SUN_M, line 26: 6.957e8 (home)</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Magic_number_(programming)" rel="noopener">https://en.wikipedia.org/wiki/Magic_number_(programming)</a></p>
+</article>
+<article class="term faq-item" id="models-box-rationale">
+<h2><span class="term-name">Which values have no recorded reason?</span></h2>
+<div class="body">
+<p>7 of the settings above and 2 of the constants have no recorded reason for their value. This page says so and does not invent a reason: for each of them what is recorded is an origin or a constraint, which its entry states. They are:</p>
+<ul>
+<li>the setting: box widths</li>
+<li>the setting: shortest period</li>
+<li>the setting: period ceiling</li>
+<li>the setting: frequency factor</li>
+<li>the setting: objective</li>
+<li>the setting: peaks kept</li>
+<li>the setting: mask share</li>
+<li>the constant: The multiples of a chosen period that are masked</li>
+<li>the constant: The algorithm variant astropy is asked for</li>
+</ul>
+<p>The grid, its oversampling and its density have a recorded decision. <a href="https://github.com/JohnGavin/tess-transit-search/issues/87" rel="noopener">the open issue</a> asks the owner to record a reason for each of the others or to accept the value as a default. No experiment is commissioned for any of them.</p>
+<p>The period ceiling and the box widths were changed by experiment, and their present values were not chosen as optima.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Hyperparameter_optimization" rel="noopener">https://en.wikipedia.org/wiki/Hyperparameter_optimization</a></p>
+</article>
+<article class="term faq-item" id="models-box-evidence">
+<h2><span class="term-name">Where do the tables of this page come from?</span></h2>
+<div class="body">
+<p>The plots and worked examples of this model are drawn from committed tables, each measured in a past stage or run and quoted as it was. Each has one home for its stage and plan, shown below.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Table</th><th>Stage</th><th>Plan</th><th>Why it is the basis</th></tr></thead><tbody>
+<tr><td>plans/period_grid_sizes.csv</td><td>period-grid</td><td>plans/0018-period-grid.md</td><td>trial periods per grid for a synthetic curve, five stars and the control, measured at the settings of plan 0018's run</td></tr>
+<tr><td>plans/period_grid_control.csv</td><td>period-grid</td><td>plans/0018-period-grid.md</td><td>the periods the positive control was found at on each grid, measured by plan 0018 before the two-pass grid existed</td></tr>
+<tr><td>plans/twopass_speed.csv</td><td>twopass-confirm, run twopass-1</td><td>plans/0018-period-grid.md</td><td>seconds per grid on six curves in plan 0018's second amendment, timed while another job loaded the machine</td></tr>
+<tr><td>plans/twopass_recovery.csv</td><td>twopass-confirm, run twopass-1</td><td>plans/0018-period-grid.md</td><td>injected signals recovered by each grid, on the original design and on a fresh one, as plan 0018's second amendment pre-registered</td></tr>
+<tr><td>plans/twopass_decision.csv</td><td>twopass-confirm, run twopass-1</td><td>plans/0018-period-grid.md</td><td>the state of each rule of plan 0018 and its outcome, written when run twopass-1 ended</td></tr>
+<tr><td>plans/duration_comparison.csv</td><td>1b</td><td>plans/0007-precompute-and-host.md</td><td>a summary of two stage 1b runs of the same 84 stars, one with the box widths up to the longest of the first run and one with longer widths</td></tr>
+<tr><td>plans/ceiling_comparison.csv</td><td>1b</td><td>plans/0007-precompute-and-host.md</td><td>one row for each of 84 stars, the best period in a run with the old ceiling and in a run with the present one</td></tr>
+</tbody></table></div>
+<p>These tables are frozen evidence: the pipeline does not rebuild them, and the script that wrote each is archived or was a recorded run that is not repeated. The check that no target writes them is PASS. They are:</p>
+<ul>
+<li>plans/ceiling_comparison.csv</li>
+<li>plans/duration_comparison.csv</li>
+<li>plans/period_grid_control.csv</li>
+<li>plans/period_grid_sizes.csv</li>
+<li>plans/twopass_decision.csv</li>
+<li>plans/twopass_recovery.csv</li>
+<li>plans/twopass_speed.csv</li>
 </ul>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Data_provenance" rel="noopener">https://en.wikipedia.org/wiki/Data_provenance</a></p>

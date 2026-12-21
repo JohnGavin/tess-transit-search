@@ -46,7 +46,7 @@ prep_fix_root <- function(env = parent.frame()) {
     }
   }
   rel <- function(dir, pattern) file.path(dir, list.files(file.path(project_root, dir), pattern = pattern))
-  cp(c(CONFIG_MODELS$yml, CONFIG_MODELS$config_file, unlist(prep_cfg()$tables), CONFIG_FLIPPED_TAIL$ft_files$thr_main, CONFIG_FLIPPED_TAIL$ft_files$thr_ccd,
+  cp(c(CONFIG_MODELS$yml, CONFIG_MODELS$config_file, unlist(prep_cfg()$tables), unlist(CONFIG_MODELS$models$box_search$tables), CONFIG_FLIPPED_TAIL$ft_files$thr_main, CONFIG_FLIPPED_TAIL$ft_files$thr_ccd,
        CONFIG_MODELS$windows, CONFIG_MODELS$conclusion, CONFIG_MODELS$limit_file, CONFIG_MODELS$params_file, CONFIG_MODELS$call_site_files, CONFIG_MODELS$code_files, # the first model's inputs
       
        rel("R", "\\.R$"), rel(".", "^_targets.*\\.R$"), rel("scripts", "\\.R$"), rel("dashboard/lib", "\\.js$")))

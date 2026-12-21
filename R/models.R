@@ -746,8 +746,11 @@ models_build_text <- function(root, cfg, config, fenv = globalenv()) {
   for (id in models_sub_ids(models)) {
     sub <- models_sub(models, id)
     sc <- models_sub_cfg(cfg, id)
-    v <- models_prep_values(models, id, config, cfg, root = root, fenv = fenv)
-    p <- c(p, models_prep_registry_problems(sub, config, sc, cfg, root = root, fenv = fenv), models_problems(sub, v), models_link_problems(models_code_links(sub, sc, root, config), root))
+    # each further model names its own builder and checker in CONFIG_MODELS; the second model's are the defaults
+    build <- get(if (is.null(sc$builder)) "models_prep_values" else sc$builder, envir = fenv, mode = "function")
+    check <- get(if (is.null(sc$checker)) "models_prep_registry_problems" else sc$checker, envir = fenv, mode = "function")
+    v <- build(models, id, config, cfg, root = root, fenv = fenv)
+    p <- c(p, check(sub, config, sc, cfg, root = root, fenv = fenv), models_problems(sub, v), models_link_problems(models_code_links(sub, sc, root, config), root))
     for (nm in names(v$plots)) p <- c(p, paste0(id, " plot ", nm, ": ", models_svg_problems(v$plots[[nm]]$svg, sc)))
     extra <- c(extra, models_sub_html(models, id, v))
   }

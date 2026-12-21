@@ -11,7 +11,7 @@ problems <- function(sub = prep_sub(), config = prep_fix_config(), root = projec
 
 test_that("0. the committed registry of the second model and the code agree: no problem", {
   expect_identical(problems(), character(0))
-  expect_identical(models_sub_ids(models_fix_models()), "search_prep")
+  expect_identical(models_sub_ids(models_fix_models()), c("search_prep", "box_search")) # plan 0048 added the third model
 })
 
 test_that("1. every formal of the preparation functions is classed; a planted formal, a gone formal and a bad class are problems", {

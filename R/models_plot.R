@@ -42,6 +42,11 @@ models_svg_marker <- function(x, y, condition, g) {
     return(paste0("<rect", models_svg_attr(x = models_svg_num(x - side), y = models_svg_num(y - side), width = models_svg_num(side * 2),
                                            height = models_svg_num(side * 2), class = cls), "/>"))
   }
+  if (identical(shape, "triangle")) { # a fourth shape, for the line plot of plan 0048 (four series)
+    pts <- paste(c(paste(models_svg_num(x), models_svg_num(y - r)), paste(models_svg_num(x + r), models_svg_num(y + r)),
+                   paste(models_svg_num(x - r), models_svg_num(y + r))), collapse = " ")
+    return(paste0("<polygon", models_svg_attr(points = pts, class = cls), "/>"))
+  }
   pts <- paste(c(paste(models_svg_num(x), models_svg_num(y - r)), paste(models_svg_num(x + r), models_svg_num(y)),
                  paste(models_svg_num(x), models_svg_num(y + r)), paste(models_svg_num(x - r), models_svg_num(y))), collapse = " ")
   paste0("<polygon", models_svg_attr(points = pts, class = cls), "/>")
@@ -174,7 +179,7 @@ models_svg_empty <- function(name, title, g) {
 }
 
 # `panels`: a list of list(ylab, x, series = list(<label> = y values)), stacked from the top, with the same x axis. `mark`: the configured value of x,
-# drawn as a dashed line through every panel with `mark_label`. Each series has a colour class, a shape and a line.
+# drawn as a dashed line through every panel with `mark_label` (NULL: no mark, for a plot with no configured x). Each series has a colour class, a shape and a line.
 models_svg_line_plot <- function(panels, mark, mark_label, xlab, g, name, title, desc) {
   if (length(panels) == 0L) {
     return(models_svg_empty(name, title, g))
@@ -218,9 +223,12 @@ models_svg_line_plot <- function(panels, mark, mark_label, xlab, g, name, title,
     out <- c(out, models_svg_line(px(xt$at[i]), y0, px(xt$at[i]), y0 + g$tick_len, class = "l-muted axis"),
              models_svg_text(px(xt$at[i]), y0 + g$tick_len + g$gap * 2, xt$text[i], `text-anchor` = "middle", class = "s-label tick"))
   }
-  out <- c(out, models_svg_text((g$left + g$width - g$right) / 2, g$height - g$gap, xlab, `text-anchor` = "middle"),
-           models_svg_line(px(mark), g$top, px(mark), y0, class = "l-secondary", `stroke-dasharray` = g$tick_len),
-           models_svg_text(px(mark) + g$gap, g$top + g$point_r, mark_label, `text-anchor` = "start"), models_svg_key(labels, g2))
+  out <- c(out, models_svg_text((g$left + g$width - g$right) / 2, g$height - g$gap, xlab, `text-anchor` = "middle"))
+  if (!is.null(mark)) {
+    out <- c(out, models_svg_line(px(mark), g$top, px(mark), y0, class = "l-secondary", `stroke-dasharray` = g$tick_len),
+             models_svg_text(px(mark) + g$gap, g$top + g$point_r, mark_label, `text-anchor` = "start"))
+  }
+  out <- c(out, models_svg_key(labels, g2))
   models_svg_wrap(name, title, desc, paste(out, collapse = ""), g)
 }
 
