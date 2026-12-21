@@ -10,8 +10,7 @@
 - `README.md` re-rendered (plans count and version).
 
 ### Known Limitations
-- Plan only: nothing was built, run or fetched, and the plan has not yet been reviewed. Seven of the ten settings have no recorded rationale for their value; the plan says so and does not invent one.
-- `README.md` still says version 0.1.22 (it is re-rendered by the build, not by this change).
+- Plan only: nothing was built, run or fetched. Seven of the ten settings have no recorded rationale for their value; the plan says so and does not invent one.
 
 ## 2026-12-21 (record_min_binned.R reports why a store read failed; roborev 17817)
 
