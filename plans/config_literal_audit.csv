@@ -55,4 +55,4 @@
 "scripts/archive/extrapolate_ccd.R",33,"plans/ccd_slice_selection.csv","pilot_selection_csv","n_pool <- utils::read.csv(""plans/ccd_slice_selection.csv"")$n_unanimous[1]"
 "scripts/archive/select_ccd.R",53,"plans/ccd_slice_selection.csv","pilot_selection_csv","utils::write.csv(sel, ""plans/ccd_slice_selection.csv"", row.names = FALSE)"
 "scripts/archive/storage_1c.R",9,"98304L","hf_row_group","ROW_GROUP <- 98304L # 48 x 2,048-row DuckDB vectors; the one size used throughout"
-"scripts/confirm_twopass.R",277,"7","faq_quantile_type","q99 <- function(x) stats::quantile(x, 0.99, names = FALSE, type = 7)"
+"scripts/archive/confirm_twopass.R",277,"7","faq_quantile_type","q99 <- function(x) stats::quantile(x, 0.99, names = FALSE, type = 7)"
