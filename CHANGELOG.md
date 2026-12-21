@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-21 (record_min_binned.R reports why a store read failed; roborev 17817)
+
+### Completed
+- `scripts/record_min_binned.R`: `rd()` still returns NULL when a target cannot be read from the store, so the control rows stay INDETERMINATE, but it now prints the target name and the error first. It was a silent `tryCatch`.
+- `VERSION` 0.1.22 to 0.1.23 (patch).
+- roborev triage: 16500 (high, plan 0037 note) closed. Every claim of the note was checked on main and is now in the code (landed in 8e1f34f and e21bd66, after the review). 17616 (high, plan 0045) closed. The shipped Models page already recomputes only the box-limited case, states the box cut and the floor of one point, and checks a declared registry. `float_tol` is left out of the registry as a numeric tolerance, a judgement recorded on the job. 17817 (low) stays open until this PR merges.
+
+### Known Limitations
+- The changed script was parse-checked only; it was not run (it needs the targets store), and the test suite was not run locally (CI `tests` passed on the PR).
+
 ## 2026-12-20 (dashboard artifact version 8; session end)
 
 ### Completed
