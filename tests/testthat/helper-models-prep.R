@@ -46,7 +46,7 @@ prep_fix_root <- function(env = parent.frame()) {
     }
   }
   rel <- function(dir, pattern) file.path(dir, list.files(file.path(project_root, dir), pattern = pattern))
-  cp(c(CONFIG_MODELS$yml, CONFIG_MODELS$config_file, unlist(prep_cfg()$tables), CONFIG_FLIPPED_TAIL$ft_files$thr_main, CONFIG_FLIPPED_TAIL$ft_files$thr_ccd,
+  cp(c(CONFIG_MODELS$yml, CONFIG_MODELS$config_file, unlist(prep_cfg()$tables), unlist(CONFIG_MODELS$models$box_search$tables), CONFIG_FLIPPED_TAIL$ft_files$thr_main, CONFIG_FLIPPED_TAIL$ft_files$thr_ccd,
        CONFIG_MODELS$windows, CONFIG_MODELS$conclusion, CONFIG_MODELS$limit_file, CONFIG_MODELS$params_file, CONFIG_MODELS$call_site_files, CONFIG_MODELS$code_files, # the first model's inputs
       
        rel("R", "\\.R$"), rel(".", "^_targets.*\\.R$"), rel("scripts", "\\.R$"), rel("dashboard/lib", "\\.js$")))
@@ -70,3 +70,10 @@ prep_fix_edit <- function(root, file, f) {
 # A link of an asteroid block to config.R names a line of that file; the line moves when config.R gains a line above it, which is not a change of
 # the block (the link tests check each line against config.R itself). The guard compares the blocks with the line numbers left out.
 models_fix_norm_lines <- function(x) gsub("config\\.R#L[0-9]+", "config.R#L0", gsub("(config\\.R</code>, line )[0-9]+", "\\10", x))
+
+# The saved blocks of the second model: list of the articles by id, read from tests/testthat/fixtures/models_search_prep/ (made from the page
+# as built at fd68256, before plan 0048's slice, so the test can go red on any machine after merge).
+models_fix_prep_blocks <- function(dir = file.path(project_root, "tests", "testthat", "fixtures", "models_search_prep")) {
+  files <- list.files(dir, pattern = "\\.html$", full.names = TRUE)
+  stats::setNames(lapply(files, models_fix_read_utf8), sub("\\.html$", "", basename(files)))
+}

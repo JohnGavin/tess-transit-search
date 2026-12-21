@@ -568,6 +568,86 @@ terms:
       - {label: "Kovacs et al. 2002, the BLS paper", url: "https://arxiv.org/abs/astro-ph/0206099"}
     see_also: [snr, peak-rank, astropy]
 
+  - id: box
+    term: Box
+    category: Search method
+    short: "The flat-bottomed dip the search fits to a light curve: a depth, a width and a time."
+    body: |
+      A transit is modelled as a box: the brightness drops by a fixed depth for a fixed width and then returns. The [BLS](#term-bls) search fits a box at every [trial period](#term-trial-period) and every width it is given.
+    links:
+      - {label: "Wikipedia: Box least squares", url: "https://en.wikipedia.org/wiki/Box_least_squares"}
+    see_also: [bls, duration]
+
+  - id: trial-period
+    term: Trial period
+    category: Search method
+    short: "One of the periods at which the search fits a box and scores the fit."
+    body: |
+      The search does not try every possible period. It tries a list of them, the [period grid](#term-period-grid), and keeps the periods at which the score is highest.
+    links:
+      - {label: "Wikipedia: Orbital period", url: "https://en.wikipedia.org/wiki/Orbital_period"}
+    see_also: [period-grid, bls]
+
+  - id: period-grid
+    term: Period grid
+    category: Search method
+    short: "The list of trial periods the search tries."
+    body: |
+      A finer grid misses fewer signals and costs more time. The pipeline can build the grid in three ways, and the Models page explains each.
+    links:
+      - {label: "astropy: Box Least Squares", url: "https://docs.astropy.org/en/stable/timeseries/bls.html"}
+    see_also: [trial-period, oversampling, frequency]
+
+  - id: oversampling
+    term: Oversampling
+    category: Search method
+    short: "How many grid steps fit in the shift of a box by its own width: a larger value makes a finer grid."
+    body: |
+      Over a long light curve, a small change in the period moves the last transit by a lot. The grid must step finely enough that a box still covers the transit, and the oversampling says how finely.
+    links:
+      - {label: "Ofir 2014, the grid this follows", url: "https://arxiv.org/abs/1309.6003"}
+    see_also: [period-grid, baseline]
+
+  - id: baseline
+    term: Baseline
+    category: Search method
+    short: "The length of a light curve in days, from its first time to its last."
+    body: |
+      The longer the baseline, the more finely the search must step in period, because a small error in the period adds up over many transits.
+    links:
+      - {label: "Wikipedia: Light curve", url: "https://en.wikipedia.org/wiki/Light_curve"}
+    see_also: [period-grid, light-curve]
+
+  - id: frequency
+    term: Frequency
+    category: Search method
+    short: "The reciprocal of the period: how many cycles there are in a day."
+    body: |
+      The autoperiod grid takes equal steps in frequency, not in period, so it is finer at long periods than a grid with equal steps in period would be.
+    links:
+      - {label: "Wikipedia: Frequency", url: "https://en.wikipedia.org/wiki/Frequency"}
+    see_also: [period, period-grid]
+
+  - id: objective
+    term: Objective
+    category: Search method
+    short: "The score the search maximises when it compares boxes."
+    body: |
+      The pipeline asks astropy for the signal-to-noise objective, so the [BLS power](#term-bls-power) of a box is its depth divided by the uncertainty of that depth.
+    links:
+      - {label: "astropy: Box Least Squares", url: "https://docs.astropy.org/en/stable/timeseries/bls.html"}
+    see_also: [bls-power, snr]
+
+  - id: bls-power
+    term: BLS power
+    category: Search method
+    short: "The score of the best box at one trial period."
+    body: |
+      The search computes the power at every [trial period](#term-trial-period) and picks the highest peaks. With the signal-to-noise objective the power is the [SNR](#term-snr) of the depth.
+    links:
+      - {label: "astropy: Box Least Squares", url: "https://docs.astropy.org/en/stable/timeseries/bls.html"}
+    see_also: [objective, bls, snr]
+
   - id: snr
     term: SNR
     aka: Signal-to-noise ratio

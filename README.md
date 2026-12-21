@@ -32,7 +32,7 @@ Issues](https://github.com/JohnGavin/tess-transit-search/issues), the
 numbered plans and their evidence tables are in [plans/](plans/), and
 what changed last is at the top of [CHANGELOG.md](CHANGELOG.md).
 
-Version: 0.1.24 (the `VERSION` file is its only home).
+Version: 0.1.25 (the `VERSION` file is its only home).
 
 ## Installation / setup with Nix
 
@@ -193,7 +193,7 @@ tracked files below each folder.
 
     .claude/  (1 file)
     .github/  (6 files)
-    R/  (98 files)
+    R/  (99 files)
     bench/  (1 file)
     browser/  (1 file)
     controls/  (1 file)
@@ -206,7 +206,7 @@ tracked files below each folder.
     plans/  (331 files)
     quiz/  (3 files)
     scripts/  (97 files)
-    tests/  (233 files)
+    tests/  (250 files)
     .Rprofile
     .gitignore
     CHANGELOG.md

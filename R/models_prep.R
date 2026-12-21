@@ -10,9 +10,9 @@
 # No function here reads the global CONFIG: the lists come in as arguments (`config`: the lists named by CONFIG_MODELS and its models).
 
 MODELS_PREP_CLASSES <- c("setting", "data", "derived", "tolerance", "settings_list") # the first model's four classes and the whole settings list
-MODELS_READER_CLASSES <- c("this_model", "another_model", "duplicate_preparation", "not_a_read")
+MODELS_READER_CLASSES <- c("this_model", "another_model", "duplicate_preparation", "duplicate_search", "not_a_read")
 MODELS_READER_LABELS <- c(this_model = "this model", another_model = "another model", duplicate_preparation = "a duplicate of the preparation",
-                          not_a_read = "not a read of the setting")
+                          duplicate_search = "a duplicate of the search", not_a_read = "not a read of the setting")
 
 # The parse of a file (the expressions with their source, and the parse data), remembered by the file's content so a scan that visits the same
 # files many times parses each once and a changed file is parsed again.
@@ -126,6 +126,13 @@ models_cfg_reads <- function(path, fn, formal) {
     if (hname %in% c("[[", "[") && length(e) >= 3L && is_formal(e[[2L]])) {
       if (is.character(e[[3L]])) keys <<- c(keys, e[[3L]]) else dyn <<- dyn + 1L
       return(invisible())
+    }
+    if (identical(hname, "function") && length(e) >= 2L && is.pairlist(e[[2L]])) {
+      # the default of a formal is code too (plans/0048, F6): `top_n = cfg$bls_top_n` reads a key of the whole list
+      fm <- e[[2L]]
+      for (i in seq_along(fm)) {
+        if (!identical(fm[[i]], quote(expr = )) && is.call(fm[[i]])) walk(fm[[i]])
+      }
     }
     parts <- as.list(e)
     for (i in seq_along(parts)[-1L]) { # an empty argument (x[, i]) is skipped without being evaluated
@@ -802,9 +809,17 @@ models_sub_html <- function(models, id, values) {
 
 # The words of the whole file that carry a typed number: the first model's and each further model's (F14). `where` names the model.
 models_typed_numbers <- function(models) {
-  one <- faq_typed_numbers(models_as_faq(models), models$number_allow)
+  # the placeholders are normalised first, so that the name in `{{code:ofir_q1}}` is not read as the digit it holds (plans/0048)
+  plain <- function(f) {
+    f$questions <- lapply(f$questions, function(q) {
+      q$answer <- models_normalise(q$answer)
+      q
+    })
+    f
+  }
+  one <- faq_typed_numbers(plain(models_as_faq(models)), models$number_allow)
   for (id in models_sub_ids(models)) {
-    t <- faq_typed_numbers(models_as_faq(models_sub(models, id)), models$number_allow)
+    t <- faq_typed_numbers(plain(models_as_faq(models_sub(models, id))), models$number_allow)
     if (nrow(t) > 0L) one <- rbind(one, data.frame(where = paste0(id, ": ", t$where), text = t$text, stringsAsFactors = FALSE))
   }
   one

@@ -542,7 +542,7 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <div class="tablist" role="tablist" aria-label="Categories">
 <button type="button" class="tab" role="tab" id="gl-1-tab" aria-controls="gl-1-panel" aria-selected="true" tabindex="0">Catalogues and archives <span class="tab-count">17</span></button>
 <button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">16</span></button>
-<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">17</span></button>
+<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">25</span></button>
 <button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">13</span></button>
 <button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">19</span></button>
 <button type="button" class="tab" role="tab" id="gl-6-tab" aria-controls="gl-6-panel" aria-selected="false" tabindex="-1">Formulas (worked examples) <span class="tab-count">9</span></button>
@@ -978,6 +978,78 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://docs.astropy.org/en/stable/timeseries/bls.html" rel="noopener">astropy: Box Least Squares</a> &middot; <a href="https://arxiv.org/abs/astro-ph/0206099" rel="noopener">Kovacs et al. 2002, the BLS paper</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-snr">SNR</a>, <a class="gl" href="#term-peak-rank">Peak and rank</a>, <a class="gl" href="#term-astropy">astropy</a></p>
+</article>
+<article class="term" id="term-box">
+<h3><span class="term-name">Box</span> <a class="permalink" href="#term-box" aria-label="Link to Box">#</a></h3>
+<p class="short">The flat-bottomed dip the search fits to a light curve: a depth, a width and a time.</p>
+<div class="body">
+<p>A transit is modelled as a box: the brightness drops by a fixed depth for a fixed width and then returns. The <a class="gl" href="#term-bls">BLS</a> search fits a box at every <a class="gl" href="#term-trial-period">trial period</a> and every width it is given.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Box_least_squares" rel="noopener">Wikipedia: Box least squares</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-bls">BLS</a>, <a class="gl" href="#term-duration">Duration</a></p>
+</article>
+<article class="term" id="term-trial-period">
+<h3><span class="term-name">Trial period</span> <a class="permalink" href="#term-trial-period" aria-label="Link to Trial period">#</a></h3>
+<p class="short">One of the periods at which the search fits a box and scores the fit.</p>
+<div class="body">
+<p>The search does not try every possible period. It tries a list of them, the <a class="gl" href="#term-period-grid">period grid</a>, and keeps the periods at which the score is highest.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Orbital_period" rel="noopener">Wikipedia: Orbital period</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-period-grid">Period grid</a>, <a class="gl" href="#term-bls">BLS</a></p>
+</article>
+<article class="term" id="term-period-grid">
+<h3><span class="term-name">Period grid</span> <a class="permalink" href="#term-period-grid" aria-label="Link to Period grid">#</a></h3>
+<p class="short">The list of trial periods the search tries.</p>
+<div class="body">
+<p>A finer grid misses fewer signals and costs more time. The pipeline can build the grid in three ways, and the Models page explains each.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://docs.astropy.org/en/stable/timeseries/bls.html" rel="noopener">astropy: Box Least Squares</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-trial-period">Trial period</a>, <a class="gl" href="#term-oversampling">Oversampling</a>, <a class="gl" href="#term-frequency">Frequency</a></p>
+</article>
+<article class="term" id="term-oversampling">
+<h3><span class="term-name">Oversampling</span> <a class="permalink" href="#term-oversampling" aria-label="Link to Oversampling">#</a></h3>
+<p class="short">How many grid steps fit in the shift of a box by its own width: a larger value makes a finer grid.</p>
+<div class="body">
+<p>Over a long light curve, a small change in the period moves the last transit by a lot. The grid must step finely enough that a box still covers the transit, and the oversampling says how finely.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://arxiv.org/abs/1309.6003" rel="noopener">Ofir 2014, the grid this follows</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-period-grid">Period grid</a>, <a class="gl" href="#term-baseline">Baseline</a></p>
+</article>
+<article class="term" id="term-baseline">
+<h3><span class="term-name">Baseline</span> <a class="permalink" href="#term-baseline" aria-label="Link to Baseline">#</a></h3>
+<p class="short">The length of a light curve in days, from its first time to its last.</p>
+<div class="body">
+<p>The longer the baseline, the more finely the search must step in period, because a small error in the period adds up over many transits.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Light_curve" rel="noopener">Wikipedia: Light curve</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-period-grid">Period grid</a>, <a class="gl" href="#term-light-curve">Light curve</a></p>
+</article>
+<article class="term" id="term-frequency">
+<h3><span class="term-name">Frequency</span> <a class="permalink" href="#term-frequency" aria-label="Link to Frequency">#</a></h3>
+<p class="short">The reciprocal of the period: how many cycles there are in a day.</p>
+<div class="body">
+<p>The autoperiod grid takes equal steps in frequency, not in period, so it is finer at long periods than a grid with equal steps in period would be.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Frequency" rel="noopener">Wikipedia: Frequency</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-period">Period</a>, <a class="gl" href="#term-period-grid">Period grid</a></p>
+</article>
+<article class="term" id="term-objective">
+<h3><span class="term-name">Objective</span> <a class="permalink" href="#term-objective" aria-label="Link to Objective">#</a></h3>
+<p class="short">The score the search maximises when it compares boxes.</p>
+<div class="body">
+<p>The pipeline asks astropy for the signal-to-noise objective, so the <a class="gl" href="#term-bls-power">BLS power</a> of a box is its depth divided by the uncertainty of that depth.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://docs.astropy.org/en/stable/timeseries/bls.html" rel="noopener">astropy: Box Least Squares</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-bls-power">BLS power</a>, <a class="gl" href="#term-snr">SNR</a></p>
+</article>
+<article class="term" id="term-bls-power">
+<h3><span class="term-name">BLS power</span> <a class="permalink" href="#term-bls-power" aria-label="Link to BLS power">#</a></h3>
+<p class="short">The score of the best box at one trial period.</p>
+<div class="body">
+<p>The search computes the power at every <a class="gl" href="#term-trial-period">trial period</a> and picks the highest peaks. With the signal-to-noise objective the power is the <a class="gl" href="#term-snr">SNR</a> of the depth.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://docs.astropy.org/en/stable/timeseries/bls.html" rel="noopener">astropy: Box Least Squares</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-objective">Objective</a>, <a class="gl" href="#term-bls">BLS</a>, <a class="gl" href="#term-snr">SNR</a></p>
 </article>
 <article class="term" id="term-snr">
 <h3><span class="term-name">SNR</span> <a class="permalink" href="#term-snr" aria-label="Link to SNR">#</a></h3>
@@ -2252,6 +2324,94 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
         {
           "label": "Kovacs et al. 2002, the BLS paper",
           "url": "https://arxiv.org/abs/astro-ph/0206099"
+        }
+      ]
+    },
+    "box": {
+      "term": "Box",
+      "category": "Search method",
+      "short": "The flat-bottomed dip the search fits to a light curve: a depth, a width and a time.",
+      "links": [
+        {
+          "label": "Wikipedia: Box least squares",
+          "url": "https://en.wikipedia.org/wiki/Box_least_squares"
+        }
+      ]
+    },
+    "trial-period": {
+      "term": "Trial period",
+      "category": "Search method",
+      "short": "One of the periods at which the search fits a box and scores the fit.",
+      "links": [
+        {
+          "label": "Wikipedia: Orbital period",
+          "url": "https://en.wikipedia.org/wiki/Orbital_period"
+        }
+      ]
+    },
+    "period-grid": {
+      "term": "Period grid",
+      "category": "Search method",
+      "short": "The list of trial periods the search tries.",
+      "links": [
+        {
+          "label": "astropy: Box Least Squares",
+          "url": "https://docs.astropy.org/en/stable/timeseries/bls.html"
+        }
+      ]
+    },
+    "oversampling": {
+      "term": "Oversampling",
+      "category": "Search method",
+      "short": "How many grid steps fit in the shift of a box by its own width: a larger value makes a finer grid.",
+      "links": [
+        {
+          "label": "Ofir 2014, the grid this follows",
+          "url": "https://arxiv.org/abs/1309.6003"
+        }
+      ]
+    },
+    "baseline": {
+      "term": "Baseline",
+      "category": "Search method",
+      "short": "The length of a light curve in days, from its first time to its last.",
+      "links": [
+        {
+          "label": "Wikipedia: Light curve",
+          "url": "https://en.wikipedia.org/wiki/Light_curve"
+        }
+      ]
+    },
+    "frequency": {
+      "term": "Frequency",
+      "category": "Search method",
+      "short": "The reciprocal of the period: how many cycles there are in a day.",
+      "links": [
+        {
+          "label": "Wikipedia: Frequency",
+          "url": "https://en.wikipedia.org/wiki/Frequency"
+        }
+      ]
+    },
+    "objective": {
+      "term": "Objective",
+      "category": "Search method",
+      "short": "The score the search maximises when it compares boxes.",
+      "links": [
+        {
+          "label": "astropy: Box Least Squares",
+          "url": "https://docs.astropy.org/en/stable/timeseries/bls.html"
+        }
+      ]
+    },
+    "bls-power": {
+      "term": "BLS power",
+      "category": "Search method",
+      "short": "The score of the best box at one trial period.",
+      "links": [
+        {
+          "label": "astropy: Box Least Squares",
+          "url": "https://docs.astropy.org/en/stable/timeseries/bls.html"
         }
       ]
     },

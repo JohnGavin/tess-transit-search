@@ -85,8 +85,8 @@ test_that("8. the page holds both models, in order, with the asteroid blocks unc
   for (id in names(fx$articles)) expect_identical(models_fix_norm_lines(parts$articles[[id]]), models_fix_norm_lines(fx$articles[[id]]), info = id)
   sub_ids <- vapply(sub()$questions, function(q) q$id, character(1))
   expect_true(all(sub_ids %in% names(parts$articles)))
-  expect_identical(names(parts$articles), c(vapply(mm$questions, function(q) q$id, character(1)), sub_ids)) # the asteroid model first, in its own order, then the second
-  expect_identical(lengths(regmatches(a, gregexpr("<svg ", a, fixed = TRUE))), 4L)
+  expect_identical(names(parts$articles), c(vapply(mm$questions, function(q) q$id, character(1)), sub_ids, box_ids())) # the asteroid model first, in its own order, then the second, then the box model (plan 0048)
+  expect_identical(lengths(regmatches(a, gregexpr("<svg ", a, fixed = TRUE))), 7L) # four of the first two models and the box model's three
   expect_false(grepl("{{", a, fixed = TRUE))
   expect_false(grepl("NA</td>|>NA<| NaN|not determined", a))
   expect_false(grepl("one model", parts$scope))
@@ -111,7 +111,7 @@ test_that("8. the committed page is what the committed inputs build (build_model
   r <- models_check_files(project_root, CONFIG_MODELS, prep_fix_config())
   expect_identical(r$code, 0L, info = r$message)
   txt <- models_fix_read_utf8(file.path(project_root, CONFIG_MODELS$page))
-  expect_identical(lengths(regmatches(txt, gregexpr("<svg ", txt, fixed = TRUE))), 4L)
+  expect_identical(lengths(regmatches(txt, gregexpr("<svg ", txt, fixed = TRUE))), 7L)
   skip_if(!nzchar(Sys.which("Rscript")), "no Rscript")
   out <- suppressWarnings(system2("Rscript", c("--vanilla", shQuote(file.path(project_root, "scripts", "build_models.R")), "--check"), stdout = TRUE, stderr = TRUE))
   expect_null(attr(out, "status"), info = paste(out, collapse = "\n"))

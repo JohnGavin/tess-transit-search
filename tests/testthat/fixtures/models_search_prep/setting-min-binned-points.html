@@ -1,0 +1,35 @@
+<article class="term faq-item" id="models-setting-min-binned-points">
+<h2><span class="term-name">What is the fewest points a star needs?</span></h2>
+<div class="body">
+<p>A star whose prepared <a class="gl" href="glossary.html#term-light-curve">light curve</a> has fewer than 200 binned points is not searched, and the search records it as having too few points. The value is set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L24" rel="noopener"><code>config.R</code>, line 24</a> and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/search.R#L31" rel="noopener"><code>search_one()</code>, line 31</a> applies it after the preparation.</p>
+<p>In time, the minimum is 1.39 days of <a class="gl" href="glossary.html#term-light-curve">light curve</a> with no empty bin when the <a class="gl" href="glossary.html#term-cadence">cadence</a> is no longer than the <a class="gl" href="glossary.html#term-bin-width">bin width</a>, because <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/bin.R#L79" rel="noopener"><code>bin_lightcurve()</code>, line 79</a> keeps one point for each non-empty bin. When the cadence is longer than the bin, each binned point is one cadence, so the minimum is 4.17 days at the longest cadence measured here, 1,800 seconds. The minimum is not rescaled by cadence: <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/other_years.R#L186" rel="noopener"><code>scale_search_cfg()</code>, line 186</a> rescales only the shortest <a class="gl" href="glossary.html#term-segment">segment</a>.</p>
+<p>What the value does to the stars that were searched is measured by code from the output of each run, with the stage it was measured on and the checksum of its input, in the committed table named in the evidence entry of this page. A star that stopped before this check, for lack of data or of good rows, is not affected by the value. The runs are:</p>
+<ul>
+<li>Stage 1c, the main run (stage 1c): 821 of 1,000 stars reached the check, 179 stopped before it and 0 were excluded by it; the fewest searched has 930 points, so any value from 1 to 930 gives the same search.</li>
+<li>CCD search (stage ccd_search): 35,039 of 35,039 stars reached the check, 0 stopped before it and 0 were excluded by it; the fewest searched has 919 points, so any value from 1 to 919 gives the same search.</li>
+<li>Fresh sector 6 (stage confirm_fresh): 998 of 1,000 stars reached the check, 2 stopped before it and 0 were excluded by it; the fewest searched has 381 points, so any value from 1 to 381 gives the same search.</li>
+<li>Fresh sector 32 (stage confirm_fresh): 999 of 1,000 stars reached the check, 1 stopped before it and 0 were excluded by it; the fewest searched has 2,319 points, so any value from 1 to 2,319 gives the same search.</li>
+<li>Control star, sector 6 (2018), settings unchanged (stage other_years): the segment rule left 0 cadences and the preparation 0 binned points; the star was excluded.</li>
+<li>Control star, sector 6 (2018), segment minimum scaled (stage other_years): the segment rule left 824 cadences and the preparation 761 binned points; the star was searched.</li>
+<li>Sector 110 (stage b110): not checked: no output of the Sector 110 run (R/b110.R) was present locally when this table was written.</li>
+</ul>
+<p>In every run of a whole set of stars no star was excluded by the minimum, so any value from the lowest possible up to 381 binned points, the fewest points among the stars that were searched, would have searched exactly the stars that were searched, and so given the same results. The configured value is inside that range, and the check of that is PASS.</p>
+<p>The one star the minimum is recorded as excluding is the control star's <a class="gl" href="glossary.html#term-sector">sector</a> 6 (2018), searched with the settings unchanged. The code recomputed its preparation: the segment rule left 0 cadences, so the preparation left 0 binned points, and the star would be excluded at any positive value of this setting. It was the segment minimum that removed it, not this setting: scaled to the cadence of that sector with <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/other_years.R#L186" rel="noopener"><code>scale_search_cfg()</code>, line 186</a>, the star keeps 761 binned points and is searched.</p>
+<p>No plan and no comment in the configuration records why this value was first chosen. This page does not invent a reason: it shows what the value does. On this evidence the owner accepted the value as it is, and the decision is recorded in the comment beside it at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L24" rel="noopener"><code>config.R</code>, line 24</a>.</p>
+<p>The value is read at these places:</p>
+<ul>
+<li>R/b110.R, b110_stats_one, line 203: another model</li>
+<li>R/b110.R, b110_b_stat, line 377, 378: another model</li>
+<li>R/b110.R, b110_outcome, line 490, 491: another model</li>
+<li>R/confirm.R, confirm_stats_one, line 303: a duplicate of the preparation</li>
+<li>R/confirm_fresh.R, confirm_fresh_prep_one, line 153, 154: a duplicate of the preparation</li>
+<li>R/confirm_fresh.R, confirm_fresh_stats_one, line 295: a duplicate of the preparation</li>
+<li>R/min_binned.R, min_binned_control_row, line 126, 141, 148: another model</li>
+<li>R/search.R, search_one, line 43: this model</li>
+<li>R/transit_timing.R, timing_prepare_sector, line 374: a duplicate of the preparation</li>
+<li>R/vetting.R, flipped_signals_one, line 42: a duplicate of the preparation</li>
+<li>scripts/record_min_binned.R, tab, line 60: another model</li>
+</ul>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Data_binning" rel="noopener">https://en.wikipedia.org/wiki/Data_binning</a></p>
+</article>

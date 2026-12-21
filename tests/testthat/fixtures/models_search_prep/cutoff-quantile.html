@@ -1,0 +1,27 @@
+<article class="term faq-item" id="models-cutoff-quantile">
+<h2><span class="term-name">Which probability decides the cutoff, and where is that written?</span></h2>
+<div class="body">
+<p>The probability that decides is 0.99, so the quantile of the table that decides is flipped_q99. This is a literal in the code, not a setting, and it is not moved into the configuration here: moving it would change a function that existing targets run. It is held at each of these places, and the check that they all hold the same value is PASS:</p>
+<ul>
+<li>R/calibrate.R, threshold_table, line 187: 0.99</li>
+<li>R/calibrate.R, threshold_table, line 188: 0.999</li>
+<li>R/calibrate.R, threshold_by_camera, line 216: 0.99, 0.999</li>
+<li>R/vetting.R, vetting_cutoff, line 112: 0.99</li>
+</ul>
+<p>Both 0.99 and the probability above it are among the configured probabilities, so that matching them cannot silently find nothing: PASS.</p>
+<p>The choice is also a name. Every place that selects the quantile by name, in the code, the scripts, the words of this page and the dashboard's JavaScript, is found by a search and must select the name that <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L171" rel="noopener"><code>quantile_label()</code>, line 171</a> builds from the deciding probability; 41 places in 9 files do, and the check is PASS:</p>
+<ul>
+<li>R/calibrate.R: n_real_above_flipped_q99, n_real_above_global_q99</li>
+<li>R/ccd_search.R: n_real_above_flipped_q99, share_real_above_flipped_q99, flipped_q99</li>
+<li>R/flipped_evidence.R: flipped_q99</li>
+<li>R/variable_flag.R: flipped_q99</li>
+<li>R/vetting.R: flipped_q99</li>
+<li>dashboard/lib/charts-common.js: flipped_q99</li>
+<li>dashboard/lib/charts-sector.js: n_real_above_flipped_q99</li>
+<li>models/models.yml: flipped_q99</li>
+<li>scripts/record_ccd_search.R: flipped_q99, n_real_above_flipped_q99</li>
+</ul>
+<p>The cutoff of the vetting rule is computed by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/vetting.R#L112" rel="noopener"><code>vetting_cutoff()</code>, line 112</a> with the same probability.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Quantile" rel="noopener">https://en.wikipedia.org/wiki/Quantile</a></p>
+</article>

@@ -1209,4 +1209,10 @@
 "dashboard-artifact","dashboard-artifact-20261220T144453","artifact:build",,,4.33854699134827,,,,"2026-12-20T14:44:53Z","de7a75fddbe2",""
 "dashboard-artifact","dashboard-artifact-20261220T144453","artifact:folder",,,,,,42213582,"2026-12-20T14:44:53Z","de7a75fddbe2",""
 "dashboard-artifact","dashboard-artifact-20261220T144453","artifact:checks",,,181.73289513588,,,,"2026-12-20T14:44:53Z","de7a75fddbe2",""
-"artifact-publish","artifact-publish-20261220T144504","stage",,,211.318895101547,,42213582,42213582,"2026-12-20T14:45:04Z","de7a75fddbe2",
+"artifact-publish","artifact-publish-20261220T144504","stage",,,211.318895101547,,42213582,42213582,"2026-12-20T14:45:04Z","de7a75fddbe2",""
+"dashboard","dashboard-20261221T205916","dashboard:render",,,6.58434510231018,,,,"2026-12-21T20:59:16Z","4226103a7cf6",""
+"dashboard","dashboard-20261221T205916","dashboard:site",,,,,,2377816,"2026-12-21T20:59:16Z","4226103a7cf6",""
+"dashboard","dashboard-20261221T205916","dashboard:checks",,,2.91689300537109,,,,"2026-12-21T20:59:16Z","4226103a7cf6",""
+"dashboard-artifact","dashboard-artifact-20261221T210249","artifact:build",,,3.42247700691223,,,,"2026-12-21T21:02:49Z","4226103a7cf6",
+"dashboard-artifact","dashboard-artifact-20261221T210249","artifact:folder",,,,,,42277474,"2026-12-21T21:02:49Z","4226103a7cf6",
+"dashboard-artifact","dashboard-artifact-20261221T210249","artifact:checks",,,174.069338083267,,,,"2026-12-21T21:02:49Z","4226103a7cf6",

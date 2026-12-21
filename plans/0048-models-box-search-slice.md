@@ -396,3 +396,42 @@ being applied; none was rejected. Two lines above were also corrected in place (
 - **Q7 dropped.** It quoted versions of the README and `VERSION` that this branch has since moved past (`VERSION` is 0.1.24
   here; the README says 0.1.22). The README is re-rendered by the build; nothing for the owner to decide. The other open
   questions stand, except that Q3 is answered as in F3.
+
+## Owner decisions 2026-12-21
+
+The owner answered the plan's open questions with "use your recommendations". Each answer, and what the build did with it:
+
+- **Q1.** The page states plainly that the seven settings and two constants have no recorded rationale (the entry "Which values have no
+  recorded reason?"). One issue records the gap: [#87](https://github.com/JohnGavin/tess-transit-search/issues/87). The page and this
+  plan link it. No experiment is commissioned.
+- **Q2.** The page says, and no more than says, that the period ceiling and the box widths were changed by experiment and that their
+  present values were not chosen as optima (the entries on the period ceiling and on the ceiling plot).
+- **Q3.** Settled: CI has astropy, so `tests/testthat/test-models-box-astropy.R` runs there. It reads the position-to-name mapping of the
+  registry's `forwards` from the installed astropy, and checks that the score equals the depth over its uncertainty under the "snr"
+  objective, and does not under "likelihood".
+- **Q4.** The three `config.R` comments the plan names are fixed (the frequency factor note, the "two settings after the first" note, and
+  the typed "5 %" window). Comments only: no value changed.
+- **Q5.** `scripts/confirm_twopass.R` is archived to `scripts/archive/`; its root detection is `dirname(dirname(dirname(...)))`; a line is
+  added to `scripts/archive/README.md`; the path is updated in `plans/config_literal_allow.csv` and `plans/config_literal_audit.csv`. The
+  second model's reader rule and `other_literals` entry for it are removed, and its fixtures are regenerated with exactly the lines that
+  named it removed.
+- **Q6.** Three plots: the trial periods of each grid, the signals recovered at each depth, and the stars at the widest width and near the
+  ceiling.
+
+## Red run and build notes 2026-12-21
+
+- **Order.** The slice-2 fixtures and their guard were committed first (4226103, made from fd68256). The implementation was written before
+  the new tests were run for the first time, which is the wrong order. The red run below was therefore made afterwards by stashing the
+  implementation (`R/`, `config.R`, `models/`) and running the new test files against the base code, then restoring it.
+- **Red.** `Rscript --vanilla scripts/run_tests.R 'models-box'` against the base code: `TOTALS failed=8 error=17 skipped=0 passed=10` (the
+  runner lists only the first ten failures; the totals are for all).
+- **Green.** The same command with the implementation: `TOTALS failed=0 error=0 skipped=0 passed=100` (astropy 7, page 33, registry 32,
+  values 28).
+- **Deviations from the plan's text.** (a) The three "later slice" sentences of the second model point to the box search model in words ("further down this page") and are not
+  links: the artifact's router knows pages, not anchors (`tests/testthat/test-faq-pages.R` says so), so a link to an entry would point
+  nowhere there, and the artifact's link check rejects it (found by `build_dashboard_artifact.R`). (b) The basis table carries stage, plan and reason; it does not show a checksum of each
+  table (the frozen-evidence check hashes them). (c) The unregistered-copy scan for the window constant is not built: a literal `0.05`
+  elsewhere in `R/` is not found by it, only the registered places are compared. 
+- **Registry shape.** `CONFIG_MODELS$models$box_search` names its own `builder` and `checker`; `models_build_text()` calls them (the second
+  model's functions are the defaults). `models_cfg_reads()` walks the defaults of formals (F6), with its red test. A fourth marker shape
+  (triangle) and an optional mark line were added to the line plot for the four-series recovery plot.

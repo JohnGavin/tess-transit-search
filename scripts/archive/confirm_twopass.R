@@ -9,7 +9,7 @@
 # data/controls.parquet. Writes plans/twopass_*.csv and run-log rows (stage
 # "twopass-confirm").
 #
-# Usage: Rscript --vanilla scripts/confirm_twopass.R <main targets store> <main checkout> [run label]
+# Usage: Rscript --vanilla scripts/archive/confirm_twopass.R <main targets store> <main checkout> [run label]
 # Exit: 0 decided (ADOPT or DO NOT ADOPT), 2 usage, 3 INDETERMINATE.
 args <- commandArgs(trailingOnly = TRUE)
 if (!length(args) %in% 2:3 || !dir.exists(args[1]) || !dir.exists(args[2])) {
@@ -20,7 +20,7 @@ store <- normalizePath(args[1])
 data_root <- normalizePath(args[2])
 run_label <- if (length(args) == 3L) args[3] else "twopass-1"
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
-root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) else getwd()
+root <- if (length(this_file) == 1L) dirname(dirname(dirname(normalizePath(this_file)))) else getwd()
 setwd(root)
 source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)

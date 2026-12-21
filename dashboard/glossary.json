@@ -546,6 +546,94 @@
         }
       ]
     },
+    "box": {
+      "term": "Box",
+      "category": "Search method",
+      "short": "The flat-bottomed dip the search fits to a light curve: a depth, a width and a time.",
+      "links": [
+        {
+          "label": "Wikipedia: Box least squares",
+          "url": "https://en.wikipedia.org/wiki/Box_least_squares"
+        }
+      ]
+    },
+    "trial-period": {
+      "term": "Trial period",
+      "category": "Search method",
+      "short": "One of the periods at which the search fits a box and scores the fit.",
+      "links": [
+        {
+          "label": "Wikipedia: Orbital period",
+          "url": "https://en.wikipedia.org/wiki/Orbital_period"
+        }
+      ]
+    },
+    "period-grid": {
+      "term": "Period grid",
+      "category": "Search method",
+      "short": "The list of trial periods the search tries.",
+      "links": [
+        {
+          "label": "astropy: Box Least Squares",
+          "url": "https://docs.astropy.org/en/stable/timeseries/bls.html"
+        }
+      ]
+    },
+    "oversampling": {
+      "term": "Oversampling",
+      "category": "Search method",
+      "short": "How many grid steps fit in the shift of a box by its own width: a larger value makes a finer grid.",
+      "links": [
+        {
+          "label": "Ofir 2014, the grid this follows",
+          "url": "https://arxiv.org/abs/1309.6003"
+        }
+      ]
+    },
+    "baseline": {
+      "term": "Baseline",
+      "category": "Search method",
+      "short": "The length of a light curve in days, from its first time to its last.",
+      "links": [
+        {
+          "label": "Wikipedia: Light curve",
+          "url": "https://en.wikipedia.org/wiki/Light_curve"
+        }
+      ]
+    },
+    "frequency": {
+      "term": "Frequency",
+      "category": "Search method",
+      "short": "The reciprocal of the period: how many cycles there are in a day.",
+      "links": [
+        {
+          "label": "Wikipedia: Frequency",
+          "url": "https://en.wikipedia.org/wiki/Frequency"
+        }
+      ]
+    },
+    "objective": {
+      "term": "Objective",
+      "category": "Search method",
+      "short": "The score the search maximises when it compares boxes.",
+      "links": [
+        {
+          "label": "astropy: Box Least Squares",
+          "url": "https://docs.astropy.org/en/stable/timeseries/bls.html"
+        }
+      ]
+    },
+    "bls-power": {
+      "term": "BLS power",
+      "category": "Search method",
+      "short": "The score of the best box at one trial period.",
+      "links": [
+        {
+          "label": "astropy: Box Least Squares",
+          "url": "https://docs.astropy.org/en/stable/timeseries/bls.html"
+        }
+      ]
+    },
     "snr": {
       "term": "SNR",
       "category": "Search method",

@@ -51,14 +51,15 @@ CONFIG <- list(
   bls_durations = c(0.03, 0.05, 0.08, 0.12, 0.2),
   bls_min_period = 0.5, # days
   bls_max_period = 28, # days (the one value that differs between 1b runs; run 1 used 20)
-  bls_frequency_factor = 1.0, # used by the "autoperiod" grid only
+  bls_frequency_factor = 1.0, # the step of the autoperiod grid, read by the "autoperiod" grid and by pass 2 of "twopass" (R/period_grid.R, autoperiod_periods)
   # Trial periods (R/period_grid.R, plans/0018-period-grid.md). "autoperiod" =
   # astropy's equal steps in frequency (today's behaviour); "ofir" = steps sized
   # by the transit duration of a star of bls_grid_density (solar mean densities)
   # over the star's baseline, bls_grid_oversample grid steps per duration shift.
-  # The two settings after the first are used by "ofir" (and as pass 1 of "twopass").
-  # "twopass" = the Ofir grid, then the autoperiod periods within 5 % of the best peak,
-  # half and twice it. Default since the fresh-set confirmation passed the plan's
+  # The two settings after the first are used by "ofir" and as pass 1 of "twopass"; the configured grid is
+  # "twopass", so both are in force.
+  # "twopass" = the Ofir grid, then the autoperiod periods within the window TWOPASS_WINDOW (R/period_grid.R)
+  # of the best peak, half and twice it. Default since the fresh-set confirmation passed the plan's
   # original rule (plans/0018 amendment 2, run twopass-1); "autoperiod" is the old default.
   bls_period_grid = "twopass",
   bls_grid_oversample = 3,
@@ -749,7 +750,17 @@ FROZEN_EVIDENCE <- c(
   "plans/segment_gap_sensitivity.csv", # stage 1c, plan 0009
   # the evidence for min_binned_points (plans/0047-min-binned-points.md, GitHub #77): one row per run, each with its own stage. Written by
   # scripts/record_min_binned.R from a path given as an argument, so no code names it.
-  "plans/min_binned_evidence.csv"
+  "plans/min_binned_evidence.csv",
+  # the evidence the Models page quotes for the box search and its period grid (plans/0048-models-box-search-slice.md, F9): measured on past
+  # stages and runs, before or after the setting it supports was chosen. Written by scripts that are archived (scripts/archive/) or whose run is
+  # recorded and not repeated, never by a target (tests/testthat/test-frozen-evidence.R).
+  "plans/period_grid_sizes.csv", # plan 0018, archived scripts/archive/measure_period_grid.R
+  "plans/period_grid_control.csv", # plan 0018, archived scripts/archive/measure_period_grid.R
+  "plans/twopass_speed.csv", # plan 0018 amendment 2, run twopass-1, archived scripts/archive/confirm_twopass.R
+  "plans/twopass_recovery.csv", # plan 0018 amendment 2, run twopass-1
+  "plans/twopass_decision.csv", # plan 0018 amendment 2, run twopass-1
+  "plans/duration_comparison.csv", # stage 1b, plan 0007, archived scripts/archive/compare_durations.R
+  "plans/ceiling_comparison.csv" # stage 1b, plan 0007, archived scripts/archive/compare_ceiling.R
 )
 
 CONFIG_NOT_IN_TARGETS <- c("n_workers", "hf_repo",
@@ -858,6 +869,51 @@ CONFIG_MODELS <- list(
       plot_extra = list(log_base = 10L, # added to `plot` above: the count plot's axis is logarithmic, to this base
                         series_class = c("s-primary", "s-secondary", "s-accent"), # the colour class of the 1st, 2nd and 3rd series of a line plot
                         series_shape = c("circle", "square", "diamond")) # and its shape, so colour is not the only cue
+    ),
+    # the box search and its period grid (plans/0048-models-box-search-slice.md, the third slice): R/bls.R and R/period_grid.R
+    box_search = list(
+      builder = "models_box_values", # the functions that build this model's values and check its registry (the first two models use R/models_prep.R)
+      checker = "models_box_registry_problems",
+      call_site_files = c("R/bls.R", "R/period_grid.R"), # where the model's functions pass the settings on
+      config_objects = c("CONFIG_STAGES", "FROZEN_EVIDENCE", "PERIOD_GRID_RULE"), # the lists read besides those of the first model
+      scan = list(r_dir = "R", targets_pattern = "^_targets.*\\.R$", scripts_dir = "scripts", js_dir = "dashboard/lib"),
+      # the committed evidence tables the page quotes (every one is in FROZEN_EVIDENCE) and, for each, its one home of the stage and plan
+      tables = list(sizes = "plans/period_grid_sizes.csv", control = "plans/period_grid_control.csv", speed = "plans/twopass_speed.csv",
+                    recovery = "plans/twopass_recovery.csv", decision = "plans/twopass_decision.csv",
+                    duration = "plans/duration_comparison.csv", ceiling = "plans/ceiling_comparison.csv"),
+      basis = list(
+        sizes = list(stage = "period-grid", plan = "plans/0018-period-grid.md",
+                     reason = "trial periods per grid for a synthetic curve, five stars and the control, measured at the settings of plan 0018's run"),
+        control = list(stage = "period-grid", plan = "plans/0018-period-grid.md",
+                       reason = "the periods the positive control was found at on each grid, measured by plan 0018 before the two-pass grid existed"),
+        speed = list(stage = "twopass-confirm, run twopass-1", plan = "plans/0018-period-grid.md",
+                     reason = "seconds per grid on six curves in plan 0018's second amendment, timed while another job loaded the machine"),
+        recovery = list(stage = "twopass-confirm, run twopass-1", plan = "plans/0018-period-grid.md",
+                        reason = "injected signals recovered by each grid, on the original design and on a fresh one, as plan 0018's second amendment pre-registered"),
+        decision = list(stage = "twopass-confirm, run twopass-1", plan = "plans/0018-period-grid.md",
+                        reason = "the state of each rule of plan 0018 and its outcome, written when run twopass-1 ended"),
+        duration = list(stage = "1b", plan = "plans/0007-precompute-and-host.md",
+                        reason = "a summary of two stage 1b runs of the same 84 stars, one with the box widths up to the longest of the first run and one with longer widths"),
+        ceiling = list(stage = "1b", plan = "plans/0007-precompute-and-host.md",
+                       reason = "one row for each of 84 stars, the best period in a run with the old ceiling and in a run with the present one")
+      ),
+      margin_tol = 1e-9, # two depths or margins are the same when they differ by less than this
+      recovery_set = "fresh", # the rows of plans/twopass_recovery.csv the page reads: the fresh design, which plan 0018's rule judged
+      recovery_baseline = "autoperiod", # the grid every other arm is compared with
+      decision_rule_row = "R1 injection", # the row of plans/twopass_decision.csv that holds the state of the injection rule
+      decision_outcome_row = "OUTCOME", # the row of that table that holds the outcome
+      example_curve = "control", # the curve of plans/period_grid_sizes.csv whose count is worked step by step (the positive control's curve)
+      control_arm = "ofir", # the arm of plans/period_grid_control.csv whose found period the peak mask is drawn around
+      ofir_count_tol = 1L, # the count of trial periods of the Ofir grid, from the table and from the formula, may differ by this many (the formula takes a ceiling)
+      autoperiod_rel_tol = 1e-4, # the same for astropy's grid, as a share of the count: astropy builds it by a floating-point range, so the formula agrees to a few periods
+      edge_tol_d = 0.005, # a best box counts as at the widest width when it is within this many days of it (astropy returns 0.201 for the width 0.2; plans/0007 used 0.005)
+      old_ceiling_days = 20, # the period ceiling of run 1 of plan 0007 (the columns with suffix run1 of plans/ceiling_comparison.csv); the table holds no column for it
+      ceiling_margin_frac = 0.05, # a best period counts as near the ceiling when it is within this share of it (the columns within5_run1 and within5_run2)
+      load_re = "load average: ([0-9.]+)", # the first number after this text in a load column of plans/twopass_speed.csv is the one-minute load
+      rationale_issue = "https://github.com/JohnGavin/tess-transit-search/issues/87", # where the missing reasons are to be recorded (the one home of the address)
+      plot_extra = list(log_base = 10L,
+                        series_class = c("s-primary", "s-secondary", "s-accent", "s-muted"), # one colour class per series of the recovery plot (s-muted is a class of the stylesheet)
+                        series_shape = c("circle", "square", "diamond", "triangle")) # and one shape, so colour is not the only cue
     )
   )
 )

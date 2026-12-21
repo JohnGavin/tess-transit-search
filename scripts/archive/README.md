@@ -18,6 +18,7 @@ One line per script: name, the plan it served, why it is archived.
 - `compare_edge_trim.R`: plan 0010 (edge trim); frozen inputs (archived stage 1c-seg tables).
 - `compare_int_ids.R`: plan 0012 (integer ids); concluded (old and new data directories compared once).
 - `compare_segments.R`: plan 0009 (segment normalisation); frozen inputs (archived stage 1c tables).
+- `confirm_twopass.R`: plan 0018 (amendment 2); a recorded run (`twopass-1`) whose result tables `plans/twopass_*.csv` are frozen evidence; it is not rerun by the pipeline.
 - `diagnose_flipped_tail.R`: plan 0022 (first diagnosis); concluded (hosted reads cached, decision recorded).
 - `diagnose_gap_events.R`: plan 0018 (Amendment 1b); concluded post hoc.
 - `diagnose_grid_loss.R`: plan 0018 (Amendment 1); concluded (decision recorded from a finished store).
