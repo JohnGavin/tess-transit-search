@@ -70,7 +70,7 @@ scope (charter). Slice 2's kind "code constant at each listed place" is reused.
 | the three centres of the second pass: the best period, half and twice it | `R/period_grid.R:90` | Plan 0018 amendment 1b and 2 (`:401-523`, `:548-561`): alternate transits falling in data gaps make P and 2P the same data. |
 | the harmonic multiples masked around a chosen peak (1, 2, 1/2, 3, 1/3) | `R/bls.R:16` | **No rationale found** beyond the code comment `R/bls.R:5-7`. |
 | the astropy algorithm variant ("fast") | `R/bls.R:34`, `R/period_grid.R:113` (also `R/confirm.R:198`, `R/fold_sector.R:23`, `R/grid_loss.R:196,202`) | **No rationale found.** `bench/bls_bench.py:22` takes the method as a variable, so a comparison may exist there; it is not read as a decision. |
-| the flipped search keeps one peak | `top_n = 1L` at `R/search.R:48` (also `R/calibrate.R:88`, `R/flipped_tail.R:54`) | Plan 0007 section 4 (`:115-123`): only the best flipped peak is a noise measurement. |
+| the flipped search keeps one peak | `top_n = 1L` at `R/search.R:48` (also `R/calibrate.R:88`, `R/flipped_tail.R:54`) | The code comment `R/search.R:1-2` ("best peak only, a noise measurement"); plan 0007 `:115-123` does not say it (corrected in the revision, F7). |
 | seconds per day, solar GM and radius used by the Ofir grid | `R/period_grid.R:19`; `R/followup.R:25-26` | `R/followup.R` states the IAU 2015 nominal values (read there); slice 1 may already hold the solar radius, in which case the entry links it. |
 | the decision rule of plan 0018 as code (`PERIOD_GRID_RULE`) | `R/period_grid.R:140` | Plan 0018 decision rule. Not part of the running search; the page quotes it to say what "adopted" meant. |
 
@@ -311,8 +311,7 @@ public surface: Class C, the owner's "merge".
   what it read, or archive it as slice 1 and 2 treated their scripts?
 - **Q6.** Three plots (periods and time, injected signals recovered, box width and ceiling) or two? Dropping the third
   saves a page section; it is the only plot that shows why two settings were set as they were.
-- **Q7.** The README states `Version: 0.1.22` while `VERSION` is 0.1.23 (README is re-rendered by the build). Is it
-  expected that this plan's PR leaves the README as it is and the build PR re-renders it?
+- **Q7.** Dropped in the revision below (stale: it quoted versions that this branch has moved past).
 
 ## Review
 
@@ -321,3 +320,79 @@ Not yet reviewed. To be cycled with the plan-reviewer (Fable) agent, as for plan
 ## Dated notes
 
 Nothing above this heading is edited except by a dated revision section. Each note is dated and only appended.
+
+## Revision 2026-12-21 (review round 1)
+
+A review of this plan (PR #86) raised nine findings and one stale question. The original text above is kept; where it
+disagrees with this section, this section governs. Each finding was checked against the code at this branch's head before
+being applied; none was rejected. Two lines above were also corrected in place (the `top_n = 1` citation, F7, and Q7).
+
+- **F1 (major; amends P7 and test 2).** `bls_durations` reaches astropy by position, not by name: `R/bls.R:34`
+  `bls$power(periods, durations, objective = objective, method = "fast")`, `R/period_grid.R:96`
+  `bls$autoperiod(cfg$bls_durations, ...)` and `:113` `bls$power(p1, cfg$bls_durations, ...)`. So the check "a named argument
+  contains `cfg$<key>`" would not find it, and P7 is false as written. The registry now records, per forwarded key, the
+  argument name AND the argument position. The Python test reads the position-to-name mapping from the INSTALLED astropy
+  signatures (`inspect.signature` of `BoxLeastSquares.power` and `.autoperiod`); the mapping is not typed in the registry as a
+  fact. A call is a pass when the key's expression sits at the registered position or under the registered name; otherwise
+  fail, and a call the parser cannot follow (`do.call`, `cfg[[...]]`) stays INDETERMINATE. P7 now reads: all five forwarded
+  keys are found, `bls_durations` by position and the others by name, none INDETERMINATE. Red input for test 2: in a scratch
+  copy, move `durations` to another position of the `power` call, or replace it by a literal; and a scratch registry whose
+  position disagrees with the installed signature.
+- **F2 (major; amends item 5 of "How the registry handles settings consumed in Python" and test 11).** Three sentences of
+  `models/models.yml` call the box search "a later slice": `:397` (the `passed_on` reason of `search_one`), `:610` (the
+  `search_one` sentence, "...runs the box search, which is the subject of a later slice of this page") and `:708` ("The flipped
+  SNR itself comes from the box search of a later slice of this page"). All three change to a link to the new model, each in
+  its own named commit with its own updated fixture, so the byte-identical guard of test 11 allows exactly these three
+  differences and no other. Without that, the public page would keep saying "later slice" about a slice that has been built.
+- **F3 (amends P8, Q3 and test 12; corrects the CI statement).** CI already has Python and astropy: the suite runs inside
+  `nix-shell default.nix` (`.github/workflows/tests.yml:143`), and `default.R:71` lists `py_pkgs = c("numpy", "astropy")`. So
+  P8's "wherever Python is absent (CI tests without Nix)" is wrong: the astropy check runs in CI, and INDETERMINATE applies
+  only to a local shell without astropy. `.github/workflows/tests.yml:46` records that an unlisted skip ends the suite
+  INDETERMINATE (exit 3), so the test must not skip silently: without astropy it reports INDETERMINATE through the suite's
+  listed route. Q3 is therefore answered by the repository (the check runs in CI); the owner may still ask for it to run
+  only locally. The docstring word comparison (a shape check: it passes for any text containing the words) is replaced by a
+  numeric identity test: on a synthetic light curve, under the configured objective, astropy's `power` equals `depth_snr`, and
+  `depth_snr` equals `depth / depth_err`, within floating-point tolerance. Red input: objective "likelihood", where the power
+  is a log likelihood and the identity fails.
+- **F4 (amends test 1, the constants table, Gaps and test 5).** `refine_periods()` (`R/grid_loss.R:179`, default
+  `window = 0.05`) is called by `twopass_union()` (`R/period_grid.R:91`). It is added to the function list of test 1. Its
+  default `0.05`, the `0.05` of `two_pass_search()` (`R/grid_loss.R:192`) and the `tol = 0.05` of `local_rel_step()`
+  (`R/grid_loss.R:54`) are further typed copies of the value of `TWOPASS_WINDOW` (`R/period_grid.R:80`) (the last is a
+  separate tolerance that happens to equal it). The constants table lists all three places, Gaps names them as copies, and
+  test 5 finds each and fails when one differs from `TWOPASS_WINDOW` without the page saying so.
+- **F5 (amends the readers table, P6 and test 6).** Readers missing from the table, classed here: `R/signal_b.R:70` (reads
+  `bls_top_n` and `peak_mask_frac` for its own peak list: another model); `_targets.R:1257` (passes `cfg_search$bls_top_n` to
+  `plan_0011_text`, `R/plan_render.R:59`, which only prints it: not a read of the setting for the analysis); and
+  `scripts/confirm_twopass.R:260`, the fourth `top_n = 1L` caller (after `R/search.R:48`, `R/calibrate.R:88`,
+  `R/flipped_tail.R:54`), whose other reads (`:65-70`, `:142`, `:215`) are duplicates. P6 now reads "readers found only in the
+  files of the table above plus these"; test 6 classes the four `top_n = 1L` callers and fails on a fifth.
+- **F6 (extends the slice-2 walker). Result: CONFIRMED, by reading code only; R was not run.** `models_cfg_reads()`
+  (`R/models_prep.R:99-141`) takes the right-hand side of `fn <- function(...) body` and calls `walk()` on it; `walk()`
+  returns at once for anything that is not a call and visits the elements of a call (`as.list(e)`). For a `function`
+  expression the second element is the formals pairlist, which is not a call, so a default such as
+  `top_n = cfg$bls_top_n` (`R/bls.R:27`) is never visited. The key `bls_top_n` is therefore invisible to the walker in
+  `bls_search`, and test 1 would report it as unread. The build extends the walker to walk the default of each formal, with
+  its own red test: a scratch function `f <- function(cfg, n = cfg$k) 1` must report `k` among its keys (red before the
+  change, green after), and slice 2's existing fixtures must stay unchanged.
+- **F7 (origin records; corrects a citation).** Added as ORIGIN records, not rationale, for `bls_durations` and the method
+  string: `ISSUES.md:307-323` (the benchmark of 2026-10-21: astropy `BoxLeastSquares`, method "fast", frequency factor 1,
+  five durations; GitHub #7) and `CHANGELOG.md:477` (astropy's fast method returns 0.081 for the 0.08 grid value, so a
+  duration is a result of external code and is compared within 0.005 d, never for equality). The `top_n = 1` row now cites the
+  code comment `R/search.R:1-2`, not plan 0007 `:115-123`, which does not contain the wording. "No rationale found" otherwise
+  stands.
+- **F8 (amends worked examples 3 and 4, P3, P5).** `plans/duration_comparison.csv` is a summary table (columns `section`,
+  `metric`, `run_a`, `run_b`) with no per-star rows, so its counts are quoted, not recomputed; its one overlap with
+  `ceiling_comparison.csv` is a count between different runs, so no cross-check is claimed. `plans/ceiling_comparison.csv` has
+  no "above 20 d" column, and the old 20 d ceiling and the 5 % mark have no home: the config entry of
+  `CONFIG_MODELS$models$box_search` gets two fields, `old_ceiling_days` and `ceiling_margin_frac`, each with a reason (as the
+  edge tolerance has), and the page counts from `period_run2` against them. P3 and P5 compare with numbers typed in plan
+  markdown by showing both numbers side by side (the table's recomputed count and the plan's) and stating agreement or
+  difference; the plan's text is not parsed. In `plans/twopass_recovery.csv` the total rows have an empty `depth` (lines 5, 9,
+  13, 17, 21 and 25 at this head); the build excludes them before calling `non_inferior_r1()`, and a test fails if the
+  function is given a row with empty depth.
+- **F9 (amends "Frozen evidence").** `scripts/archive/measure_period_grid.R` writes `plans/period_grid_sizes.csv` and
+  `plans/period_grid_control.csv` (it writes `plans/period_grid_<name>.csv`, its line 31); it is archived and not run, and
+  joins the frozen-evidence list with the file hash recorded.
+- **Q7 dropped.** It quoted versions of the README and `VERSION` that this branch has since moved past (`VERSION` is 0.1.24
+  here; the README says 0.1.22). The README is re-rendered by the build; nothing for the owner to decide. The other open
+  questions stand, except that Q3 is answered as in F3.

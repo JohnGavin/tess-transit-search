@@ -6,6 +6,7 @@
 - `plans/0048-models-box-search-slice.md`: the plan for slice 3 of the Models page, written before any code. It covers the box least squares search and its period grid: ten settings (`bls_durations`, `bls_min_period`, `bls_max_period`, `bls_frequency_factor`, `bls_period_grid`, `bls_grid_oversample`, `bls_grid_density`, `bls_objective`, `bls_top_n`, `peak_mask_frac`), each with its home, where it enters and its decision record, plus seven code constants. Lines read at origin/main 5a67ef9.
 - The plan names the new registry shapes for settings forwarded to astropy (checked on parse data, INDETERMINATE when a call cannot be followed) and for results computed in Python (listed, not recomputed), the worked examples taken from committed tables, three plots, nine predictions written before any build, thirteen tests to write first, and seven open questions for the owner.
 - `VERSION` 0.1.23 to 0.1.24 (patch).
+- The plan was revised after review round 1 (nine findings applied, one stale question dropped); see its "Revision 2026-12-21" section.
 
 ### Known Limitations
 - Plan only: nothing was built, run or fetched, and the plan has not yet been reviewed. Seven of the ten settings have no recorded rationale for their value; the plan says so and does not invent one.
