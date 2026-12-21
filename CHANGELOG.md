@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-21 (plan 0048: the Models page, third slice built; refs GitHub #73)
+
+### Completed
+- The Models page has its third model, the box search and its period grid, built from `models/models.yml` (block `box_search`), `CONFIG_MODELS$models$box_search` in `config.R` and the new `R/models_box.R`. It has ten settings, the astropy hand-offs and results, the three grids, the constants written in the code, the calls that change the number of peaks, worked examples recomputed from seven committed tables, and three plots (trial periods of each grid, signals recovered by depth, stars at the widest width and near the ceiling). It adds no analysis, fetches nothing and changes no setting value.
+- The page says plainly that seven settings and two constants have no recorded reason; the gap is recorded in GitHub #87.
+- Checks: what is handed to astropy, by name or position (INDETERMINATE for `do.call`); what is read back; the grids `search_periods` accepts; each constant at each place it is written (the three typed copies of the 5 % window are registered); every call of `bls_search` that passes `top_n`.
+- `models_cfg_reads()` now walks the defaults of formals, so `top_n = cfg$bls_top_n` is seen (F6, with its red test). `models_build_text()` calls the builder and checker a model names in `CONFIG_MODELS`. The line plot gained a triangle marker and an optional mark line. 
+- The second model's three "later slice" sentences now link to the box search entry; its fixtures were regenerated with exactly those lines (and the lines that named the archived script) changed.
+- `scripts/confirm_twopass.R` archived to `scripts/archive/` (root detection fixed, README line added, paths in the two literal CSVs updated). Three `config.R` comments corrected (comments only). Seven evidence tables added to `FROZEN_EVIDENCE`. Eight glossary terms added.
+- `VERSION` 0.1.24 to 0.1.25 (patch). `README.md` re-rendered.
+
+### Known Limitations
+- A literal copy of the window constant that is not one of the registered places is not found by the build; only the registered places are compared.
+- The full suite was run locally (`--all`); the unlisted skips that need `data/` or a `_targets` store are not caused by this change.
+
 ## 2026-12-21 (plan 0048: the Models page, third slice, the box search and its period grid; refs GitHub #73)
 
 ### Completed
