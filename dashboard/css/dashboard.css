@@ -398,6 +398,10 @@ table.data th a.gl { color: var(--ink-3); }
 table.data th[aria-sort="ascending"] button::after { content: " \25B2"; color: var(--accent); opacity: 1; }
 table.data th[aria-sort="descending"] button::after { content: " \25BC"; color: var(--accent); opacity: 1; }
 table.data td { padding: 5px 10px; border-bottom: 1px solid var(--line-2); font-family: var(--font-mono); }
+/* A cell wraps between words and never inside one. The page-wide `overflow-wrap: anywhere` lets the table layout squeeze a short
+   column (PASS, a number) below its word, which broke the word across lines and made the table long. A table too wide for its
+   box scrolls inside the box (.table-scroll), never the page. */
+table.data th, table.data td { overflow-wrap: normal; word-break: normal; }
 table.data td.num, table.data th.num { text-align: right; }
 table.data tr:hover td { background: var(--primary-soft); }
 .badge {
@@ -513,7 +517,8 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 .term.is-target { border-left: 4px solid var(--accent); padding-left: var(--sp-3); background: var(--accent-soft); }
 .term .aka { color: var(--ink-3); font-size: var(--fs-small); margin: 0; }
 .term .short { font-weight: 600; max-width: var(--measure); margin: var(--sp-1) 0; }
-.term .body { max-width: var(--measure); }
+/* prose keeps its reading measure; a table takes the width of the card (held to the measure it was narrow, and so long) */
+.term .body > :not(.table-scroll) { max-width: var(--measure); }
 .term .body p { margin: var(--sp-2) 0; }
 .term .links, .term .see-also, .term .formula-link { font-size: var(--fs-small); color: var(--ink-2); margin: var(--sp-1) 0; }
 .permalink { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink-3); text-decoration: none; }
