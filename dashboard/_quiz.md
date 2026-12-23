@@ -1839,7 +1839,7 @@
           "text": " as the correct option says; each other option describes a different term."
         },
         {
-          "faq": "time-system"
+          "faq": "light-curve-size"
         }
       ],
       "options": [
@@ -1880,7 +1880,7 @@
           }
         }
       ],
-      "faq_entry": "time-system",
+      "faq_entry": "light-curve-size",
       "glossary_terms": [
         "light-curve"
       ],
@@ -1991,7 +1991,7 @@
           "text": " as the correct option says; each other option describes a different term."
         },
         {
-          "faq": "sector-length"
+          "faq": "light-curve-size"
         }
       ],
       "options": [
@@ -2032,7 +2032,7 @@
           }
         }
       ],
-      "faq_entry": "sector-length",
+      "faq_entry": "light-curve-size",
       "glossary_terms": [
         "median"
       ],
@@ -2447,7 +2447,7 @@
           "text": " as the correct option says; each other option describes a different term."
         },
         {
-          "faq": "sector-length"
+          "faq": "light-curve-size"
         }
       ],
       "options": [
@@ -2488,7 +2488,7 @@
           }
         }
       ],
-      "faq_entry": "sector-length",
+      "faq_entry": "light-curve-size",
       "glossary_terms": [
         "sector"
       ],

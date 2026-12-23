@@ -13,9 +13,9 @@ FAQ_FROZEN_IDS <- c("sector-length", "sectors-so-far", "time-system", "light-cur
 
 mini <- function() {
   list(title = "T", topics = list(list(id = "first", title = "First"), list(id = "second", title = "Second")),
-       questions = list(list(id = "one", topic = "first", question = "Q one", answer = "A."),
-                        list(id = "two", topic = "second", question = "Q two", answer = "B."),
-                        list(id = "three", topic = "first", question = "Q three", answer = "C.")))
+       questions = list(list(id = "one", topic = "first", question = "Why first", answer = "A."),
+                        list(id = "two", topic = "second", question = "Why second", answer = "B."),
+                        list(id = "three", topic = "first", question = "Why last", answer = "C.")))
 }
 
 test_that("A. a well-formed file has no topic problem, and the questions come out grouped, topics in their order, questions in file order", {
@@ -99,8 +99,8 @@ test_that("B. the contents list: one link per question, grouped under its topic 
   for (t in targets) expect_true(grepl(paste0('<article class="term faq-item" id="', t, '"'), html, fixed = TRUE), info = t) # the anchor exists
   expect_identical(sub('^.*href="([^"]+)".*$', "\\1", links), paste0("faq.html#", targets)) # the site's address; the artifact rewrites it
   # the topic headings, in the order of the file
-  heads <- regmatches(toc, gregexpr('<h2 class="faq-toc-topic"[^>]*>[^<]*', toc))[[1L]]
-  expect_identical(sub("^<h2[^>]*>", "", heads), vapply(faq$topics, function(t) t$title, character(1)))
+  heads <- regmatches(toc, gregexpr('<h3 class="faq-toc-topic"[^>]*>[^<]*', toc))[[1L]]
+  expect_identical(sub("^<h3[^>]*>", "", heads), vapply(faq$topics, function(t) t$title, character(1)))
   # the answers follow the same order as the contents
   body_ids <- sub('^<article class="term faq-item" id="([^"]+)".*$', "\\1", regmatches(html, gregexpr('<article class="term faq-item" id="[^"]+"', html))[[1L]])
   expect_identical(body_ids, targets)
@@ -144,7 +144,7 @@ test_that("B. the artifact keeps its address rules: the contents link to the pag
   art <- artifact_rewrite_page(site, "faq", pages)
   expect_false(grepl("#faq-", art, fixed = TRUE))
   expect_match(art, 'href="#faq" data-scroll-to="faq-sector-length"', fixed = TRUE)
-  expect_identical(artifact_link_problems(art, pages, character()), character(0))
+  expect_identical(artifact_link_problems(paste0(art, '<section class="page" id="page-faq">'), pages, character()), character(0))
   # the rewrite does not touch a link to another page or a glossary term
   other <- artifact_rewrite_page('<a href="glossary.html#term-sector">s</a> <a href="faq.html">f</a>', "faq", pages)
   expect_match(other, 'href="#term-sector"', fixed = TRUE)

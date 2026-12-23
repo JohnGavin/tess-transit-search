@@ -5,9 +5,90 @@
 <h1>Frequently asked questions</h1>
 <p class="question">What the numbers on this dashboard mean, and where each one comes from.</p>
 </div>
+<nav class="faq-toc" aria-label="Contents: the questions by topic">
+<h2 class="faq-toc-title">Contents</h2>
+<div class="faq-toc-group">
+<h3 class="faq-toc-topic">What the data is</h3>
+<ul>
+<li><a class="faq-toc-link" href="faq.html#faq-light-curve-size" data-scroll-to="faq-light-curve-size" data-pop-from="faq-context-light-curve-size">How many points does a light curve have, and over how many days?</a></li>
+<li><a class="faq-toc-link" href="faq.html#faq-cadence" data-scroll-to="faq-cadence" data-pop-from="faq-context-cadence">How often is each star's brightness measured?</a></li>
+<li><a class="faq-toc-link" href="faq.html#faq-brightness" data-scroll-to="faq-brightness">How bright are the measurements, and how noisy?</a></li>
+</ul>
+</div>
+<div class="faq-toc-group">
+<h3 class="faq-toc-topic">Sectors and time</h3>
+<ul>
+<li><a class="faq-toc-link" href="faq.html#faq-sector-length" data-scroll-to="faq-sector-length">How long is a TESS sector?</a></li>
+<li><a class="faq-toc-link" href="faq.html#faq-sectors-so-far" data-scroll-to="faq-sectors-so-far">How many sectors have been observed, and how many are planned?</a></li>
+<li><a class="faq-toc-link" href="faq.html#faq-star-sectors" data-scroll-to="faq-star-sectors">Which sectors was the example star observed in?</a></li>
+<li><a class="faq-toc-link" href="faq.html#faq-time-system" data-scroll-to="faq-time-system" data-pop-from="faq-context-time-system">What is BTJD, and how does it relate to a calendar date?</a></li>
+</ul>
+</div>
+<div class="faq-toc-group">
+<h3 class="faq-toc-topic">Gaps and quality</h3>
+<ul>
+<li><a class="faq-toc-link" href="faq.html#faq-held-data" data-scroll-to="faq-held-data" data-pop-from="faq-context-held-data">Why does the data we hold not fill the whole sector?</a></li>
+<li><a class="faq-toc-link" href="faq.html#faq-gaps" data-scroll-to="faq-gaps" data-pop-from="faq-context-gaps">Where are the gaps in the data?</a></li>
+<li><a class="faq-toc-link" href="faq.html#faq-quality" data-scroll-to="faq-quality" data-pop-from="faq-context-quality">What do the quality values mean?</a></li>
+</ul>
+</div>
+<div class="faq-toc-group">
+<h3 class="faq-toc-topic">How the numbers are checked</h3>
+<ul>
+<li><a class="faq-toc-link" href="faq.html#faq-checks" data-scroll-to="faq-checks" data-pop-from="faq-context-checks">How do we know these numbers are right?</a></li>
+</ul>
+</div>
+</nav>
 <section id="faq-questions" class="card" aria-label="Questions and answers">
+<h2 class="faq-topic" id="faq-topic-what-the-data-is">What the data is</h2>
+<article class="term faq-item" id="faq-light-curve-size">
+<h3><span class="term-name">How many points does a light curve have, and over how many days?</span></h3>
+<p class="faq-context" id="faq-context-light-curve-size">Start here to see how much data one star has before you read any other number on this page.</p>
+<div class="body">
+<p>Each star has one <a class="gl" href="glossary.html#term-light-curve">light curve</a> per <a class="gl" href="glossary.html#term-sector">sector</a>. The statistics below describe the held light curves: the number of points per star, the span in days from a star's first point to its last, and how many stars were counted. The <a class="gl" href="glossary.html#term-quartile">quartiles</a> cut the stars into equal groups; see <a class="gl" href="glossary.html#term-median">median</a>.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th>Stars</th><th>All points</th><th>Fewest points</th><th><a class="gl" href="glossary.html#term-quartile">Lower quartile (points)</a></th><th><a class="gl" href="glossary.html#term-median">Median (points)</a></th><th><a class="gl" href="glossary.html#term-quartile">Upper quartile (points)</a></th><th>Most points</th></tr></thead><tbody>
+<tr><td>98</td><td>821</td><td>9,908,365</td><td>2,582</td><td>12,243</td><td>12,573</td><td>12,824</td><td>16,216</td></tr>
+</tbody></table></div>
+<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th>Shortest span (days)</th><th><a class="gl" href="glossary.html#term-quartile">Lower quartile (days)</a></th><th><a class="gl" href="glossary.html#term-median">Median (days)</a></th><th><a class="gl" href="glossary.html#term-quartile">Upper quartile (days)</a></th><th>Longest span (days)</th></tr></thead><tbody>
+<tr><td>98</td><td>7.68</td><td>50.57</td><td>50.67</td><td>50.76</td><td>52.50</td></tr>
+</tbody></table></div>
+<p>The held table has these columns, found by reading it, with what each holds:</p>
+<div class="table-scroll"><table class="data"><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>tic_id</td><td>numeric</td><td>TIC identifier of the star</td></tr>
+<tr><td>time</td><td>numeric</td><td>time of the observation in BTJD (BJD - 2457000, days)</td></tr>
+<tr><td>flux</td><td>numeric</td><td>detrended QLP flux (DET_FLUX column) as delivered, not re-normalised</td></tr>
+<tr><td>flux_err</td><td>numeric</td><td>uncertainty of `flux` (DET_FLUX_ERR column)</td></tr>
+<tr><td>quality</td><td>integer</td><td>QLP QUALITY flag; always 0 here, because only QUALITY == 0 rows are kept</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/hlsp/qlp" rel="noopener">https://archive.stsci.edu/hlsp/qlp</a></p>
+</article>
+<article class="term faq-item" id="faq-cadence">
+<h3><span class="term-name">How often is each star's brightness measured?</span></h3>
+<p class="faq-context" id="faq-context-cadence">Explains why one star can be measured at different time steps in different <a class="gl" href="glossary.html#term-sector">sectors</a>, which matters when you compare them.</p>
+<div class="body">
+<p>The time between points is the <a class="gl" href="glossary.html#term-cadence">cadence</a>. It depends on the <a class="gl" href="glossary.html#term-sector">sector</a>: the pictures from which <a class="gl" href="glossary.html#term-qlp">QLP</a> measures stars, the <a class="gl" href="glossary.html#term-full-frame-image">full-frame images</a>, were taken at a longer interval early in the mission and at shorter ones later. The table gives the exposure that <a class="gl" href="glossary.html#term-mast">MAST</a> records for each sector this star was seen in, and, where the data are held, the step the pipeline finds by itself: the <a class="gl" href="glossary.html#term-median">median</a> over stars of each star's median step, rounded to the nearest second. The measures agree when the last column says yes.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th><a class="gl" href="glossary.html#term-mast">Exposure MAST gives (seconds)</a></th><th><a class="gl" href="glossary.html#term-median">Median step of the held data (seconds)</a></th><th>Stars measured</th><th>Agree</th></tr></thead><tbody>
+<tr><td>6</td><td>1,800</td><td>not available</td><td>not available</td><td>not available</td></tr>
+<tr><td>32</td><td>600</td><td>not available</td><td>not available</td><td>not available</td></tr>
+<tr><td>98</td><td>200</td><td>200</td><td>821</td><td>yes</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/missions-and-data/tess" rel="noopener">https://archive.stsci.edu/missions-and-data/tess</a></p>
+</article>
+<article class="term faq-item" id="faq-brightness">
+<h3><span class="term-name">How bright are the measurements, and how noisy?</span></h3>
+<div class="body">
+<p>The <a class="gl" href="glossary.html#term-flux">flux</a> is normalised, so a star of unchanged brightness sits near one. The table gives the typical size of the stars' <a class="gl" href="glossary.html#term-median">median</a> flux, how far the stars' medians depart from it, the band that holds most of the stars' values between the 5th and 95th percentile, and the typical <a class="gl" href="glossary.html#term-flux-uncertainty">flux uncertainty</a> in <a class="gl" href="glossary.html#term-ppm">ppm</a> of the star's own brightness.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th><a class="gl" href="glossary.html#term-flux">Lowest star median flux</a></th><th><a class="gl" href="glossary.html#term-flux">Highest star median flux</a></th><th><a class="gl" href="glossary.html#term-flux">Largest departure of a star's median from one</a></th><th><a class="gl" href="glossary.html#term-median">Median spread</a></th><th>Smallest spread</th><th>TIC of the smallest spread</th><th>Largest spread</th><th>TIC of the largest spread</th><th><a class="gl" href="glossary.html#term-flux-uncertainty">Median flux uncertainty (ppm)</a></th></tr></thead><tbody>
+<tr><td>98</td><td>0.9552</td><td>1.0215</td><td>0.0448</td><td>0.0118</td><td>0.0015</td><td>93,168,905</td><td>0.5742</td><td>317,480,955</td><td>4,293</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/hlsp/qlp" rel="noopener">https://archive.stsci.edu/hlsp/qlp</a></p>
+</article>
+<h2 class="faq-topic" id="faq-topic-sectors-and-time">Sectors and time</h2>
 <article class="term faq-item" id="faq-sector-length">
-<h2><span class="term-name">How long is a TESS sector?</span></h2>
+<h3><span class="term-name">How long is a TESS sector?</span></h3>
 <div class="body">
 <p>A <a class="gl" href="glossary.html#term-sector">sector</a> is the stretch of sky that <a class="gl" href="glossary.html#term-tess">TESS</a> observes before turning to the next. Its length is not a constant: it is read from the mission's own table of <a class="gl" href="glossary.html#term-orbit">orbits</a>, which gives the start and end of each, and the sector's length is the time from the first orbit's start to the last orbit's end.</p>
 <div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th>Start (UTC)</th><th>End (UTC)</th><th>Length (days)</th><th><a class="gl" href="glossary.html#term-orbit">Orbits (distinct numbers)</a></th><th><a class="gl" href="glossary.html#term-orbit">Orbit length (days)</a></th><th>State</th><th>Held here</th><th>Stars held</th><th>Points held</th><th>Data span (days)</th></tr></thead><tbody>
@@ -129,96 +210,14 @@
 <p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/public/files/TESS_orbit_times.csv" rel="noopener">https://tess.mit.edu/public/files/TESS_orbit_times.csv</a> &middot; <a href="https://tess.mit.edu/observations/" rel="noopener">https://tess.mit.edu/observations/</a></p>
 </article>
 <article class="term faq-item" id="faq-sectors-so-far">
-<h2><span class="term-name">How many sectors have been observed, and how many are planned?</span></h2>
+<h3><span class="term-name">How many sectors have been observed, and how many are planned?</span></h3>
 <div class="body">
 <p>The mission's table covers every <a class="gl" href="glossary.html#term-sector">sector</a>. It lists 112 sectors in all: 109 sectors completed, 1 sector in progress and 2 sectors scheduled. A sector counts as completed when its last <a class="gl" href="glossary.html#term-orbit">orbit</a> has ended by the date the table was created, in progress when it has started but not ended, and scheduled otherwise. The date is the table's own, so the counts change only when a new table is fetched, never with the clock.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/observations/" rel="noopener">https://tess.mit.edu/observations/</a></p>
 </article>
-<article class="term faq-item" id="faq-time-system">
-<h2><span class="term-name">What is BTJD, and how does it relate to a calendar date?</span></h2>
-<div class="body">
-<p>Times in the <a class="gl" href="glossary.html#term-light-curve">light curves</a> are in <a class="gl" href="glossary.html#term-btjd">BTJD</a>, a barycentric <a class="gl" href="glossary.html#term-julian-date">Julian date</a> with the number 2,457,000 days taken off. That number is the Julian date of 2014-12-08, so BTJD zero is that day at noon. The first <a class="gl" href="glossary.html#term-sector">sector</a> began on 2018-07-25, which is 3 years after that day. The barycentric correction (see <a class="gl" href="glossary.html#term-bjd">BJD</a>) moves each time to where the light would have reached the centre of the solar system, and the pipeline converts the mission table's UTC times with the same formula, so that the table and the light curves can be compared.</p>
-</div>
-<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Barycentric_Julian_Date" rel="noopener">https://en.wikipedia.org/wiki/Barycentric_Julian_Date</a></p>
-</article>
-<article class="term faq-item" id="faq-light-curve-size">
-<h2><span class="term-name">How many points does a light curve have, and over how many days?</span></h2>
-<div class="body">
-<p>Each star has one <a class="gl" href="glossary.html#term-light-curve">light curve</a> per <a class="gl" href="glossary.html#term-sector">sector</a>. The statistics below describe the held light curves: the number of points per star, the span in days from a star's first point to its last, and how many stars were counted. The <a class="gl" href="glossary.html#term-quartile">quartiles</a> cut the stars into equal groups; see <a class="gl" href="glossary.html#term-median">median</a>.</p>
-<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th>Stars</th><th>All points</th><th>Fewest points</th><th><a class="gl" href="glossary.html#term-quartile">Lower quartile (points)</a></th><th><a class="gl" href="glossary.html#term-median">Median (points)</a></th><th><a class="gl" href="glossary.html#term-quartile">Upper quartile (points)</a></th><th>Most points</th></tr></thead><tbody>
-<tr><td>98</td><td>821</td><td>9,908,365</td><td>2,582</td><td>12,243</td><td>12,573</td><td>12,824</td><td>16,216</td></tr>
-</tbody></table></div>
-<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th>Shortest span (days)</th><th><a class="gl" href="glossary.html#term-quartile">Lower quartile (days)</a></th><th><a class="gl" href="glossary.html#term-median">Median (days)</a></th><th><a class="gl" href="glossary.html#term-quartile">Upper quartile (days)</a></th><th>Longest span (days)</th></tr></thead><tbody>
-<tr><td>98</td><td>7.68</td><td>50.57</td><td>50.67</td><td>50.76</td><td>52.50</td></tr>
-</tbody></table></div>
-<p>The held table has these columns, found by reading it, with what each holds:</p>
-<div class="table-scroll"><table class="data"><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
-<tr><td>tic_id</td><td>numeric</td><td>TIC identifier of the star</td></tr>
-<tr><td>time</td><td>numeric</td><td>time of the observation in BTJD (BJD - 2457000, days)</td></tr>
-<tr><td>flux</td><td>numeric</td><td>detrended QLP flux (DET_FLUX column) as delivered, not re-normalised</td></tr>
-<tr><td>flux_err</td><td>numeric</td><td>uncertainty of `flux` (DET_FLUX_ERR column)</td></tr>
-<tr><td>quality</td><td>integer</td><td>QLP QUALITY flag; always 0 here, because only QUALITY == 0 rows are kept</td></tr>
-</tbody></table></div>
-</div>
-<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/hlsp/qlp" rel="noopener">https://archive.stsci.edu/hlsp/qlp</a></p>
-</article>
-<article class="term faq-item" id="faq-cadence">
-<h2><span class="term-name">How often is each star's brightness measured?</span></h2>
-<div class="body">
-<p>The time between points is the <a class="gl" href="glossary.html#term-cadence">cadence</a>. It depends on the <a class="gl" href="glossary.html#term-sector">sector</a>: the pictures from which <a class="gl" href="glossary.html#term-qlp">QLP</a> measures stars, the <a class="gl" href="glossary.html#term-full-frame-image">full-frame images</a>, were taken at a longer interval early in the mission and at shorter ones later. The table gives the exposure that <a class="gl" href="glossary.html#term-mast">MAST</a> records for each sector this star was seen in, and, where the data are held, the step the pipeline finds by itself: the <a class="gl" href="glossary.html#term-median">median</a> over stars of each star's median step, rounded to the nearest second. The measures agree when the last column says yes.</p>
-<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th><a class="gl" href="glossary.html#term-mast">Exposure MAST gives (seconds)</a></th><th><a class="gl" href="glossary.html#term-median">Median step of the held data (seconds)</a></th><th>Stars measured</th><th>Agree</th></tr></thead><tbody>
-<tr><td>6</td><td>1,800</td><td>not available</td><td>not available</td><td>not available</td></tr>
-<tr><td>32</td><td>600</td><td>not available</td><td>not available</td><td>not available</td></tr>
-<tr><td>98</td><td>200</td><td>200</td><td>821</td><td>yes</td></tr>
-</tbody></table></div>
-</div>
-<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/missions-and-data/tess" rel="noopener">https://archive.stsci.edu/missions-and-data/tess</a></p>
-</article>
-<article class="term faq-item" id="faq-brightness">
-<h2><span class="term-name">How bright are the measurements, and how noisy?</span></h2>
-<div class="body">
-<p>The <a class="gl" href="glossary.html#term-flux">flux</a> is normalised, so a star of unchanged brightness sits near one. The table gives the typical size of the stars' <a class="gl" href="glossary.html#term-median">median</a> flux, how far the stars' medians depart from it, the band that holds most of the stars' values between the 5th and 95th percentile, and the typical <a class="gl" href="glossary.html#term-flux-uncertainty">flux uncertainty</a> in <a class="gl" href="glossary.html#term-ppm">ppm</a> of the star's own brightness.</p>
-<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th><a class="gl" href="glossary.html#term-flux">Lowest star median flux</a></th><th><a class="gl" href="glossary.html#term-flux">Highest star median flux</a></th><th><a class="gl" href="glossary.html#term-flux">Largest departure of a star's median from one</a></th><th><a class="gl" href="glossary.html#term-median">Median spread</a></th><th>Smallest spread</th><th>TIC of the smallest spread</th><th>Largest spread</th><th>TIC of the largest spread</th><th><a class="gl" href="glossary.html#term-flux-uncertainty">Median flux uncertainty (ppm)</a></th></tr></thead><tbody>
-<tr><td>98</td><td>0.9552</td><td>1.0215</td><td>0.0448</td><td>0.0118</td><td>0.0015</td><td>93,168,905</td><td>0.5742</td><td>317,480,955</td><td>4,293</td></tr>
-</tbody></table></div>
-</div>
-<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/hlsp/qlp" rel="noopener">https://archive.stsci.edu/hlsp/qlp</a></p>
-</article>
-<article class="term faq-item" id="faq-gaps">
-<h2><span class="term-name">Where are the gaps in the data?</span></h2>
-<div class="body">
-<p>The pipeline looks at the times of all held points taken together and calls a break of more than 0.5 days a gap. The same threshold is used when the search splits a series into <a class="gl" href="glossary.html#term-segment">segments</a>. The table gives each gap's start, end and length in days, all in <a class="gl" href="glossary.html#term-btjd">BTJD</a>.</p>
-<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th><a class="gl" href="glossary.html#term-btjd">Gap starts (BTJD)</a></th><th><a class="gl" href="glossary.html#term-btjd">Gap ends (BTJD)</a></th><th>Length (days)</th></tr></thead><tbody>
-<tr><td>98</td><td>4,035.54</td><td>4,036.21</td><td>0.663</td></tr>
-</tbody></table></div>
-</div>
-<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/hlsp/qlp" rel="noopener">https://archive.stsci.edu/hlsp/qlp</a></p>
-</article>
-<article class="term faq-item" id="faq-quality">
-<h2><span class="term-name">What do the quality values mean?</span></h2>
-<div class="body">
-<p>Each point carries a <a class="gl" href="glossary.html#term-quality-flags">quality flag</a>: a value for a point with nothing wrong found, and a different code for each kind of problem otherwise. The table counts the points with each value found in the held data, so a value that never occurs is not listed.</p>
-<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th><a class="gl" href="glossary.html#term-quality-flags">Quality value</a></th><th>Points</th></tr></thead><tbody>
-<tr><td>98</td><td>0</td><td>9,908,365</td></tr>
-</tbody></table></div>
-</div>
-<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/hlsp/qlp" rel="noopener">https://archive.stsci.edu/hlsp/qlp</a></p>
-</article>
-<article class="term faq-item" id="faq-held-data">
-<h2><span class="term-name">Why does the data we hold not fill the whole sector?</span></h2>
-<div class="body">
-<p>The held <a class="gl" href="glossary.html#term-light-curve">light curves</a> are for these <a class="gl" href="glossary.html#term-sector">sectors</a>:</p>
-<p>98</p>
-<p>A sector's table length is the time from the start of its first <a class="gl" href="glossary.html#term-orbit">orbit</a> to the end of its last. The data lie inside that, and fall short of it in separate ways: a late start, an early end, and gaps inside the series longer than 0.5 days. They are reported separately and never merged into one shortfall, since they have different causes.</p>
-<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th>Table length (days)</th><th>Data span (days)</th><th>Late start (days)</th><th>Early end (days)</th><th>Gaps over the threshold</th><th>Their total (days)</th><th>In the table</th></tr></thead><tbody>
-<tr><td>98</td><td>57.41</td><td>52.50</td><td>4.86</td><td>0.04</td><td>1</td><td>0.66</td><td>yes</td></tr>
-</tbody></table></div>
-</div>
-<p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/public/files/TESS_orbit_times.csv" rel="noopener">https://tess.mit.edu/public/files/TESS_orbit_times.csv</a></p>
-</article>
 <article class="term faq-item" id="faq-star-sectors">
-<h2><span class="term-name">Which sectors was the example star observed in?</span></h2>
+<h3><span class="term-name">Which sectors was the example star observed in?</span></h3>
 <div class="body">
 <p><a class="gl" href="glossary.html#term-mast">MAST</a> lists the products it holds for the star. Each entry is a <a class="gl" href="glossary.html#term-sector">sector</a>, the year it began, and the exposure of the product, so one star has <a class="gl" href="glossary.html#term-light-curve">light curves</a> of different <a class="gl" href="glossary.html#term-cadence">cadence</a> in different sectors.</p>
 <ul>
@@ -229,8 +228,54 @@
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://mast.stsci.edu/" rel="noopener">https://mast.stsci.edu/</a></p>
 </article>
+<article class="term faq-item" id="faq-time-system">
+<h3><span class="term-name">What is BTJD, and how does it relate to a calendar date?</span></h3>
+<p class="faq-context" id="faq-context-time-system">Read this to turn a time given as a plain number into a calendar date.</p>
+<div class="body">
+<p>Times in the <a class="gl" href="glossary.html#term-light-curve">light curves</a> are in <a class="gl" href="glossary.html#term-btjd">BTJD</a>, a barycentric <a class="gl" href="glossary.html#term-julian-date">Julian date</a> with the number 2,457,000 days taken off. That number is the Julian date of 2014-12-08, so BTJD zero is that day at noon. The first <a class="gl" href="glossary.html#term-sector">sector</a> began on 2018-07-25, which is 3 years after that day. The barycentric correction (see <a class="gl" href="glossary.html#term-bjd">BJD</a>) moves each time to where the light would have reached the centre of the solar system, and the pipeline converts the mission table's UTC times with the same formula, so that the table and the light curves can be compared.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Barycentric_Julian_Date" rel="noopener">https://en.wikipedia.org/wiki/Barycentric_Julian_Date</a></p>
+</article>
+<h2 class="faq-topic" id="faq-topic-gaps-and-quality">Gaps and quality</h2>
+<article class="term faq-item" id="faq-held-data">
+<h3><span class="term-name">Why does the data we hold not fill the whole sector?</span></h3>
+<p class="faq-context" id="faq-context-held-data">Explains why the data held for a <a class="gl" href="glossary.html#term-sector">sector</a> is shorter than the sector itself, and why that is not an error.</p>
+<div class="body">
+<p>The held <a class="gl" href="glossary.html#term-light-curve">light curves</a> are for these <a class="gl" href="glossary.html#term-sector">sectors</a>:</p>
+<p>98</p>
+<p>A sector's table length is the time from the start of its first <a class="gl" href="glossary.html#term-orbit">orbit</a> to the end of its last. The data lie inside that, and fall short of it in separate ways: a late start, an early end, and gaps inside the series longer than 0.5 days. They are reported separately and never merged into one shortfall, since they have different causes.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th>Table length (days)</th><th>Data span (days)</th><th>Late start (days)</th><th>Early end (days)</th><th>Gaps over the threshold</th><th>Their total (days)</th><th>In the table</th></tr></thead><tbody>
+<tr><td>98</td><td>57.41</td><td>52.50</td><td>4.86</td><td>0.04</td><td>1</td><td>0.66</td><td>yes</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/public/files/TESS_orbit_times.csv" rel="noopener">https://tess.mit.edu/public/files/TESS_orbit_times.csv</a></p>
+</article>
+<article class="term faq-item" id="faq-gaps">
+<h3><span class="term-name">Where are the gaps in the data?</span></h3>
+<p class="faq-context" id="faq-context-gaps">Shows the stretches where a star was not measured, so you can tell a missing measurement from a missing event.</p>
+<div class="body">
+<p>The pipeline looks at the times of all held points taken together and calls a break of more than 0.5 days a gap. The same threshold is used when the search splits a series into <a class="gl" href="glossary.html#term-segment">segments</a>. The table gives each gap's start, end and length in days, all in <a class="gl" href="glossary.html#term-btjd">BTJD</a>.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th><a class="gl" href="glossary.html#term-btjd">Gap starts (BTJD)</a></th><th><a class="gl" href="glossary.html#term-btjd">Gap ends (BTJD)</a></th><th>Length (days)</th></tr></thead><tbody>
+<tr><td>98</td><td>4,035.54</td><td>4,036.21</td><td>0.663</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/hlsp/qlp" rel="noopener">https://archive.stsci.edu/hlsp/qlp</a></p>
+</article>
+<article class="term faq-item" id="faq-quality">
+<h3><span class="term-name">What do the quality values mean?</span></h3>
+<p class="faq-context" id="faq-context-quality">Explains the codes that mark a measurement as suspect, and how many of each the held data holds.</p>
+<div class="body">
+<p>Each point carries a <a class="gl" href="glossary.html#term-quality-flags">quality flag</a>: a value for a point with nothing wrong found, and a different code for each kind of problem otherwise. The table counts the points with each value found in the held data, so a value that never occurs is not listed.</p>
+<div class="table-scroll"><table class="data"><thead><tr><th><a class="gl" href="glossary.html#term-sector">Sector</a></th><th><a class="gl" href="glossary.html#term-quality-flags">Quality value</a></th><th>Points</th></tr></thead><tbody>
+<tr><td>98</td><td>0</td><td>9,908,365</td></tr>
+</tbody></table></div>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/hlsp/qlp" rel="noopener">https://archive.stsci.edu/hlsp/qlp</a></p>
+</article>
+<h2 class="faq-topic" id="faq-topic-checks">How the numbers are checked</h2>
 <article class="term faq-item" id="faq-checks">
-<h2><span class="term-name">How do we know these numbers are right?</span></h2>
+<h3><span class="term-name">How do we know these numbers are right?</span></h3>
+<p class="faq-context" id="faq-context-checks">Tells you how far to trust the other numbers: each one is compared with a second source.</p>
 <div class="body">
 <p>The values are tested against each other and against a second source. Each check ends PASS, FAIL or <a class="gl" href="glossary.html#term-indeterminate">INDETERMINATE</a>, the last meaning it could not be decided, with the reason. A FAIL is a finding to read, not a failure of the page: the page shows it.</p>
 <div class="table-scroll"><table class="data"><thead><tr><th>Check</th><th>Result</th><th>What it found</th></tr></thead><tbody>
