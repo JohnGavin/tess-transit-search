@@ -11,6 +11,19 @@
 title: "Quiz"
 intro: "Each question tests one fact from the FAQ page. Pick an answer, then read why it is right, with links to the FAQ entry and to the glossary. Your answers stay in this page and are never sent anywhere."
 
+# term_faq: the FAQ answer a term question points to, for each glossary term that more than one FAQ answer links. It is a stored
+# choice, never "the first answer on the page", so regrouping or reordering the FAQ cannot move a quiz link. The build stops when an
+# entry names a term or answer that does not exist, an answer that does not link the term, or when a term with several answers has
+# no entry here (R/faq_quiz.R, quiz_term_faq_problems()).
+term_faq:
+  btjd: time-system
+  cadence: cadence
+  light-curve: time-system
+  mast: cadence
+  median: sector-length
+  orbit: sector-length
+  sector: sector-length
+
 templates:
   - id: sectors-completed
     format: mc_number

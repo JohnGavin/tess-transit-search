@@ -16,7 +16,7 @@
   "intro": "Each question tests one fact from the FAQ page. Pick an answer, then read why it is right, with links to the FAQ entry and to the glossary. Your answers stay in this page and are never sent anywhere.",
   "provenance": {
     "values_sha256": "fb8d1d9c412576be4c02ca2c4639bb4016a311b8b2e17e62a0cee1ef767ca86a",
-    "words_sha256": "310f233fafd7f8c29d0187184e2a65c5804c36e45f638c0fb0f5d9391a6962e9"
+    "words_sha256": "bb35ebe1bfbe4888164a746932dd1cfa8d6dae579e348199e2abc4b5883ce1ca"
   },
   "faq_questions": {
     "sectors-so-far": "How many sectors have been observed, and how many are planned?",
@@ -1839,7 +1839,7 @@
           "text": " as the correct option says; each other option describes a different term."
         },
         {
-          "faq": "light-curve-size"
+          "faq": "time-system"
         }
       ],
       "options": [
@@ -1880,7 +1880,7 @@
           }
         }
       ],
-      "faq_entry": "light-curve-size",
+      "faq_entry": "time-system",
       "glossary_terms": [
         "light-curve"
       ],
@@ -1991,7 +1991,7 @@
           "text": " as the correct option says; each other option describes a different term."
         },
         {
-          "faq": "light-curve-size"
+          "faq": "sector-length"
         }
       ],
       "options": [
@@ -2032,7 +2032,7 @@
           }
         }
       ],
-      "faq_entry": "light-curve-size",
+      "faq_entry": "sector-length",
       "glossary_terms": [
         "median"
       ],
@@ -2447,7 +2447,7 @@
           "text": " as the correct option says; each other option describes a different term."
         },
         {
-          "faq": "light-curve-size"
+          "faq": "sector-length"
         }
       ],
       "options": [
@@ -2488,7 +2488,7 @@
           }
         }
       ],
-      "faq_entry": "light-curve-size",
+      "faq_entry": "sector-length",
       "glossary_terms": [
         "sector"
       ],
