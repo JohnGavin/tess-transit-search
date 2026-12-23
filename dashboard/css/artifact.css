@@ -12,6 +12,8 @@
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 .shell .topnav-inner, .shell .wrap { max-width: none; padding-left: 0; padding-right: 0; }
+/* Our own wrapper carries the running-text size, so the host page's `body` rule cannot pin it (see `body` in dashboard.css). */
+.shell { font-size: var(--fs-body); }
 
 /* The sticky header sits below the device's top inset; a fixed band of that
    height in the header's colour covers the inset so content never shows through. */

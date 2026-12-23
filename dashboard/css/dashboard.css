@@ -105,6 +105,11 @@
 * { box-sizing: border-box; }
 
 html { font-size: var(--fs-base); scroll-padding-top: env(safe-area-inset-top, 0px); }
+/* Running text takes its size from the body token. Without this, a paragraph that names no size inherits `body`'s from the page
+   that embeds the dashboard (the artifact is shown inside a host page whose own `body` rule sets a px size), and stays there
+   when A- / A+ change --fs-base: lead sentences and answers stopped following the buttons while table text, set in rem, did
+   (plans/0050, measured by scripts/check_faq_browser.mjs). The artifact's wrapper repeats it (css/artifact.css). */
+body { font-size: var(--fs-body); }
 /* At the large text sizes a phone line holds only a few characters: long words and chips wrap instead of widening the page. */
 body { overflow-wrap: anywhere; }
 .chip { max-width: 100%; }
@@ -503,7 +508,8 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 .gl-panel[hidden] { display: none; }
 .panel-title { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); margin: 0 0 var(--sp-2); }
 .term { padding: var(--sp-3) 0; border-top: 1px solid var(--line-2); scroll-margin-top: 5rem; }
-.term h3 { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); letter-spacing: 0.01em; margin: 0; }
+/* a term name (h3) and a question heading (h2): one size, the h3 token, a fifth above the running text */
+.term h2, .term h3 { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); letter-spacing: 0.01em; margin: 0; }
 .term.is-target { border-left: 4px solid var(--accent); padding-left: var(--sp-3); background: var(--accent-soft); }
 .term .aka { color: var(--ink-3); font-size: var(--fs-small); margin: 0; }
 .term .short { font-weight: 600; max-width: var(--measure); margin: var(--sp-1) 0; }
