@@ -4,6 +4,7 @@
 
 ### Completed
 - `plans/0049-sector-scale.md`: the plan for a whole-sector run, written before any code. It takes each of the nine open items of #85 (concurrent Actions jobs, cutting a sector into jobs, layout, Hugging Face limits, compaction, MAST under many clients, Nix cold start, runner search seconds, the filter) and gives what is already measured (each value cited to a committed file or to a documentation page read on 2026-12-23), what must be read or measured, the PASS / FAIL / INDETERMINATE rule fixed in advance, and what the owner decides.
+- `plans/0049-sector-scale.md` was revised after review round 1 (2026-12-23): gate precedence and exclusive outcomes, a partial gate B index reading, the stage label in the hosted path, magnitude read moved to stage B, and a "Review round 1 (2026-12-23)" section listing each finding. Still a plan only.
 - It projects the sector by arithmetic from committed tables: 2,523 shards, 46.38 h at 20 concurrent jobs (23.37 h at 40, 15.70 h at 60) as a lower bound, and 53.5 to 152.6 GB hosted. It fixes three stages with a gate each (the smallest detector, the smallest camera, the rest), and a Done-when tied to the charter's Done line.
 - `VERSION` 0.1.25 to 0.1.26 (patch). `README.md` plans count and version edited by hand, because `quarto render README.qmd` currently fails in the Nix shell with "there is no package called 'usethis'".
 
