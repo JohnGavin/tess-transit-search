@@ -159,13 +159,6 @@ Exit codes: 0 ok; 1 the run failed, was stopped for space, or was refused for
 space; 3 could not tell (free space unreadable, or the run finished but
 recording it failed). Every outcome, including a refusal, is a `runs` row.
 
-## Public by design
-
-This repo is public. It must hold no personal, private or
-confidential information: no personal notes, contacts, credentials, health
-or financial data. Any such file stays outside the repo or is listed in
-`.gitignore`.
-
 ## Data policy
 
 No datasets in git. Raw files stay at their archive (e.g. MAST). Derived
