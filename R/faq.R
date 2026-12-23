@@ -988,13 +988,13 @@ faq_fragment <- function(faq, values) {
     # read here, so a reader with no hover (a touch screen) has it too
     ctx <- faq_context_text(q, values)
     ctx_html <- if (is.null(ctx)) "" else paste0("<p class=\"faq-context\" id=\"faq-context-", q$id, "\">", gl_inline(ctx, prefix = FAQ_GLOSSARY_PAGE), "</p>\n")
-    paste0("<article class=\"term faq-item\" id=\"faq-", q$id, "\">\n<h3><span class=\"term-name\">", gl_inline(fill(q$question), prefix = FAQ_GLOSSARY_PAGE),
-           "</span></h3>\n", ctx_html, "<div class=\"body\">\n", body, "\n</div>\n", src, "\n</article>")
+    paste0("<article class=\"term faq-item\" id=\"faq-", q$id, "\">\n<h2><span class=\"term-name\">", gl_inline(fill(q$question), prefix = FAQ_GLOSSARY_PAGE),
+           "</span></h2>\n", ctx_html, "<div class=\"body\">\n", body, "\n</div>\n", src, "\n</article>")
   }
   grouped <- length(faq$topics) > 0L
   answers <- if (grouped) {
     paste(vapply(faq_by_topic(faq), function(g) {
-      paste0("<h2 class=\"faq-topic\" id=\"faq-topic-", g$id, "\">", gl_h(g$title), "</h2>\n", paste(vapply(g$questions, one, character(1)), collapse = "\n"))
+      paste0("<p class=\"faq-topic\" role=\"heading\" aria-level=\"2\" id=\"faq-topic-", g$id, "\">", gl_h(g$title), "</p>\n", paste(vapply(g$questions, one, character(1)), collapse = "\n"))
     }, character(1)), collapse = "\n")
   } else {
     paste(vapply(faq$questions, one, character(1)), collapse = "\n")
@@ -1015,7 +1015,7 @@ faq_contents_html <- function(faq, fill) {
     paste0("<li><a class=\"faq-toc-link\" href=\"", FAQ_PAGE_FILE, "#faq-", q$id, "\" data-scroll-to=\"faq-", q$id, "\"", pop, ">", gl_h(fill(q$question)), "</a></li>")
   }
   group <- function(g) {
-    paste0("<div class=\"faq-toc-group\">\n<h3 class=\"faq-toc-topic\">", gl_h(g$title), "</h3>\n<ul>\n", paste(vapply(g$questions, entry, character(1)), collapse = "\n"), "\n</ul>\n</div>")
+    paste0("<div class=\"faq-toc-group\">\n<p class=\"faq-toc-topic\" role=\"heading\" aria-level=\"3\">", gl_h(g$title), "</p>\n<ul>\n", paste(vapply(g$questions, entry, character(1)), collapse = "\n"), "\n</ul>\n</div>")
   }
   paste0("<nav class=\"faq-toc\" aria-label=\"Contents: the questions by topic\">\n<h2 class=\"faq-toc-title\">", gl_h(FAQ_CONTENTS_TITLE), "</h2>\n",
          paste(vapply(faq_by_topic(faq), group, character(1)), collapse = "\n"), "\n</nav>\n")

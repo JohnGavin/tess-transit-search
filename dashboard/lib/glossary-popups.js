@@ -9,6 +9,11 @@
 // "glossary-data"). Nothing is typed here. A classic script, not a module, so
 // the standalone page can inline it unchanged.
 //
+// The same popup also shows a short text that is already on the page: a link with
+// data-pop-from="<id>" opens the content of the element with that id (the FAQ's
+// contents list points at each question's context paragraph, so the text has one
+// home and a reader without hover finds it beside the question).
+//
 // Keyboard: focusing a term link opens its popup, which is placed right after
 // the link in the page, so Tab moves into the popup's links and on; Escape
 // closes it and returns focus to the link. The popup stays open while the
@@ -41,6 +46,13 @@
     var path = href.slice(0, i);
     if (path !== "" && !/(^|\/)glossary(_standalone)?\.html$/.test(path)) return null;
     return decodeURIComponent(href.slice(i + 6));
+  }
+
+  // The element whose content a trigger shows (data-pop-from), or null.
+  function popSource(a) {
+    if (!a || a.nodeType !== 1 || !a.hasAttribute("data-pop-from")) return null;
+    if (pop && pop.contains(a)) return null;
+    return document.getElementById(a.getAttribute("data-pop-from"));
   }
 
   function loadData() {
@@ -95,8 +107,18 @@
     return pop;
   }
 
+  // The popup for a data-pop-from trigger: a copy of the source element's content (its glossary links included).
+  function fillContext(src) {
+    pop.setAttribute("aria-label", "Context");
+    pop.textContent = "";
+    var p = el("p", "gl-pop-ctx");
+    for (var n = src.firstChild; n; n = n.nextSibling) p.appendChild(n.cloneNode(true));
+    pop.appendChild(p);
+  }
+
   function fill(id) {
     var t = data && data.terms && data.terms[id];
+    pop.setAttribute("aria-label", "Glossary entry");
     pop.textContent = "";
     if (!t) {
       pop.appendChild(el("p", "gl-pop-short", "This term is not in the glossary."));
@@ -167,6 +189,17 @@
 
   function show(anchor) {
     cancelHide();
+    var src = popSource(anchor);
+    if (src) {
+      ensurePop();
+      fillContext(src);
+      attach(anchor);
+      pop.hidden = false;
+      current = anchor;
+      anchor.setAttribute("aria-describedby", POP_ID);
+      place(anchor);
+      return;
+    }
     loadData().then(function () {
       var id = termId(anchor);
       if (!id) return;
@@ -214,7 +247,7 @@
 
   function triggerOf(node) {
     var a = node && node.closest ? node.closest("a, [data-term]") : null;
-    return termId(a) ? a : null;
+    return termId(a) || popSource(a) ? a : null;
   }
 
   document.addEventListener("mouseover", function (ev) {

@@ -408,6 +408,9 @@ artifact_nav_html <- function(nav_lines, nav) {
 # the page (every page body uses id "tabs" and "chips").
 artifact_rewrite_page <- function(html, page, pages) {
   html <- gsub('href="glossary.html#term-', 'href="#term-', html, fixed = TRUE)
+  # a contents link to a question of the FAQ names the page here: the router reads a whole fragment as a page name, so #faq-<id>
+  # would open the first page. lib/chrome.js scrolls to the question named in data-scroll-to.
+  html <- gsub(paste0('href="', sub(".", "[.]", FAQ_PAGE_FILE, fixed = TRUE), '#faq-[a-z-]+"'), 'href="#faq"', html)
   for (p in pages) {
     file <- if (p == "sector") "index.html" else paste0(p, ".html")
     html <- gsub(sprintf('href="%s"', file), sprintf('href="#%s"', p), html, fixed = TRUE)

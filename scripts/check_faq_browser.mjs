@@ -177,7 +177,7 @@ try {
         size: parseFloat(getComputedStyle(t || p).fontSize), color: cs.color, back: cs.backgroundColor }; })()`;
     const first = await cdp.eval(`(() => { const a = document.querySelector('${rootOf(build)} nav.faq-toc a.faq-toc-link[data-pop-from]'); if (!a) return null;
       const src = document.getElementById(a.getAttribute('data-pop-from')); return { id: a.getAttribute('data-scroll-to'), ctx: src ? src.textContent.replace(/\\s+/g, ' ').trim() : null }; })()`);
-    const centre = () => cdp.eval(`(() => { const a = document.querySelector('${rootOf(build)} nav.faq-toc a.faq-toc-link[data-pop-from]'); a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+    const centre = () => cdp.eval(`(() => { const a = document.querySelector('${rootOf(build)} nav.faq-toc a.faq-toc-link[data-pop-from]'); a.scrollIntoView({ block: 'center' }); const r = a.getClientRects()[0]; return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
     // a real hover
     await cdp.eval("document.activeElement && document.activeElement.blur()");
     const pt = await centre();

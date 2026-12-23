@@ -99,8 +99,8 @@ test_that("B. the contents list: one link per question, grouped under its topic 
   for (t in targets) expect_true(grepl(paste0('<article class="term faq-item" id="', t, '"'), html, fixed = TRUE), info = t) # the anchor exists
   expect_identical(sub('^.*href="([^"]+)".*$', "\\1", links), paste0("faq.html#", targets)) # the site's address; the artifact rewrites it
   # the topic headings, in the order of the file
-  heads <- regmatches(toc, gregexpr('<h3 class="faq-toc-topic"[^>]*>[^<]*', toc))[[1L]]
-  expect_identical(sub("^<h3[^>]*>", "", heads), vapply(faq$topics, function(t) t$title, character(1)))
+  heads <- regmatches(toc, gregexpr('<p class="faq-toc-topic"[^>]*>[^<]*', toc))[[1L]]
+  expect_identical(sub("^<p[^>]*>", "", heads), vapply(faq$topics, function(t) t$title, character(1)))
   # the answers follow the same order as the contents
   body_ids <- sub('^<article class="term faq-item" id="([^"]+)".*$', "\\1", regmatches(html, gregexpr('<article class="term faq-item" id="[^"]+"', html))[[1L]])
   expect_identical(body_ids, targets)
