@@ -92,3 +92,14 @@ open pull requests also claim it and the merge order reconciles them.
 ## Dated notes
 
 Nothing above this heading is edited except by a dated revision section.
+
+### 2026-12-23: quiz links no longer follow the page order
+
+Part A regrouped the FAQ, and the quiz named "the first FAQ answer in page order that links the term", so three term questions
+(`light-curve`, `median`, `sector`) moved to `light-curve-size`. Owner instruction: reordering or regrouping the FAQ must not
+change which answer a quiz question points to. Fix: `quiz/quiz.yml` holds `term_faq`, the stored FAQ answer of each glossary term
+that more than one answer links; `R/faq_quiz.R` reads it and never uses page position. The build stops on an unknown term, an
+unknown answer, an answer that does not link the term, and a term with several answers and no stored choice
+(`quiz_term_faq_problems()`). The stored choices are the answers `origin/main` produced, so every quiz link equals main's; the
+only change in `quiz/quiz.json` against main is the hash of the words file. Tests: `tests/testthat/test-quiz-faq-link.R`
+(permuted FAQ order on the fixture and on the real source; the four problem kinds).
