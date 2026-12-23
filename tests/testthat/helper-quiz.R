@@ -72,6 +72,7 @@ quiz_fix_faq <- function() {
 quiz_fix_words <- function() {
   list(
     title = "Quiz", intro = "Answer each question, then read why. Your answers stay in this page.",
+    term_faq = list(sector = "sector-length"), # the fixture FAQ links sector from two answers
     templates = list(
       list(id = "sectors-completed", format = "mc_number", faq_entry = "sectors-so-far", glossary_terms = list("sector", "orbit"),
            source = list(scalar = "sectors_completed"), distractor_rule = "int_offsets",
