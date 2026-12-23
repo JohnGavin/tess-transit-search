@@ -32,7 +32,7 @@ Issues](https://github.com/JohnGavin/tess-transit-search/issues), the
 numbered plans and their evidence tables are in [plans/](plans/), and
 what changed last is at the top of [CHANGELOG.md](CHANGELOG.md).
 
-Version: 0.1.26 (the `VERSION` file is its only home).
+Version: 0.1.27 (the `VERSION` file is its only home).
 
 ## Installation / setup with Nix
 
@@ -168,13 +168,6 @@ Exit codes: 0 ok; 1 the run failed, was stopped for space, or was
 refused for space; 3 could not tell (free space unreadable, or the run
 finished but recording it failed). Every outcome, including a refusal,
 is a `runs` row.
-
-## Public by design
-
-This repo is public. It must hold no personal, private or confidential
-information: no personal notes, contacts, credentials, health or
-financial data. Any such file stays outside the repo or is listed in
-`.gitignore`.
 
 ## Data policy
 

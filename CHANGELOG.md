@@ -6,10 +6,20 @@
 - `plans/0049-sector-scale.md`: the plan for a whole-sector run, written before any code. It takes each of the nine open items of #85 (concurrent Actions jobs, cutting a sector into jobs, layout, Hugging Face limits, compaction, MAST under many clients, Nix cold start, runner search seconds, the filter) and gives what is already measured (each value cited to a committed file or to a documentation page read on 2026-12-23), what must be read or measured, the PASS / FAIL / INDETERMINATE rule fixed in advance, and what the owner decides.
 - `plans/0049-sector-scale.md` was revised after review round 1 (2026-12-23): gate precedence and exclusive outcomes, a partial gate B index reading, the stage label in the hosted path, magnitude read moved to stage B, and a "Review round 1 (2026-12-23)" section listing each finding. Still a plan only.
 - It projects the sector by arithmetic from committed tables: 2,523 shards, 46.38 h at 20 concurrent jobs (23.37 h at 40, 15.70 h at 60) as a lower bound, and 53.5 to 152.6 GB hosted. It fixes three stages with a gate each (the smallest detector, the smallest camera, the rest), and a Done-when tied to the charter's Done line.
-- `VERSION` 0.1.25 to 0.1.26 (patch). `README.md` plans count and version edited by hand, because `quarto render README.qmd` currently fails in the Nix shell with "there is no package called 'usethis'".
+- `VERSION` 0.1.26 to 0.1.27 (patch). `README.md` plans count and version edited by hand, because `quarto render README.qmd` currently fails in the Nix shell with "there is no package called 'usethis'".
 
 ### Known Limitations
 - Plan only: nothing was built, run or fetched from MAST or uploaded. Fourteen values are marked TO BE READ or TO BE MEASURED in its closing table (the owner's concurrent-job limit among them). The two thresholds marked "proposed" (10 % for the Nix start, 1.25 times for the job time) are choices for the owner to confirm, not measurements.
+
+## 2026-12-23 (README: the "Public by design" section removed)
+
+### Completed
+- Owner instruction 2026-12-23: the README no longer carries the "Public by design" section. Its handling instructions are for internal use (they stay in `.claude/CLAUDE.md`), and telling a reader of a public repository that it is public is redundant.
+- `VERSION` 0.1.25 to 0.1.26 (patch).
+
+### Known Limitations
+- `README.md` was edited by hand to match `README.qmd` (the same section removed, the version line updated), not re-rendered: `quarto render README.qmd` failed in the Nix shell with "there is no package called 'usethis'".
+- `ISSUES.md` (the frozen archive) still has one sentence of the same kind in its header; not changed here.
 
 ## 2026-12-21 (plan 0048: the Models page, third slice built; refs GitHub #73)
 
