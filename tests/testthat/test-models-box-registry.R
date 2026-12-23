@@ -115,3 +115,37 @@ test_that("9. every registered key is in the stage lists the search and the inje
   cfg2$CONFIG_STAGES$search <- setdiff(cfg2$CONFIG_STAGES$search, "bls_objective")
   expect_match(models_box_stage_problems(box_sub(), cfg2$CONFIG_STAGES), "bls_objective.*not in CONFIG_STAGES\\$search", all = FALSE)
 })
+
+test_that("10. #87: every value with no recorded reason is accepted by the owner; a new one that is not, or an acceptance without a date, is a problem", {
+  s <- box_sub()
+  sc <- box_cfg()
+  expect_identical(models_box_rationale_problems(s, sc), character(0))
+  # the owner accepted exactly the seven settings and two constants that have no recorded reason
+  none <- c(vapply(Filter(function(x) isFALSE(x$recorded), s$settings), function(x) x$id, character(1)),
+            vapply(Filter(function(x) isFALSE(x$recorded), s$constants), function(x) x$id, character(1)))
+  expect_length(none, 9L)
+  # a planted setting with no reason and no acceptance is a problem (the check can fail)
+  s2 <- s
+  s2$settings[[length(s2$settings) + 1L]] <- list(id = "planted_setting", recorded = FALSE)
+  expect_match(models_box_rationale_problems(s2, sc), "setting 'planted_setting'.*no recorded reason and not accepted", all = FALSE)
+  # an acceptance taken away from a constant is a problem
+  s3 <- s
+  s3$constants[[which(vapply(s3$constants, function(x) identical(x$id, "astropy_method"), logical(1)))]]$accepted <- NULL
+  expect_match(models_box_rationale_problems(s3, sc), "constant 'astropy_method'.*not accepted", all = FALSE)
+  # an acceptance of a value that has a recorded reason is a problem
+  s4 <- s
+  s4$settings[[which(vapply(s4$settings, function(x) identical(x$id, "bls_period_grid"), logical(1)))]]$accepted <- TRUE
+  expect_match(models_box_rationale_problems(s4, sc), "bls_period_grid.*recorded reason", all = FALSE)
+  # no date, or a date that is not one
+  sc2 <- sc
+  sc2$accepted_on <- NULL
+  expect_match(models_box_rationale_problems(s, sc2), "accepted_on", all = FALSE)
+  sc3 <- sc
+  sc3$accepted_on <- "yesterday"
+  expect_match(models_box_rationale_problems(s, sc3), "accepted_on", all = FALSE)
+  # and the registry check as a whole reports it
+  expect_identical(models_box_registry_problems(s, box_fix_config(), sc, CONFIG_MODELS, root = project_root), character(0))
+  s5 <- s
+  s5$settings[[which(vapply(s5$settings, function(x) identical(x$id, "bls_top_n"), logical(1)))]]$accepted <- NULL
+  expect_match(models_box_registry_problems(s5, box_fix_config(), sc, CONFIG_MODELS, root = project_root), "setting 'bls_top_n'.*not accepted", all = FALSE)
+})

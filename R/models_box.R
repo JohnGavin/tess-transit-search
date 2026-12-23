@@ -315,7 +315,31 @@ models_box_registry_problems <- function(sub, config, sc, cfg, root = ".", fenv 
   c(models_prep_formal_problems(sub, fenv), models_path_problems(sub, config, root), models_site_problems(sub, sites, files, NULL, fenv),
     models_prep_cfg_problems(sub, root), rd$problems, rd$indeterminate, models_box_stage_problems(sub, config$CONFIG_STAGES),
     models_box_forward_problems(sub, root), models_box_result_problems(sub, root), models_box_grid_problems(sub, config, root),
-    models_box_constant_check(sub, root)$problems, tn$problems)
+    models_box_constant_check(sub, root)$problems, tn$problems, models_box_rationale_problems(sub, sc))
+}
+
+# A setting or constant with no recorded reason (recorded: false) must be accepted by the owner (accepted: true), with the date of the
+# decision in the model's configuration (accepted_on). Without that it is a problem, so a new value with no reason and no acceptance fails the
+# build instead of joining the list quietly (GitHub #87). An acceptance on an item that has a recorded reason is also a problem.
+models_box_rationale_problems <- function(sub, sc) {
+  items <- c(
+    lapply(sub$settings, function(x) list(what = "setting", id = x$id, recorded = x$recorded, accepted = x$accepted)),
+    lapply(sub$constants, function(x) list(what = "constant", id = x$id, recorded = x$recorded, accepted = x$accepted))
+  )
+  p <- character()
+  for (it in items) {
+    if (isFALSE(it$recorded) && !isTRUE(it$accepted)) {
+      p <- c(p, paste0(it$what, " '", it$id, "': no recorded reason and not accepted by the owner (record a reason, or set accepted: true)"))
+    }
+    if (isTRUE(it$recorded) && !is.null(it$accepted)) {
+      p <- c(p, paste0(it$what, " '", it$id, "': it has a recorded reason, so it is not an accepted default"))
+    }
+  }
+  any_acc <- any(vapply(items, function(it) isTRUE(it$accepted), logical(1)))
+  if (any_acc && !(is.character(sc$accepted_on) && length(sc$accepted_on) == 1L && grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", sc$accepted_on))) {
+    p <- c(p, "accepted_on: the date of the owner's decision is missing or is not a date (YYYY-MM-DD) in the model's configuration")
+  }
+  p
 }
 
 # ---- worked examples from the committed tables --------------------------------------------------------------------------------------
@@ -379,7 +403,8 @@ models_box_values <- function(models, id, config, cfg, root = ".", fenv = global
     key <- paste0("plan_", gsub("[^0-9a-z]+", "_", sub("^plans/", "", sub("\\.md$", "", pl))))
     put(key, pl, paste0("[plan ", sub("^plans/([0-9]+)-.*$", "\\1", pl), "](", sc$code_base, pl, ")"), pl, "code")
   }
-  put("rationale_issue", sc$rationale_issue, paste0("[the open issue](", sc$rationale_issue, ")"), "config.R: CONFIG_MODELS", "code")
+  put("rationale_issue", sc$rationale_issue, paste0("[the issue](", sc$rationale_issue, ")"), "config.R: CONFIG_MODELS", "code")
+  put("accepted_on", sc$accepted_on, sc$accepted_on, "config.R: CONFIG_MODELS", "code")
   # ---- the decision rule, as code
   put("rule_loss_total", rule$max_loss_total, cnt(rule$max_loss_total), "R/period_grid.R: PERIOD_GRID_RULE", "constant")
   put("rule_loss_depth", rule$max_loss_depth, cnt(rule$max_loss_depth), "R/period_grid.R: PERIOD_GRID_RULE", "constant")
@@ -415,6 +440,9 @@ models_box_values <- function(models, id, config, cfg, root = ".", fenv = global
   none_c <- Filter(function(cn) isFALSE(cn$recorded), sub$constants)
   put("n_none_settings", length(none_s), cnt(length(none_s)), "models/models.yml: settings", "count")
   put("n_none_constants", length(none_c), cnt(length(none_c)), "models/models.yml: constants", "count")
+  # of those, the ones the owner accepted as defaults (a value neither recorded nor accepted is a registry problem and the build stops)
+  n_acc <- sum(vapply(c(none_s, none_c), function(x) isTRUE(x$accepted), logical(1)))
+  put("n_accepted", n_acc, cnt(n_acc), "models/models.yml: accepted", "count")
   # ---- the sizes of the grids
   sz <- tab$sizes
   szc <- models_box_sizes(sz, cfg_set, sc)
