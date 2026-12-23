@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-23 (README: the "Public by design" section removed)
+
+### Completed
+- Owner instruction 2026-12-23: the README no longer carries the "Public by design" section. Its handling instructions are for internal use (they stay in `.claude/CLAUDE.md`), and telling a reader of a public repository that it is public is redundant.
+- `VERSION` 0.1.25 to 0.1.26 (patch).
+
+### Known Limitations
+- `README.md` was edited by hand to match `README.qmd` (the same section removed, the version line updated), not re-rendered: `quarto render README.qmd` failed in the Nix shell with "there is no package called 'usethis'".
+- `ISSUES.md` (the frozen archive) still has one sentence of the same kind in its header; not changed here.
+
 ## 2026-12-21 (plan 0048: the Models page, third slice built; refs GitHub #73)
 
 ### Completed
