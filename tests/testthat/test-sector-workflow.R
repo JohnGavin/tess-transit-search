@@ -1,0 +1,237 @@
+# Step 1 of plan 0049 (GitHub #85): the workflow wiring of the sector stages and its scripts. Offline: the workflow file is parsed and never
+# started, the scripts are run only on paths that need no network (usage errors, and the refusal while the dataset name is empty).
+testthat::local_edition(3)
+
+wf_path <- function() file.path(project_root, ".github", "workflows", "sector-run.yml")
+read_wf <- function() yaml::read_yaml(wf_path())
+pilot_wf <- function() yaml::read_yaml(file.path(project_root, ".github", "workflows", "shard-pilot.yml"))
+
+run_script <- function(script, args = character(), env = character()) {
+  out <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+                                  c("--vanilla", shQuote(file.path(project_root, "scripts", script)), args),
+                                  stdout = TRUE, stderr = TRUE, env = env))
+  list(status = if (is.null(attr(out, "status"))) 0L else attr(out, "status"), out = paste(out, collapse = "\n"))
+}
+
+wf_steps <- function(wf) {
+  out <- list()
+  for (job in names(wf$jobs)) {
+    for (st in wf$jobs[[job]]$steps) {
+      out[[length(out) + 1L]] <- list(job = job, name = st$name, run = st$run %||% "", env = st$env, uses = st$uses %||% "", with = st$with)
+    }
+  }
+  out
+}
+
+# ---- the workflow starts by hand only, with explicit inputs ----------------------------------------------------------------------
+test_that("the sector workflow exists, parses, and follows the hosted-minutes rules of test-ci-budget (a timeout on every job, the dispatch-only exception)", {
+  expect_true(expect_tracked(wf_path()))
+  v <- ci_budget_check(wf_path())
+  expect_equal(nrow(v), 0L, info = ci_budget_report(v))
+})
+
+test_that("it can be started only by workflow_dispatch, with the inputs stage, chunk and label (required) and only and max_parallel (optional)", {
+  wf <- read_wf()
+  trig <- ci_budget_trigger_block(wf)
+  expect_identical(trig$names, "workflow_dispatch")
+  inp <- wf[[intersect(c("on", "TRUE"), names(wf))[1L]]]$workflow_dispatch$inputs
+  expect_setequal(names(inp), c("stage", "chunk", "label", "only", "max_parallel"))
+  for (k in c("stage", "chunk", "label")) expect_true(isTRUE(inp[[k]]$required), info = k)
+  for (k in c("only", "max_parallel")) expect_false(isTRUE(inp[[k]]$required), info = k)
+  expect_identical(inp$stage$type, "choice")
+  expect_identical(as.character(inp$stage$options), c("A", "B", "C"))
+  expect_identical(as.character(inp$max_parallel$default), "") # no cap by default: the cap is passed at run time and never committed
+  expect_identical(as.character(inp$only$default), "")
+})
+
+test_that("chunks do not cancel each other (the group is keyed on the run label and nothing is cancelled), and test-ci-budget's exception holds", {
+  wf <- read_wf()
+  expect_false(isTRUE(wf$concurrency[["cancel-in-progress"]]))
+  expect_match(wf$concurrency$group, "inputs.label", fixed = TRUE)
+  expect_false(identical(wf$concurrency$group, "sector-run")) # a constant group would queue every chunk behind the last
+  lines <- readLines(wf_path(), warn = FALSE)
+  at <- grep("^concurrency:", lines)
+  expect_length(at, 1L)
+  expect_match(lines[at - 1L], "^# no-cancel-ok: ")
+  expect_true(ci_budget_no_cancel_ok(lines, wf, "workflow_dispatch"))
+})
+
+test_that("the shard job has the timeout of the pilot's config, the preflight has the cold-build allowance, and the matrix stays within its limit", {
+  wf <- read_wf()
+  expect_equal(wf$jobs$shard[["timeout-minutes"]], CONFIG_PILOT$pilot_job_timeout_minutes)
+  expect_equal(wf$jobs$shard[["timeout-minutes"]], CONFIG_SECTOR$sector_job_timeout_minutes)
+  pre <- wf$jobs$preflight[["timeout-minutes"]]
+  expect_false(is.null(pre))
+  expect_gte(pre, 68 + 10) # a cold Nix build of up to 68 minutes (the pilot workflow's own sizing) plus a margin
+  expect_lte(wf$jobs$shard[["timeout-minutes"]] / 60, CONFIG_SECTOR$sector_job_hours_limit * CONFIG_SECTOR$sector_job_share_max)
+  m <- wf$jobs$shard$strategy
+  expect_false(isTRUE(m[["fail-fast"]]))
+  expect_identical(m$matrix$job, "${{ fromJSON(needs.preflight.outputs.jobs) }}")
+  expect_identical(wf$jobs$shard$name, "shard ${{ matrix.job }}") # the log parser reads "shard <job number>"
+  expect_identical(wf$jobs$shard$needs, "preflight")
+})
+
+test_that("max-parallel carries no number: it reads the preflight's output, so the cap is passed at run time and never committed", {
+  wf <- read_wf()
+  mp <- wf$jobs$shard$strategy[["max-parallel"]]
+  expect_identical(mp, "${{ fromJSON(needs.preflight.outputs.max_parallel) }}")
+  txt <- readLines(wf_path(), warn = FALSE)
+  line <- grep("max-parallel:", txt, value = TRUE)
+  expect_length(line, 1L)
+  expect_false(grepl("max-parallel:\\s*[0-9]", line)) # no literal
+  # no digit-only value is assigned to a key of the strategy, and no number sits next to the words that would say a limit
+  expect_false(any(grepl("(concurrent|limit|reserve|slots)[^\\n]{0,40}[0-9]+", txt[!grepl("^\\s*#", txt)], perl = TRUE, ignore.case = TRUE)))
+})
+
+test_that("the inputs reach the scripts as environment variables, never as text in a command", {
+  for (st in wf_steps(read_wf())) {
+    expect_false(grepl("${{", st$run, fixed = TRUE), info = paste(st$job, st$name))
+  }
+})
+
+test_that("the upload token is read in one step only, the upload step; no other step, job or workflow block mentions a secret", {
+  wf <- read_wf()
+  secret_ref <- "\\bsecrets\\s*(\\.|\\[)|[(,]\\s*secrets\\s*[,)]"
+  has <- function(x) any(grepl(secret_ref, unlist(x), perl = TRUE))
+  expect_false(has(wf$env))
+  places <- character()
+  for (job in names(wf$jobs)) {
+    j <- wf$jobs[[job]]
+    expect_false(has(j$env), info = job)
+    expect_false(identical(j$secrets, "inherit"))
+    for (st in j$steps) {
+      if (has(st[c("env", "with", "run", "if")])) places <- c(places, paste0(job, " / ", st$name))
+    }
+  }
+  expect_identical(places, "shard / Upload the shard to the sector dataset")
+  up <- Filter(function(s) identical(s$name, "Upload the shard to the sector dataset"), wf_steps(wf))[[1L]]
+  expect_identical(names(up$env), "HF_TOKEN")
+  expect_match(up$env$HF_TOKEN, CONFIG_SECTOR$sector_secret_name, fixed = TRUE)
+  expect_false(identical(CONFIG_SECTOR$sector_secret_name, CONFIG_PILOT$pilot_secret_name)) # the pilot's token cannot write the sector dataset
+})
+
+test_that("every action is pinned to the same full commit as in the pilot workflow, and the permissions are read-only", {
+  uses <- function(wf) unique(vapply(Filter(function(s) nzchar(s$uses), wf_steps(wf)), function(s) s$uses, character(1)))
+  mine <- uses(read_wf())
+  expect_gt(length(mine), 2L)
+  expect_true(all(grepl("@[0-9a-f]{40}( |$)", mine)))
+  expect_true(all(mine %in% uses(pilot_wf())))
+  perms <- unlist(read_wf()$permissions)
+  expect_true(all(perms == "read"))
+  expect_true(all(vapply(read_wf()$jobs, function(j) all(unlist(j$permissions) == "read"), logical(1))))
+  expect_true(any(names(perms) == "contents"))
+})
+
+test_that("the steps the log parser and the Nix check look for exist under their names, the cache is only restored, and the preflight checks the cache key and the guard", {
+  steps <- wf_steps(read_wf())
+  nm <- vapply(steps, function(s) s$name, character(1))
+  expect_true(SECTOR_RESTORE_STEP %in% nm)
+  expect_true(SECTOR_BUILD_STEP %in% nm)
+  expect_false(any(grepl("cache-nix-action/save|cache-nix-action@", vapply(steps, function(s) s$uses, character(1))))) # restore only
+  pre <- Filter(function(s) identical(s$job, "preflight"), steps)
+  runs <- vapply(pre, function(s) s$run, character(1))
+  expect_true(any(grepl("sector_cache_check.R", runs, fixed = TRUE)))
+  expect_true(any(grepl("sector_preflight.R", runs, fixed = TRUE)))
+  # the cache check runs before the plan is made, so a miss stops the run before any shard job exists
+  expect_lt(which(grepl("sector_cache_check.R", runs, fixed = TRUE))[1L], which(grepl("sector_preflight.R", runs, fixed = TRUE))[1L])
+  out <- read_wf()$jobs$preflight$outputs
+  expect_setequal(names(out), c("jobs", "label", "max_parallel"))
+  shard_runs <- vapply(Filter(function(s) identical(s$job, "shard"), steps), function(s) s$run, character(1))
+  expect_true(all(vapply(c("compute", "upload", "readback"), function(p) any(grepl(paste0("--phase=", p), shard_runs, fixed = TRUE)), logical(1))))
+  expect_true(all(grepl("sector_shard.R", shard_runs[grepl("--phase=", shard_runs, fixed = TRUE)], fixed = TRUE)))
+})
+
+test_that("the workflow file holds no account number, plan name, reserve or dataset name", {
+  txt <- paste(readLines(wf_path(), warn = FALSE), collapse = "\n")
+  expect_false(grepl("tess-qlp", txt, fixed = TRUE)) # no production or pilot dataset name
+  expect_false(grepl(CONFIG_PILOT$pilot_hf_repo, txt, fixed = TRUE))
+  expect_false(grepl("reserve|plan name|usable", txt, ignore.case = TRUE))
+})
+
+test_that("the workflow scripts parse", {
+  for (s in c("sector_preflight.R", "sector_shard.R", "sector_cache_check.R")) {
+    expect_no_error(parse(file.path(project_root, "scripts", s)))
+  }
+})
+
+# ---- the plan of one dispatch -----------------------------------------------------------------------------------------------------------
+test_that("the plan of a dispatch: the jobs of the chunk, a cap that defaults to no cap, a re-run of named jobs only, and usage errors that name the input", {
+  jobs <- s1_jobs()
+  p <- function(stage = "B", chunk = "1", only = "", max_parallel = "") sector_dispatch_plan(jobs, stage, chunk, only, max_parallel)
+  a <- p("A", "1")
+  expect_null(a$usage_error)
+  expect_identical(a$jobs, jobs$job[jobs$stage == "A"])
+  expect_identical(a$max_parallel, length(a$jobs)) # no cap: as many at a time as there are jobs
+  expect_identical(p("B", "1")$jobs, jobs$job[jobs$stage == "B" & jobs$chunk == 1L])
+  b_chunks <- as.integer(s1_num(s1_plan_grab("each its own dispatch with its own new label: ([0-9]+) and ([0-9]+) shards")))
+  expect_identical(c(length(p("B", "1")$jobs), length(p("B", "2")$jobs)), b_chunks) # the plan's two chunks of stage B
+  expect_identical(p("A", "1", max_parallel = "7")$max_parallel, 7L)
+  expect_identical(p("A", "1", max_parallel = "100000")$max_parallel, length(a$jobs)) # a cap above the jobs is the same as none
+  expect_identical(p("A", "1", only = "3,5")$jobs, c(3L, 5L)) # a re-run of two failed jobs, alone
+  expect_identical(p("A", "1", only = " 5 , 3 ")$jobs, c(3L, 5L))
+  for (bad in list(list("D", "1"), list("a", "1"), list("", "1"), list("A", "0"), list("A", "2"), list("A", "x"), list("A", ""), list("A", "1.5"),
+                   list("A", "1", only = "999"), list("A", "1", only = "3,3"), list("A", "1", only = "x"), list("A", "1", only = "3,"),
+                   list("A", "1", max_parallel = "0"), list("A", "1", max_parallel = "-3"), list("A", "1", max_parallel = "many"),
+                   list("B", "3"), list("A", "1", only = "150"))) {
+    r <- do.call(p, bad)
+    expect_false(is.null(r$usage_error), info = paste(unlist(bad), collapse = " / "))
+    expect_null(r$jobs)
+  }
+  expect_match(p("D", "1")$usage_error, "stage")
+  expect_match(p("A", "9")$usage_error, "chunk")
+  expect_match(p("A", "1", only = "999")$usage_error, "only")
+  expect_match(p("A", "1", max_parallel = "many")$usage_error, "max_parallel")
+})
+
+# ---- the scripts fail closed while the dataset name is empty ---------------------------------------------------------------------------
+test_that("the preflight refuses (exit 3) while the dataset name is empty, writes no output for the matrix, and asks the Hub nothing", {
+  out <- tempfile("gh-output-")
+  withr::defer(unlink(out))
+  r <- run_script("sector_preflight.R", c("--stage=A", "--chunk=1", "--label=a1"), env = paste0("GITHUB_OUTPUT=", out))
+  expect_identical(r$status, 3L, info = r$out)
+  expect_match(r$out, "REFUSE", fixed = TRUE)
+  expect_match(r$out, "dataset", fixed = TRUE)
+  expect_false(file.exists(out)) # nothing for the matrix: no shard job can start
+})
+
+test_that("the preflight's usage errors are exit 2", {
+  for (args in list(character(), "--stage=A", c("--stage=Z", "--chunk=1", "--label=a1"), c("--stage=A", "--chunk=9", "--label=a1"),
+                    c("--stage=A", "--chunk=1", "--label=Bad Label"), c("--stage=A", "--chunk=1", "--label=a1", "--only=999"),
+                    c("--stage=A", "--chunk=1", "--label=a1", "--bogus=1"))) {
+    expect_identical(run_script("sector_preflight.R", args)$status, 2L, info = paste(args, collapse = " "))
+  }
+})
+
+test_that("each phase of the shard script refuses (exit 3) while the dataset name is empty, before any request or write", {
+  for (phase in c("compute", "upload", "readback")) {
+    r <- run_script("sector_shard.R", c("--job=1", paste0("--phase=", phase), "--label=a1"))
+    expect_identical(r$status, 3L, info = paste(phase, r$out))
+    expect_match(r$out, "REFUSE", fixed = TRUE, info = phase)
+    expect_false(grepl("detector", r$out, fixed = TRUE), info = phase) # it stopped before the setup that reads the target list
+  }
+  expect_identical(run_script("sector_shard.R", c("--job=0", "--phase=compute", "--label=a1"))$status, 2L)
+  expect_identical(run_script("sector_shard.R", c("--job=1", "--phase=other", "--label=a1"))$status, 2L)
+  expect_identical(run_script("sector_shard.R", c("--job=1", "--phase=compute", "--label=A"))$status, 2L)
+  expect_identical(run_script("sector_shard.R", c("--job=99999", "--phase=compute", "--label=a1"))$status, 2L) # no such job
+  expect_identical(run_script("sector_shard.R", c("--job=1", "--phase=compute", "--label=a1", "--dry-run"))$status, 2L) # dry run is upload only
+})
+
+test_that("the cache check script: a hit is exit 0, a miss exit 1, a list that could not be read exit 3", {
+  d <- withr::local_tempdir()
+  key <- sector_nix_cache_key(file.path(project_root, "default.nix"))
+  hit <- file.path(d, "hit.json")
+  miss <- file.path(d, "miss.json")
+  bad <- file.path(d, "bad.json")
+  writeLines(sprintf('[{"key":"%s","sizeInBytes":1}]', key), hit)
+  writeLines('[{"key":"nix-Linux-other","sizeInBytes":1}]', miss)
+  writeLines("<html>", bad)
+  expect_identical(run_script("sector_cache_check.R", shQuote(hit))$status, 0L)
+  m <- run_script("sector_cache_check.R", shQuote(miss))
+  expect_identical(m$status, 1L)
+  expect_match(m$out, "FAIL", fixed = TRUE)
+  b <- run_script("sector_cache_check.R", shQuote(bad))
+  expect_identical(b$status, 3L)
+  expect_match(b$out, "INDETERMINATE", fixed = TRUE)
+  expect_identical(run_script("sector_cache_check.R", shQuote(file.path(d, "none.json")))$status, 3L) # the call that should have made it failed
+  expect_identical(run_script("sector_cache_check.R")$status, 2L)
+})
