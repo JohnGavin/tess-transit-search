@@ -854,3 +854,7 @@ when stage A is to start. The Hugging Face plan is no longer owed: it is recorde
 **Notes.** The lower scenario computed by code from the tables is 1,005.007 s a job; the plan's 1,005.03 s used the
 production detector's usable share rounded to 4 places. The difference is 0.02 s and the test allows 0.05 s. The pilot's
 job records give whole seconds only, so the start-up figures are not finer than that.
+
+**Go for step 1 (2026-12-24).** On 2026-12-24, after gate 0 read PASS, the owner wrote "keep going to clear all issues".
+The session takes that as the GO for step 1 only: code and tests, with nothing run, fetched or uploaded. It is NOT a GO
+for stage A, which needs its own written GO and a dataset the owner has created.
