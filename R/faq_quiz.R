@@ -53,11 +53,68 @@ quiz_template_terms <- function(tpl) {
   unique(sub("\\|.*$", "", sub("^\\{\\{term:", "", tk[grepl("^\\{\\{term:", tk)])))
 }
 
-quiz_linked_terms <- function(faq) {
+# The FAQ answers that link each glossary term: list(term id = sorted answer ids). The sort is by id, never by page position, so
+# regrouping or reordering the FAQ page cannot change what this returns (plan 0050, 2026-12-23).
+quiz_term_candidates <- function(faq) {
   out <- list()
   for (q in faq$questions) {
     ids <- sub("^\\]\\(#term-(.*)\\)$", "\\1", regmatches(q$answer, gregexpr("\\]\\(#term-[a-z0-9-]+\\)", q$answer))[[1L]])
-    for (id in ids) if (is.null(out[[id]])) out[[id]] <- q$id
+    for (id in unique(ids)) out[[id]] <- c(out[[id]], as.character(q$id))
+  }
+  lapply(out, sort)
+}
+
+# The stored choice of the quiz words: term_faq in quiz/quiz.yml, a map from a glossary term id to the FAQ answer a question about
+# the term points to. Named character vector (empty when the words store none).
+quiz_term_faq <- function(term_faq) {
+  if (length(term_faq) == 0L) {
+    return(character())
+  }
+  stats::setNames(vapply(term_faq, as.character, character(1)), names(term_faq))
+}
+
+# Problems of the stored choice (empty = fine): a term that is not in the glossary, an answer that is not in the FAQ, an answer that
+# does not link the term, and a term the quiz asks about (it has a short description) that more than one answer links but that has
+# no stored choice. A first match in page order is never used to settle it.
+quiz_term_faq_problems <- function(faq, term_faq, glossary) {
+  cand <- quiz_term_candidates(faq)
+  choice <- quiz_term_faq(term_faq)
+  faq_ids <- vapply(faq$questions, function(q) as.character(q$id), character(1))
+  term_ids <- vapply(glossary$terms, function(t) as.character(t$id), character(1))
+  shorts <- stats::setNames(vapply(glossary$terms, function(t) if (is.null(t$short)) "" else as.character(t$short), character(1)), term_ids)
+  p <- character()
+  for (id in names(choice)) {
+    if (!id %in% term_ids) {
+      p <- c(p, paste0("term_faq names the glossary term '", id, "', which is not in the glossary"))
+    } else if (!choice[[id]] %in% faq_ids) {
+      p <- c(p, paste0("term_faq sends the term '", id, "' to the FAQ answer '", choice[[id]], "', which is not in faq/faq.yml"))
+    } else if (!choice[[id]] %in% cand[[id]]) {
+      p <- c(p, paste0("term_faq sends the term '", id, "' to the FAQ answer '", choice[[id]], "', which does not link that term"))
+    }
+  }
+  asked <- intersect(names(cand), term_ids[nzchar(shorts)])
+  for (id in asked) {
+    if (length(cand[[id]]) > 1L && !id %in% names(choice)) {
+      p <- c(p, paste0("the term '", id, "' is linked by ", length(cand[[id]]), " FAQ answers (", paste(cand[[id]], collapse = ", "),
+                       ") and term_faq in quiz/quiz.yml names none of them"))
+    }
+  }
+  p
+}
+
+# list(term id = the FAQ answer id a question about the term points to): the stored choice, else the only answer that links the term.
+# Independent of the order of the FAQ page. A term with several answers and no stored choice is left out (never settled by a first
+# match); quiz_term_faq_problems() reports it, and quiz_read_inputs() stops on that report before any question is made.
+quiz_linked_terms <- function(faq, term_faq = list()) {
+  cand <- quiz_term_candidates(faq)
+  choice <- quiz_term_faq(term_faq)
+  out <- list()
+  for (id in names(cand)) {
+    if (id %in% names(choice)) {
+      out[[id]] <- choice[[id]]
+    } else if (length(cand[[id]]) == 1L) {
+      out[[id]] <- cand[[id]]
+    }
   }
   out
 }
@@ -88,6 +145,10 @@ quiz_read_inputs <- function(values_path, glossary_path, words_paths) {
   }
   faq_ids <- vapply(faq$questions, function(q) as.character(q$id), character(1))
   term_ids <- vapply(glossary$terms, function(t) as.character(t$id), character(1))
+  tf <- quiz_term_faq_problems(faq, words$term_faq, glossary)
+  if (length(tf) > 0L) {
+    cli::cli_abort(c("x" = "The stored FAQ answer of a term has {length(tf)} problem{?s}.", stats::setNames(tf, rep("i", length(tf)))))
+  }
   ids <- vapply(words$templates, function(t) as.character(t$id), character(1))
   if (anyDuplicated(ids) > 0L) cli::cli_abort("Template id {.val {ids[duplicated(ids)]}} is used more than once.")
   for (tpl in words$templates) {
@@ -411,7 +472,7 @@ quiz_pair_questions <- function(tpl, inputs, cfg) {
 # linked terms.
 quiz_term_questions <- function(tpl, inputs, cfg) {
   fam <- quiz_family(tpl)
-  linked <- quiz_linked_terms(inputs$faq)
+  linked <- quiz_linked_terms(inputs$faq, inputs$words$term_faq)
   shorts <- inputs$term_shorts
   ids <- sort(intersect(names(linked), names(shorts)[nzchar(shorts)]))
   fam$pool <- length(ids)
