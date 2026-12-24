@@ -160,9 +160,78 @@ test_that("GB means 10^9 bytes, the plan's own convention: 53.5 and 152.6 GB are
   expect_equal(round(prod_gb, 1), 53.5)
   expect_equal(round(pilot_gb, 1), 152.6)
   expect_true(any(grepl("53.5 GB", plan_text(), fixed = TRUE)) && any(grepl("152.6 GB", plan_text(), fixed = TRUE)))
-  expect_equal(sector_budget_bytes(list(sector_storage_budget_gb = 200)), 200 * 1e9)
-  expect_error(sector_budget_bytes(list(sector_storage_budget_gb = NA)), "budget")
+  expect_equal(sector_budget_bytes(list(sector_hf_free_private_gb = 100)), 100 * 1e9)
+  expect_equal(sector_budget_bytes(list(sector_hf_free_private_gb = 7.5)), 7.5 * 1e9) # derived from the recorded figure, not typed
+  expect_error(sector_budget_bytes(list(sector_hf_free_private_gb = NA)), "budget")
+  expect_error(sector_budget_bytes(list(sector_hf_free_private_gb = 0)), "budget")
   expect_error(sector_budget_bytes(list()), "budget")
+})
+
+# ---- B is the free plan's one stated figure; the room it leaves; the two projections against that room ----------------
+test_that("B is the recorded free-plan private-storage figure over the whole account, and the room is B minus the bytes already hosted", {
+  t <- tables()
+  expect_identical(CONFIG_SECTOR$sector_hf_free_private_gb, 100) # the page's row "Free user or org", column "Private storage"
+  expect_false("sector_storage_budget_gb" %in% names(CONFIG_SECTOR)) # no second typed copy of B
+  expect_equal(sector_budget_bytes(CONFIG_SECTOR), CONFIG_SECTOR$sector_hf_free_private_gb * PILOT_BYTES_PER_GB)
+  expect_identical(CONFIG_SECTOR$sector_storage_counts, "whole_account")
+  hosted <- sector_hosted_bytes(t$full_run, t$shards)
+  room <- sector_room_bytes(CONFIG_SECTOR, hosted)
+  expect_equal(room, sector_budget_bytes(CONFIG_SECTOR) - hosted$total)
+  expect_gt(room, 0)
+  expect_lt(room, sector_budget_bytes(CONFIG_SECTOR))
+  expect_equal(sector_room_bytes(list(sector_hf_free_private_gb = 1), list(total = 4e8)), 6e8) # a made-up case
+})
+
+test_that("the free plan's figure is recorded once with the page address and the date it was read (plan 0043)", {
+  expect_match(CONFIG_SECTOR$sector_hf_storage_url, "^https://huggingface\\.co/docs/hub/storage-limits\\.md$")
+  expect_identical(CONFIG_SECTOR$sector_hf_storage_read, "2026-12-24")
+  expect_identical(CONFIG_SECTOR$sector_hf_free_public_text, "Best-effort") # the page states no size for public storage
+  src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
+  line <- grep("^  sector_hf_free_private_gb = ", src, value = TRUE)
+  expect_length(line, 1L)
+  expect_match(line, "MANUAL, WAIVER (2026-12-24, #85)", fixed = TRUE)
+  expect_match(line, "https://huggingface.co/docs/hub/storage-limits.md", fixed = TRUE)
+})
+
+test_that("the two public size projections are recomputed from the tables, and each is WITHIN or OVER the room", {
+  t <- tables()
+  p <- sector_size_projections(t$full_run, t$shards, t$selection)
+  expect_identical(names(p), c("production_rate", "pilot_rate"))
+  expect_equal(round(p[["production_rate"]] / PILOT_BYTES_PER_GB, 1), 53.5) # the plan's two figures
+  expect_equal(round(p[["pilot_rate"]] / PILOT_BYTES_PER_GB, 1), 152.6)
+  room <- sector_room_bytes(CONFIG_SECTOR, sector_hosted_bytes(t$full_run, t$shards))
+  v <- sector_size_vs_room(p, room)
+  expect_identical(names(v), names(p))
+  expect_identical(unname(v), c("WITHIN", "OVER")) # by arithmetic: 53.5 fits the room, 152.6 does not
+  # made-up numbers: the boundary is WITHIN, one byte more is OVER, and a room that is not a number is an error
+  expect_identical(unname(sector_size_vs_room(c(a = 10, b = 11), 10)), c("WITHIN", "OVER"))
+  expect_identical(unname(sector_size_vs_room(c(a = 1), -5)), "OVER")
+  expect_error(sector_size_vs_room(c(a = 1), NA_real_), "room")
+  expect_error(sector_size_projections(t$full_run[, "n_stars", drop = FALSE], t$shards, t$selection), "shard_bytes")
+})
+
+test_that("the storage rows of the committed reads table are exactly what the code gives from the config and the tables", {
+  t <- tables()
+  hosted <- sector_hosted_bytes(t$full_run, t$shards)
+  rows <- sector_storage_reads(CONFIG_SECTOR, hosted, sector_size_projections(t$full_run, t$shards, t$selection), "2026-12-24")
+  expect_identical(names(rows), c("read", "item", "value", "unit", "source", "date_read", "status", "note"))
+  expect_identical(rows$read, c("hf_free_public_storage_text", "hf_free_private_storage_gb", "storage_budget_bytes", "storage_headroom_bytes",
+                                "projected_bytes_production_rate", "projected_bytes_pilot_rate", "projection_production_rate_vs_headroom",
+                                "projection_pilot_rate_vs_headroom"))
+  expect_identical(rows$value[rows$read == "hf_free_public_storage_text"], "Best-effort")
+  expect_identical(rows$value[rows$read == "hf_free_private_storage_gb"], "100")
+  expect_identical(rows$value[rows$read == "storage_budget_bytes"], "100000000000")
+  expect_identical(rows$value[rows$read == "storage_headroom_bytes"], format(1e11 - hosted$total, scientific = FALSE, trim = TRUE))
+  expect_identical(rows$value[grepl("_vs_headroom$", rows$read)], c("WITHIN", "OVER"))
+  expect_true(all(grepl(CONFIG_SECTOR$sector_hf_storage_url, rows$source[rows$read %in% c("hf_free_public_storage_text", "hf_free_private_storage_gb")], fixed = TRUE)))
+  expect_identical(sector_reads_check(rows)$outcome, "PASS") # each has a value, a source and a date
+  reads_p <- file.path(project_root, "plans", "sector_step0_reads.csv")
+  skip_if(!file.exists(reads_p), "reads table not present")
+  r <- utils::read.csv(reads_p, stringsAsFactors = FALSE, colClasses = "character", na.strings = character())
+  got <- r[match(rows$read, r$read), ]
+  expect_false(anyNA(got$read))
+  expect_identical(unname(as.list(got)), unname(as.list(rows)))
+  expect_false("200000000000" %in% r$value) # the earlier ceiling is not in the table
 })
 
 test_that("the two job-time scenarios are derived from the tables and match the plan's figures", {
@@ -378,6 +447,15 @@ test_that("gate 0 precedence: FAIL outranks INDETERMINATE, INDETERMINATE outrank
   expect_error(sector_gate0(mk("MAYBE"), mk("PASS")), "outcome")
 })
 
+test_that("gate 0 does not depend on B: item 1 and gate 0 are the same whatever the storage figure is", {
+  s <- sc()
+  a <- sector_item1(priv(limit = 47, reserve = 7), list(sector_wall_budget_hours = 72, sector_hf_free_private_gb = 100), 2523, s$lower_s, s$higher_s)
+  b <- sector_item1(priv(limit = 47, reserve = 7), list(sector_wall_budget_hours = 72, sector_hf_free_private_gb = 1), 2523, s$lower_s, s$higher_s)
+  expect_identical(a, b)
+  rc <- sector_reads_check(complete_reads())
+  expect_identical(sector_gate0(a, rc), sector_gate0(b, rc))
+})
+
 test_that("the outcome table has three columns, five parts, and nothing but outcome words and reason classes", {
   i1 <- item1(priv(limit = 47, reserve = 7), w = 1)
   rc <- sector_reads_check(complete_reads())
@@ -440,7 +518,7 @@ test_that("the private folder is ignored by one rule, nothing under raw/ is trac
 
 test_that("config.R holds the decisions with a date and an issue, and never the account's number or the reserve", {
   expect_identical(CONFIG_SECTOR$sector_wall_budget_hours, 72)
-  expect_identical(CONFIG_SECTOR$sector_storage_budget_gb, 200)
+  expect_identical(CONFIG_SECTOR$sector_hf_free_private_gb, 100)
   expect_identical(CONFIG_SECTOR$sector_storage_counts, "whole_account")
   expect_identical(CONFIG_SECTOR$sector_filter_bound, "none")
   expect_identical(CONFIG_SECTOR$sector_hf_plan, "free") # the owner's statement of 2026-12-24
@@ -469,7 +547,7 @@ test_that("the decisions in the plan's Step 0 results read back equal config.R (
   expect_length(w, 1L)
   expect_length(b, 1L)
   expect_equal(as.numeric(gsub("[^0-9]", "", w)), CONFIG_SECTOR$sector_wall_budget_hours)
-  expect_equal(as.numeric(gsub("[^0-9]", "", b)), CONFIG_SECTOR$sector_storage_budget_gb)
+  expect_equal(as.numeric(gsub("[^0-9]", "", b)), CONFIG_SECTOR$sector_hf_free_private_gb)
   # the section says the numbers are kept out, and it states no wall time of the owner's limit
   expect_match(sec, "kept out", fixed = TRUE)
 })
@@ -495,7 +573,14 @@ test_that("the plan's Step 0 results state the gate 0 outcome the committed tabl
   expect_match(sec, "free plan", fixed = TRUE)
   expect_match(sec, "2026-12-24", fixed = TRUE)
   expect_match(sec, "best-effort", fixed = TRUE)
-  expect_match(sec, "the owner's own stop ceiling", fixed = TRUE)
+  expect_match(sec, "the free plan's one stated figure", fixed = TRUE) # B, and that it is a recommendation, not a size the host grants
+  expect_match(sec, "not a size the host grants", fixed = TRUE)
+  expect_match(sec, "\"Best-effort\"", fixed = TRUE)
+  expect_match(sec, CONFIG_SECTOR$sector_hf_storage_url, fixed = TRUE)
+  expect_match(sec, "replaced on the same day, before any run", fixed = TRUE) # the earlier ceiling is named once, as replaced
+  expect_match(sec, "within the room", fixed = TRUE)
+  expect_match(sec, "over the room", fixed = TRUE)
+  expect_match(sec, "paid plan", fixed = TRUE)
   expect_match(sec, "gate B", fixed = TRUE)
   expect_false(grepl("The Hugging Face plan of the account is not recorded", sec, fixed = TRUE))
 })
