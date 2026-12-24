@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-24 (plan 0049, step 0: the reads, the owner's decisions and gate 0; refs GitHub #85)
+
+### Completed
+- Step 0 of `plans/0049-sector-scale.md` is done and recorded under "Results", "Step 0 (2026-12-24)". Nothing ran: no workflow was started, nothing was fetched from MAST, nothing was uploaded or created on Hugging Face, no stage started.
+- The owner's decisions of 2026-12-24 are in their one home, `CONFIG_SECTOR` in `config.R` (each with its source and a waiver, plan 0043): W is 72 hours of run time; B is 200 GB (1 GB is 10^9 bytes, the plan's own unit) and counts the whole account; no filter is accepted in advance; GitHub Support is not asked to raise the limit; no larger runners; one shard per job for stage A; the orchestrator starts each dispatch only after the owner's written GO; a new, separate dataset, free public best-effort storage accepted for stages A and B only; the Hugging Face plan is "not recorded"; no compaction, no squash, no automatic deletion; the 10 percent and 1.25 times thresholds as written; a sector-scale injection run deferred; the 9.5 GB catalogue fetch not made.
+- Disclosure (item 1, option ii): the account's concurrent-job number and the reserve of jobs are kept out of this repository. They sit in one untracked file under `raw/private/` (one ignore rule in `.gitignore`). Only the gate outcome, a reason class and whether each of the two whole-sector wall times is at most W or above it are committed. A test scans every tracked file for the held values next to their keys; a value planted in a copy of a tracked file is found.
+- The reads, each with value, source (the exact call) and date, in `plans/sector_step0_reads.csv`, parsed by tested code (`R/sector_step0.R`, recorded by `scripts/record_sector_step0.R`): the pilot run's job records are still readable (log retention read as 90 days), its runner wait, cache restore and shell build seconds, the Actions cache (one entry; the key computed from `default.nix` is an exact hit), the one sentence the `max-parallel` page gives, and the bytes already hosted, recomputed from the two committed tables, with B's room left.
+- Gate 0 is INDETERMINATE (`plans/sector_step0_gate0.csv`): the account's concurrent-job number is NOT READ (the account's billing and plan pages were not opened), so item 1 cannot be decided; it is not FAIL and not PASS. Computed by code that returns INDETERMINATE with its own reason class when the untracked file is absent, so CI sees a third, distinguishable outcome.
+- `tests/testthat/test-sector-step0.R`: written first and seen red (3 failures, 25 errors, 6 passed before any code), then green. Planted cases: untracked file absent, W below the lower scenario's time (FAIL), the boundary and the middle band, a read with no source or date, FAIL outranking INDETERMINATE, a held value planted in a copy of a tracked file.
+- `VERSION` 0.1.29 to 0.1.30 (patch). `README.md` version line and "Project structure" counts edited by hand, because `quarto render README.qmd` fails in the Nix shell with "there is no package called 'usethis'".
+
+### Known Limitations
+- Gate 0 stays INDETERMINATE until the account's concurrent-job number is read from the account's plans page and written in the untracked file. The file exists only on the machine that recorded step 0; a checkout without it computes the same outcome with the reason class `private_input_absent`.
+- The leak scan of tracked files needs the untracked file, so it is skipped in CI (listed in `tests/expected_skips.csv`); the scan itself is exercised there by planted cases.
+- The pilot's job records have whole-second times from 4 jobs, so the start-up figures are not finer than that. The `max-parallel` page, as fetched, gives one sentence under its heading.
+- The lower job-time scenario computed from the tables is 1,005.007 s; the plan's 1,005.03 s used a share rounded to 4 places (a test allows 0.05 s).
+- `scripts/audit_config_literals.R` was run: none of the new `CONFIG_SECTOR` values (72, 200, 0.1, 1.25 and the strings) is copied elsewhere, and the only new suspect is the `source("config.R")` line of `scripts/record_sector_step0.R`, the same one every script has. The committed `plans/config_literal_audit.csv` already lags the script (it lists far fewer suspects than the script finds today), so it was not regenerated here: that would bury this change in unrelated rows. The full suite (`--all`) was not run; CI runs it.
+
 ## 2026-12-23 (plan 0049: run the search over a whole sector; refs GitHub #85)
 
 ### Completed
