@@ -47,8 +47,9 @@ s1_hub <- function(repo = 200L, prefix = 404L) {
 # Columns are those of pilot_shards_table() (compute fields, then upload_ and readback_ fields) plus job, label and the
 # job-record seconds. All values are made up and describe a healthy, small run unless a test changes them.
 s1_job_table <- function(n = 4L, label = "a1") {
-  data.frame(
-    job = seq_len(n), label = label, shard = seq_len(n),
+  m <- max(n, 1L)
+  d <- data.frame(
+    job = seq_len(m), label = label, shard = seq_len(m),
     n_stars = 250L, n_ok = 250L, n_usable = 200L, rows_kept = 1e6, bytes = 2e7,
     fetch_seconds = 400, write_seconds = 10, download_seconds = 300, manifest_seconds = 390,
     search_seconds = 600, n_search_ok = 200L, n_search_error = 0L, n_download_failed = 0L, n_failed_429 = 0L,
@@ -61,6 +62,7 @@ s1_job_table <- function(n = 4L, label = "a1") {
     queue_seconds = 3, restore_seconds = 40, build_seconds = 20,
     stringsAsFactors = FALSE
   )
+  if (n < 1L) d[0L, , drop = FALSE] else d
 }
 
 # a job record as the Actions API shapes it: created, started, then steps back to back

@@ -413,8 +413,8 @@ test_that("the account's number stays private: the public view of item 1 holds w
   expect_false("private" %in% names(pub))
   expect_false(any(grepl("[0-9]", unlist(pub))))
   p <- function(limit, reserve, state = "ok") list(state = state, limit = limit, reserve = reserve, limit_incomplete = FALSE)
-  expect_equal(sector_parallel_slots(p(47, 7))$slots, 40)
-  for (bad in list(p(47, 7, "absent"), p(NA, 7), p(47, NA), p(7, 7), p(5, 7), p(47, 7, "unreadable"))) {
+  expect_equal(sector_parallel_slots(p(37, 9))$slots, 28)
+  for (bad in list(p(37, 9, "absent"), p(NA, 9), p(37, NA), p(9, 9), p(5, 9), p(37, 9, "unreadable"))) {
     r <- sector_parallel_slots(bad)
     expect_true(is.na(r$slots))
     expect_false(grepl("[0-9]", r$reason_class)) # a reason class never carries a number
@@ -471,8 +471,8 @@ test_that("structural checks: no path outside the prefix, no path twice, one acc
   ok <- chk()
   expect_identical(ok$outcome, "PASS")
   expect_identical(unname(ok$checks), rep("PASS", 4L))
-  expect_identical(chk(planned =c(paths, "ccd/other/file.parquet"))$checks[["inside_prefix"]], "FAIL")
-  expect_identical(chk(planned =c(paths, paths[1]))$checks[["unique_paths"]], "FAIL")
+  expect_identical(chk(planned = c(paths, "elsewhere/other/file.parquet"))$checks[["inside_prefix"]], "FAIL")
+  expect_identical(chk(planned = c(paths, paths[1]))$checks[["unique_paths"]], "FAIL")
   expect_identical(chk(accepted = data.frame(job = c(1:5, 3L)))$checks[["one_accepted_copy"]], "FAIL")
   expect_identical(chk(accepted = data.frame(job = 1:4))$checks[["one_accepted_copy"]], "FAIL") # a shard with none
   lim <- CONFIG_SECTOR$sector_hf_folder_max_entries
@@ -488,7 +488,7 @@ test_that("structural checks: no path outside the prefix, no path twice, one acc
   expect_identical(none$outcome, "INDETERMINATE")
   expect_identical(none$checks[["folder_entries"]], "INDETERMINATE")
   expect_identical(none$checks[["inside_prefix"]], "PASS") # the checks that need no listing are still made
-  expect_identical(chk(planned =c(paths, paths[1]), listing = NULL)$outcome, "FAIL") # FAIL outranks INDETERMINATE
+  expect_identical(chk(planned = c(paths, paths[1]), listing = NULL)$outcome, "FAIL") # FAIL outranks INDETERMINATE
 })
 
 test_that("gate B: the same rules as gate A, item 1 recomputed, item 3 with a partial reading left out of the PASS test; item 5 is not named", {
@@ -542,8 +542,8 @@ test_that("gate C: every chunk, items 3 and 4 over measured bytes, manifest, non
 
 test_that("the non-ok share: PASS under the bound, FAIL at it, INDETERMINATE when a job is missing and the share is under it", {
   expect_identical(outcome(sector_nonok_share(tab(), 4L, vc())), "PASS")
-  expect_identical(outcome(sector_nonok_share(tab(n_ok = c(230L, 250L, 250L, 250L)), 4L, vc())), "PASS") # 20 of 1,000 would be the bound; 20 here is 2 %
-  expect_identical(outcome(sector_nonok_share(tab(n_ok = c(229L, 250L, 250L, 250L)), 4L, vc())), "FAIL")
+  expect_identical(outcome(sector_nonok_share(tab(n_ok = c(231L, 250L, 250L, 250L)), 4L, vc())), "PASS") # 19 of 1,000 stars
+  expect_identical(outcome(sector_nonok_share(tab(n_ok = c(230L, 250L, 250L, 250L)), 4L, vc())), "FAIL") # 20 of 1,000 is exactly 2 %
   expect_identical(outcome(sector_nonok_share(tab(3L), 4L, vc())), "INDETERMINATE")
   expect_identical(outcome(sector_nonok_share(tab(3L, n_ok = 100L), 4L, vc())), "FAIL")
 })

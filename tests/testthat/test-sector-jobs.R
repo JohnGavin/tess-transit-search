@@ -52,7 +52,7 @@ test_that("stage B is the rest of the smallest camera and stage C is the rest of
   small <- as.integer(names(cams)[which.min(cams)])
   per_cam <- tapply(ceiling(sel$n_stars / CONFIG_CCD_FULL$shard_size), sel$camera, sum)
   want_cams <- s1_num(s1_plan_grab("\\(cameras 1, 2, 3, 4: ([0-9]+), ([0-9]+), ([0-9]+), ([0-9]+)\\)"))
-  expect_equal(unname(per_cam), want_cams)
+  expect_equal(as.numeric(per_cam), want_cams)
   expect_true(all(jobs$camera[jobs$stage %in% c("A", "B")] == small))
   expect_false(any(jobs$camera[jobs$stage == "C"] == small))
   # the smallest camera's stars, read from the plan
@@ -90,7 +90,7 @@ test_that("jobs are numbered once, in order A, B, C, and every shard of every de
   expect_identical(anyDuplicated(paste(jobs$detector, jobs$shard)), 0L)
   per_det <- tapply(jobs$shard, jobs$detector, max)
   sel <- s1_selection()
-  expect_equal(unname(per_det[sel$label]), ceiling(sel$n_stars / CONFIG_CCD_FULL$shard_size))
+  expect_equal(as.numeric(per_det[sel$label]), ceiling(sel$n_stars / CONFIG_CCD_FULL$shard_size))
   expect_match(unique(jobs$chunk_label), "^[abc][0-9]+$")
   expect_true(all(vapply(unique(jobs$chunk_label), pilot_label_ok, logical(1)))) # a default chunk label passes the label rule
   r <- sector_job_row(jobs, 111L)
