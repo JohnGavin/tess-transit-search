@@ -114,6 +114,11 @@
 * { box-sizing: border-box; }
 
 html { font-size: var(--fs-base); scroll-padding-top: env(safe-area-inset-top, 0px); }
+/* Running text takes its size from the body token. Without this, a paragraph that names no size inherits `body`'s from the page
+   that embeds the dashboard (the artifact is shown inside a host page whose own `body` rule sets a px size), and stays there
+   when A- / A+ change --fs-base: lead sentences and answers stopped following the buttons while table text, set in rem, did
+   (plans/0050, measured by scripts/check_faq_browser.mjs). The artifact's wrapper repeats it (css/artifact.css). */
+body { font-size: var(--fs-body); }
 /* At the large text sizes a phone line holds only a few characters: long words and chips wrap instead of widening the page. */
 body { overflow-wrap: anywhere; }
 .chip { max-width: 100%; }
@@ -402,6 +407,10 @@ table.data th a.gl { color: var(--ink-3); }
 table.data th[aria-sort="ascending"] button::after { content: " \25B2"; color: var(--accent); opacity: 1; }
 table.data th[aria-sort="descending"] button::after { content: " \25BC"; color: var(--accent); opacity: 1; }
 table.data td { padding: 5px 10px; border-bottom: 1px solid var(--line-2); font-family: var(--font-mono); }
+/* A cell wraps between words and never inside one. The page-wide `overflow-wrap: anywhere` lets the table layout squeeze a short
+   column (PASS, a number) below its word, which broke the word across lines and made the table long. A table too wide for its
+   box scrolls inside the box (.table-scroll), never the page. */
+table.data th, table.data td { overflow-wrap: normal; word-break: normal; }
 table.data td.num, table.data th.num { text-align: right; }
 table.data tr:hover td { background: var(--primary-soft); }
 .badge {
@@ -512,11 +521,13 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 .gl-panel[hidden] { display: none; }
 .panel-title { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); margin: 0 0 var(--sp-2); }
 .term { padding: var(--sp-3) 0; border-top: 1px solid var(--line-2); scroll-margin-top: 5rem; }
-.term h3 { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); letter-spacing: 0.01em; margin: 0; }
+/* a term name (h3) and a question heading (h2): one size, the h3 token, a fifth above the running text */
+.term h2, .term h3 { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); letter-spacing: 0.01em; margin: 0; }
 .term.is-target { border-left: 4px solid var(--accent); padding-left: var(--sp-3); background: var(--accent-soft); }
 .term .aka { color: var(--ink-3); font-size: var(--fs-small); margin: 0; }
 .term .short { font-weight: 600; max-width: var(--measure); margin: var(--sp-1) 0; }
-.term .body { max-width: var(--measure); }
+/* prose keeps its reading measure; a table takes the width of the card (held to the measure it was narrow, and so long) */
+.term .body > :not(.table-scroll) { max-width: var(--measure); }
 .term .body p { margin: var(--sp-2) 0; }
 .term .links, .term .see-also, .term .formula-link { font-size: var(--fs-small); color: var(--ink-2); margin: var(--sp-1) 0; }
 .permalink { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink-3); text-decoration: none; }
@@ -532,6 +543,24 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 .example .result { font-size: var(--fs-body); margin: var(--sp-2) 0; overflow-wrap: anywhere; }
 .example .check, .example .note { font-size: var(--fs-small); color: var(--ink-2); max-width: var(--measure); margin: var(--sp-1) 0; overflow-wrap: anywhere; }  /* a long check line wraps rather than widening the page at large text sizes */
 .num { font-family: var(--font-mono); color: var(--ink); }
+
+/* ---- the FAQ page: contents list, topic headings, context lines (plans/0050) ---- */
+/* the sticky header is about eight rem tall at the default size, so a question reached from the contents list stops below it */
+.faq-item, .faq-topic { --faq-anchor-gap: 9rem; scroll-margin-top: var(--faq-anchor-gap); }
+.faq-toc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); margin: var(--sp-3) 0; }
+.faq-toc-title { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); letter-spacing: 0.01em; margin: 0 0 var(--sp-2); }
+.faq-toc-group { margin: var(--sp-3) 0 0; }
+.faq-toc-topic { font-family: var(--font-mono); font-size: var(--fs-small); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 var(--sp-1); }
+.faq-toc ul { list-style: none; margin: 0; padding: 0; }
+.faq-toc li { margin: var(--sp-1) 0; max-width: var(--measure); }
+/* an entry with a context text is marked like a glossary term link: dotted, solid on hover and focus */
+.faq-toc-link[data-pop-from] { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
+.faq-toc-link[data-pop-from]:hover, .faq-toc-link[data-pop-from]:focus-visible { text-decoration-style: solid; }
+.faq-topic { font-family: var(--font-mono); font-size: var(--fs-small); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); margin: var(--sp-5) 0 var(--sp-1); padding-top: var(--sp-3); border-top: 2px solid var(--accent); scroll-margin-top: var(--faq-anchor-gap); }
+.faq-topic:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+/* why one would ask: under the question heading, and the text of the contents entry's popup */
+.faq-context { font-size: var(--fs-small); color: var(--ink-2); max-width: var(--measure); margin: var(--sp-1) 0 var(--sp-2); }
+.gl-pop-ctx { margin: 0; }
 .topnav-inner, .wrap {
   padding-left: max(16px, env(safe-area-inset-left));
   padding-right: max(16px, env(safe-area-inset-right));
@@ -3187,6 +3216,11 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 // "glossary-data"). Nothing is typed here. A classic script, not a module, so
 // the standalone page can inline it unchanged.
 //
+// The same popup also shows a short text that is already on the page: a link with
+// data-pop-from="<id>" opens the content of the element with that id (the FAQ's
+// contents list points at each question's context paragraph, so the text has one
+// home and a reader without hover finds it beside the question).
+//
 // Keyboard: focusing a term link opens its popup, which is placed right after
 // the link in the page, so Tab moves into the popup's links and on; Escape
 // closes it and returns focus to the link. The popup stays open while the
@@ -3219,6 +3253,13 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
     var path = href.slice(0, i);
     if (path !== "" && !/(^|\/)glossary(_standalone)?\.html$/.test(path)) return null;
     return decodeURIComponent(href.slice(i + 6));
+  }
+
+  // The element whose content a trigger shows (data-pop-from), or null.
+  function popSource(a) {
+    if (!a || a.nodeType !== 1 || !a.hasAttribute("data-pop-from")) return null;
+    if (pop && pop.contains(a)) return null;
+    return document.getElementById(a.getAttribute("data-pop-from"));
   }
 
   function loadData() {
@@ -3273,8 +3314,18 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
     return pop;
   }
 
+  // The popup for a data-pop-from trigger: a copy of the source element's content (its glossary links included).
+  function fillContext(src) {
+    pop.setAttribute("aria-label", "Context");
+    pop.textContent = "";
+    var p = el("p", "gl-pop-ctx");
+    for (var n = src.firstChild; n; n = n.nextSibling) p.appendChild(n.cloneNode(true));
+    pop.appendChild(p);
+  }
+
   function fill(id) {
     var t = data && data.terms && data.terms[id];
+    pop.setAttribute("aria-label", "Glossary entry");
     pop.textContent = "";
     if (!t) {
       pop.appendChild(el("p", "gl-pop-short", "This term is not in the glossary."));
@@ -3345,6 +3396,17 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 
   function show(anchor) {
     cancelHide();
+    var src = popSource(anchor);
+    if (src) {
+      ensurePop();
+      fillContext(src);
+      attach(anchor);
+      pop.hidden = false;
+      current = anchor;
+      anchor.setAttribute("aria-describedby", POP_ID);
+      place(anchor);
+      return;
+    }
     loadData().then(function () {
       var id = termId(anchor);
       if (!id) return;
@@ -3392,7 +3454,7 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 
   function triggerOf(node) {
     var a = node && node.closest ? node.closest("a, [data-term]") : null;
-    return termId(a) ? a : null;
+    return termId(a) || popSource(a) ? a : null;
   }
 
   document.addEventListener("mouseover", function (ev) {

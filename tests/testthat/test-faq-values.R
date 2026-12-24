@@ -12,7 +12,8 @@ fixture_faq <- function(v, drop = character(), rename = character()) {
   body <- c(paste0("{{", keys, "}}"), paste0("{{table:", names(v$tables), "}}"), paste0("{{list:", names(v$lists), "}}"))
   body <- ifelse(body %in% names(rename), rename[body], body)
   list(title = "A title", subtitle = "A question", freshness = "Stamps.", scope = "Scope.",
-       questions = list(list(id = "everything", question = "What is there", answer = paste(body, collapse = "\n\n"))))
+       topics = list(list(id = "all", title = "All of it")), # every question needs a topic (plans/0050)
+       questions = list(list(id = "everything", topic = "all", question = "What is there", answer = paste(body, collapse = "\n\n"))))
 }
 
 test_that("8. the glossary-link scan: the first use of a technical term in an answer must be a link, and every id must exist", {

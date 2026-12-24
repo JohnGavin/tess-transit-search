@@ -258,7 +258,7 @@
 <li>R/confirm.R, confirm_stats_one, line 296: a duplicate of the preparation</li>
 <li>R/confirm_fresh.R, confirm_fresh_prepare, line 129: a duplicate of the preparation</li>
 <li>R/control.R, control_one, line 281: a duplicate of the preparation</li>
-<li>R/faq.R, faq_build_values, line 534: another model</li>
+<li>R/faq.R, faq_build_values, line 536: another model</li>
 <li>R/flipped_tail.R, ft_prepare, line 35: a duplicate of the preparation</li>
 <li>R/glossary.R, build_glossary_examples, line 427: another model</li>
 <li>R/inspect.R, inspect_prepare, line 492, 501: a duplicate of the preparation</li>

@@ -42,6 +42,24 @@ function wireTextSize() {
   show(size.get());
 }
 
+// The FAQ's contents list: a link carries the question it names in data-scroll-to. In the Quarto site its address is the question's
+// own (faq.html#faq-<id>), so the browser scrolls and the address can be shared; nothing is done here. In the single-page artifact
+// the address is the page (#faq): the router reads a whole fragment as a page name, so a #faq-<id> fragment would open the first
+// page. There the click scrolls to the question and leaves the address, and the page, alone.
+function wireFaqContents() {
+  document.addEventListener("click", (ev) => {
+    const a = ev.target && ev.target.closest ? ev.target.closest("a[data-scroll-to]") : null;
+    if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    if (!(a.getAttribute("href") || "").startsWith("#")) return;
+    const target = document.getElementById(a.dataset.scrollTo);
+    if (!target) return;
+    ev.preventDefault();
+    target.scrollIntoView({ block: "start" });   // the question's scroll-margin keeps it below the sticky header
+    target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });       // the next Tab starts from the question
+  });
+}
+
 export function initChrome() {
   // current page pill (the Quarto site: one file per page)
   const here = location.pathname.split("/").pop() || "index.html";
@@ -58,6 +76,7 @@ export function initChrome() {
   }
 
   wireTextSize();
+  wireFaqContents();
 }
 
 initChrome();

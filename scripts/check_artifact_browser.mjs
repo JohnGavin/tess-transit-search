@@ -36,10 +36,13 @@ const record = (check, page, result, detail = "") => {
 if (!CHROME) { console.error("INDETERMINATE: no Chrome found (set CHROME)"); process.exit(3); }
 if (!existsSync(path.join(DIR, "index.html"))) { console.error(`no ${DIR}/index.html: build the artifact first`); process.exit(2); }
 
-// The host wraps the page content in a document skeleton; this stands in for it.
+// The host wraps the page content in a document skeleton; this stands in for it. The skeleton has its own `body` rule: the stand-in
+// sets a px size on `body` (HOST_BODY_CSS), so running text that sets no size of its own stays at that size whatever A+ does. A bare
+// skeleton hid exactly that fault (plans/0050-faq-topics-contents-text-size.md part D; scripts/check_faq_browser.mjs measures it per role).
 // PLANT_OVERFLOW=1 adds a 1200 px wide block, to show the 400 px check can fail.
+const HOST_BODY_CSS = "body{font-size:16px;font-family:system-ui,sans-serif;line-height:1.4}";
 const PLANTED_CSS = (process.env.PLANT_SMALL_FONT ? ".caption{font-size:11px !important}" : "") + (process.env.PLANT_LOW_CONTRAST ? ".caption{color:#bbbbbb !important}" : "");
-const hostPage = (content) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${PLANTED_CSS ? `<style>${PLANTED_CSS}</style>` : ""}</head><body>${content}${process.env.PLANT_OVERFLOW ? '<div style="width:1200px;height:5px"></div>' : ""}</body></html>`;
+const hostPage = (content) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>${HOST_BODY_CSS}${PLANTED_CSS}</style></head><body>${content}${process.env.PLANT_OVERFLOW ? '<div style="width:1200px;height:5px"></div>' : ""}</body></html>`;
 const server = createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
   const file = path.join(DIR, rel);
