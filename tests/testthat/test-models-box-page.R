@@ -41,3 +41,17 @@ test_that("the three comments of config.R that said what the code does not are f
   expect_false(grepl('used by the "autoperiod" grid only', txt, fixed = TRUE))
   expect_false(grepl("within 5 % of the best peak", txt, fixed = TRUE))
 })
+
+test_that("#87: the entry on the values with no recorded reason says the owner accepted them as defaults, with the date from the configuration, and no experiment chose them", {
+  page <- models_fix_read_utf8(file.path(project_root, CONFIG_MODELS$page))
+  m <- models_fix_models()
+  txt <- paste(unlist(m$models$box_search), collapse = " ")
+  v <- box_values_of()
+  expect_identical(v$scalars$accepted_on$value, box_cfg()$accepted_on)
+  expect_identical(v$scalars$n_accepted$value, v$scalars$n_none_settings$value + v$scalars$n_none_constants$value)
+  expect_match(page, paste0("The owner accepted these widths as a default on ", box_cfg()$accepted_on), fixed = TRUE)
+  expect_match(page, "No experiment chose any of them", fixed = TRUE)
+  expect_false(grepl("asks the owner to record a reason", page, fixed = TRUE)) # the wording before the decision
+  expect_false(grepl("the open issue", page, fixed = TRUE))
+  expect_false(grepl(box_cfg()$accepted_on, txt, fixed = TRUE)) # the date is typed in one place, config.R, and not in the words
+})

@@ -910,7 +910,8 @@ CONFIG_MODELS <- list(
       old_ceiling_days = 20, # the period ceiling of run 1 of plan 0007 (the columns with suffix run1 of plans/ceiling_comparison.csv); the table holds no column for it
       ceiling_margin_frac = 0.05, # a best period counts as near the ceiling when it is within this share of it (the columns within5_run1 and within5_run2)
       load_re = "load average: ([0-9.]+)", # the first number after this text in a load column of plans/twopass_speed.csv is the one-minute load
-      rationale_issue = "https://github.com/JohnGavin/tess-transit-search/issues/87", # where the missing reasons are to be recorded (the one home of the address)
+      rationale_issue = "https://github.com/JohnGavin/tess-transit-search/issues/87", # where the missing reasons were raised (the one home of the address)
+      accepted_on = "2026-12-23", # the owner accepted the nine values with no recorded reason (seven settings, two constants) as defaults (GitHub #87); no experiment chose them (the one home of the date)
       plot_extra = list(log_base = 10L,
                         series_class = c("s-primary", "s-secondary", "s-accent", "s-muted"), # one colour class per series of the recovery plot (s-muted is a class of the stylesheet)
                         series_shape = c("circle", "square", "diamond", "triangle")) # and one shape, so colour is not the only cue

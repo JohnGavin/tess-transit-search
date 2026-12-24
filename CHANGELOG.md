@@ -8,7 +8,7 @@
 - The FAQ by topic (A): `faq/faq.yml` has `topics` (their order is the page's order: what the data is; sectors and time; gaps and quality; how the numbers are checked) and a `topic` for every question; `faq_topic_problems()` fails the build for a question with no topic, an unknown topic, or a topic with no question. Question ids and anchors are unchanged. The quiz does not follow the page order: `quiz/quiz.yml` stores `term_faq`, the FAQ answer each term question points to (for the seven terms that more than one answer links), so the three term questions that the new order had moved to `light-curve-size` point to the same answers as on main; `quiz_term_faq_problems()` fails the build for an unknown term or answer, an answer that does not link the term, or a term with several answers and no stored choice. `quiz/quiz.json` was regenerated with `quiz_write_bank` (its only difference from main is the hash of the words file). Tests: `test-quiz-faq-link.R` (red against the old generator when the FAQ is reversed or shuffled, green after).
 - A contents list (B) at the top of the page, grouped by topic, one link per question. Seven questions carry a `context:` text (no typed number, glossary links on first use, shown under the question heading and as a popup on its contents entry on hover and on keyboard focus). The popup reuses the glossary popup (`lib/glossary-popups.js`, `a[data-pop-from]`). In the artifact a contents link keeps the address `#faq` and `lib/chrome.js` scrolls to the question (a `#faq-<id>` fragment would open the first page); the site keeps native anchors.
 - `scripts/check_faq_browser.mjs`: a browser check of all of the above, in both builds (red on the pre-fix builds, green after; a planted fault, `PLANT_PINNED_BODY=1`, turns it red). `scripts/check_artifact_browser.mjs` now shows the artifact inside a host page with a px `body` size, so its existing "A+ makes the body text larger" check can see this defect.
-- `VERSION` 0.1.26 to 0.1.27 (patch). `README.md` version line and structure counts edited by hand.
+- `VERSION` 0.1.27 to 0.1.28 (patch). `README.md` version line and structure counts edited by hand.
 
 ### Known Limitations
 - The host page's own CSS cannot be read here; the cause in the artifact is inferred from a stand-in that reproduces the report exactly. The fix does not depend on the host's size.
@@ -16,6 +16,21 @@
 - A contents link's scroll margin is a fixed 9 rem for the sticky header, which on a very narrow screen (where the header wraps further) can leave a question partly under it. Narrow-screen layout is deprioritised by the owner.
 - `quarto render README.qmd` was not run (it fails on a missing `usethis` package).
 - `scripts/check_artifact_browser.mjs`: 153 of 154 checks pass; "page draws from the snapshot quiz" fails as it did before this branch and was not touched.
+
+## 2026-12-23 (the owner accepts the nine box-search values with no recorded reason; GitHub #87)
+
+### Completed
+- Owner decision 2026-12-23: all nine values that had no recorded reason are accepted as defaults. They are the seven settings `bls_durations`, `bls_min_period`, `bls_max_period`, `bls_frequency_factor`, `bls_objective`, `bls_top_n` and `peak_mask_frac`, and the two code constants (the multiples masked around a chosen peak, and the astropy algorithm variant). No value changes, no experiment was run and no target's command changed.
+- The Models page says so: each of the seven settings' entries and the entry "Which values have no recorded reason?" now say that the owner accepted the value as a default on 2026-12-23 and that no experiment chose it. What each entry already said about the value's origin is unchanged. The page still says that no reason is recorded.
+- One home for the date: `accepted_on` in `CONFIG_MODELS$models$box_search` (`config.R`); the words and the page read it. Each of the nine registry entries in `models/models.yml` carries `accepted: true`.
+- The check stays a check: a setting or constant with `recorded: false` and no `accepted: true` is a registry problem (`models_box_rationale_problems()`), so the build of the page fails; so does an acceptance on a value that has a recorded reason, or one with no date. Test 10 of `test-models-box-registry.R` plants each case; the page test checks the wording and that the date is derived.
+- `plans/0048-models-box-search-slice.md` has a dated note of the decision. `dashboard/_models.md` rebuilt with `scripts/build_models.R`.
+- `VERSION` 0.1.26 to 0.1.27 (patch).
+
+### Known Limitations
+- `README.md` has its version line edited by hand, not re-rendered: `quarto render README.qmd` failed in the Nix shell with "there is no package called 'usethis'".
+- The artifact was not rebuilt or published; the committed page is the one both builds include.
+- The full suite was not run locally (it takes over 10 minutes); the files that read the changed inputs were run, and CI runs the whole suite.
 
 ## 2026-12-23 (README: the "Public by design" section removed)
 
