@@ -435,3 +435,19 @@ The owner answered the plan's open questions with "use your recommendations". Ea
 - **Registry shape.** `CONFIG_MODELS$models$box_search` names its own `builder` and `checker`; `models_build_text()` calls them (the second
   model's functions are the defaults). `models_cfg_reads()` walks the defaults of formals (F6), with its red test. A fourth marker shape
   (triangle) and an optional mark line were added to the line plot for the four-series recovery plot.
+
+## Owner decision 2026-12-23 (GitHub #87)
+
+The owner accepted all nine values as defaults: the seven settings `bls_durations`, `bls_min_period`, `bls_max_period`,
+`bls_frequency_factor`, `bls_objective`, `bls_top_n` and `peak_mask_frac`, and the two code constants (the multiples masked around a chosen
+peak, and the astropy algorithm variant). No value changes and no experiment is commissioned.
+
+What the record says, and does not say: the owner accepted each value as a default; no experiment chose it, and no reason for it is
+recorded. Each value keeps the origin or constraint the page already states. This changes the wording of the Models page and the registry
+only; it changes no setting, no constant and no target's command.
+
+- **Where it is recorded.** `models/models.yml` (block `box_search`): each of the nine entries carries `accepted: true` beside
+  `recorded: false`, and the entry "Which values have no recorded reason?" says so. The date has one home,
+  `CONFIG_MODELS$models$box_search$accepted_on` in `config.R`.
+- **The check stays a check.** A new setting or constant with `recorded: false` and no `accepted: true` is a registry problem, so the build
+  fails until the owner records a reason or accepts it.

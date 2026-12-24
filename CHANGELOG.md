@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-23 (the owner accepts the nine box-search values with no recorded reason; GitHub #87)
+
+### Completed
+- Owner decision 2026-12-23: all nine values that had no recorded reason are accepted as defaults. They are the seven settings `bls_durations`, `bls_min_period`, `bls_max_period`, `bls_frequency_factor`, `bls_objective`, `bls_top_n` and `peak_mask_frac`, and the two code constants (the multiples masked around a chosen peak, and the astropy algorithm variant). No value changes, no experiment was run and no target's command changed.
+- The Models page says so: each of the seven settings' entries and the entry "Which values have no recorded reason?" now say that the owner accepted the value as a default on 2026-12-23 and that no experiment chose it. What each entry already said about the value's origin is unchanged. The page still says that no reason is recorded.
+- One home for the date: `accepted_on` in `CONFIG_MODELS$models$box_search` (`config.R`); the words and the page read it. Each of the nine registry entries in `models/models.yml` carries `accepted: true`.
+- The check stays a check: a setting or constant with `recorded: false` and no `accepted: true` is a registry problem (`models_box_rationale_problems()`), so the build of the page fails; so does an acceptance on a value that has a recorded reason, or one with no date. Test 10 of `test-models-box-registry.R` plants each case; the page test checks the wording and that the date is derived.
+- `plans/0048-models-box-search-slice.md` has a dated note of the decision. `dashboard/_models.md` rebuilt with `scripts/build_models.R`.
+- `VERSION` 0.1.26 to 0.1.27 (patch).
+
+### Known Limitations
+- `README.md` has its version line edited by hand, not re-rendered: `quarto render README.qmd` failed in the Nix shell with "there is no package called 'usethis'".
+- The artifact was not rebuilt or published; the committed page is the one both builds include.
+- The full suite was not run locally (it takes over 10 minutes); the files that read the changed inputs were run, and CI runs the whole suite.
+
 ## 2026-12-23 (README: the "Public by design" section removed)
 
 ### Completed

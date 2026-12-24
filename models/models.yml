@@ -899,6 +899,7 @@ models:
       - id: bls_durations
         entry: setting-bls-durations
         recorded: false
+        accepted: true
         symbol: "box widths"
         meaning: "The widths of the boxes tried, in days."
         stage: search
@@ -913,6 +914,7 @@ models:
       - id: bls_min_period
         entry: setting-bls-min-period
         recorded: false
+        accepted: true
         symbol: "shortest period"
         meaning: "The shortest trial period, in days."
         stage: search
@@ -928,6 +930,7 @@ models:
       - id: bls_max_period
         entry: setting-bls-max-period
         recorded: false
+        accepted: true
         symbol: "period ceiling"
         meaning: "The longest trial period, in days."
         stage: search
@@ -943,6 +946,7 @@ models:
       - id: bls_frequency_factor
         entry: setting-bls-frequency-factor
         recorded: false
+        accepted: true
         symbol: "frequency factor"
         meaning: "The step of the autoperiod grid, as a factor of its default."
         stage: search
@@ -994,6 +998,7 @@ models:
       - id: bls_objective
         entry: setting-bls-objective
         recorded: false
+        accepted: true
         symbol: "objective"
         meaning: "What the score of a fit is: the quantity astropy maximises."
         stage: search
@@ -1007,6 +1012,7 @@ models:
       - id: bls_top_n
         entry: setting-bls-top-n
         recorded: false
+        accepted: true
         symbol: "peaks kept"
         meaning: "How many of the highest peaks the search keeps for each star."
         stage: search
@@ -1020,6 +1026,7 @@ models:
       - id: peak_mask_frac
         entry: setting-peak-mask-frac
         recorded: false
+        accepted: true
         symbol: "mask share"
         meaning: "The share of a period masked around a chosen peak and its simple multiples."
         stage: search
@@ -1058,6 +1065,7 @@ models:
       - id: mask_multiples
         label: "The multiples of a chosen period that are masked"
         recorded: false
+        accepted: true
         reason: "Only the comment of the code says the multiples are the simple harmonics."
         places:
           - {file: R/bls.R, kind: for_sequence, fn: pick_peaks, var: m, role: home}
@@ -1065,6 +1073,7 @@ models:
       - id: astropy_method
         label: "The algorithm variant astropy is asked for"
         recorded: false
+        accepted: true
         reason: "The origin is the benchmark; no comparison of variants is read here as a decision."
         places:
           - {file: R/bls.R, kind: named_arg_string, fn: bls_search, method: power, arg: method, role: home}
@@ -1221,7 +1230,7 @@ models:
         answer: |
           The search tries a box of each of these [durations](#term-duration) at every trial period: {{setting:bls_durations}}, set at {{code:cfg_bls_durations}}. The widths are in days, not in [cadences](#term-cadence), so they do not depend on the cadence of the data, and no setting rescales them for other [sectors](#term-sector); the [bin width](#term-bin-width), which does depend on it, is another setting. The value reaches astropy as the duration argument of its power method and of its autoperiod method, and the entry on astropy lists the calls. astropy requires the longest width to be below the shortest trial period.
 
-          Where the value comes from, which is not a reason for it: the widths were the ones of the first stage of the project and of the benchmark it used. A longer set was tried and reverted by the owner, and {{plan_0007_precompute_and_host}} records it. This page does not invent a reason for the choice of these widths: no reason is recorded ({{rationale_issue}}). astropy returns a width of its own grid, so a width it reports is close to the one configured and is compared within a tolerance, never for equality.
+          Where the value comes from, which is not a reason for it: the widths were the ones of the first stage of the project and of the benchmark it used. A longer set was tried and reverted by the owner, and {{plan_0007_precompute_and_host}} records it. This page does not invent a reason for the choice of these widths: no reason is recorded. The owner accepted these widths as a default on {{accepted_on}} ({{rationale_issue}}); no experiment chose them. astropy returns a width of its own grid, so a width it reports is close to the one configured and is compared within a tolerance, never for equality.
 
           The value is read at these places:
 
@@ -1232,7 +1241,7 @@ models:
       - id: setting-bls-min-period
         question: "What is the shortest trial period?"
         answer: |
-          No trial period is shorter than {{setting:bls_min_period}}, set at {{code:cfg_bls_min_period}}. The value is the lower end of the range of the autoperiod grid, {{code:autoperiod_periods}}, and of the Ofir grid, {{code:ofir_periods}}. The only constraint recorded is that astropy needs the longest box width to be below it. No reason for the value itself is recorded ({{rationale_issue}}); this page does not invent one.
+          No trial period is shorter than {{setting:bls_min_period}}, set at {{code:cfg_bls_min_period}}. The value is the lower end of the range of the autoperiod grid, {{code:autoperiod_periods}}, and of the Ofir grid, {{code:ofir_periods}}. The only constraint recorded is that astropy needs the longest box width to be below it. No reason for the value itself is recorded, and this page does not invent one. The owner accepted the value as a default on {{accepted_on}} ({{rationale_issue}}); no experiment chose it.
 
           The value is read at these places:
 
@@ -1243,7 +1252,7 @@ models:
       - id: setting-bls-max-period
         question: "What is the period ceiling?"
         answer: |
-          No trial period is longer than {{setting:bls_max_period}}, set at {{code:cfg_bls_max_period}}. The ceiling was raised by an experiment, recorded in {{plan_0007_precompute_and_host}}, which showed that it mattered; the plot above shows how many stars had their best period near the old ceiling. The experiment did not choose the present value as an optimum, and no reason is recorded for it and not a neighbour ({{rationale_issue}}). How many transits a long period gives in a [sector](#term-sector) was not measured there either.
+          No trial period is longer than {{setting:bls_max_period}}, set at {{code:cfg_bls_max_period}}. The ceiling was raised by an experiment, recorded in {{plan_0007_precompute_and_host}}, which showed that it mattered; the plot above shows how many stars had their best period near the old ceiling. The experiment did not choose the present value as an optimum, and no reason is recorded for it and not a neighbour. The owner accepted the value as a default on {{accepted_on}} ({{rationale_issue}}); no experiment chose it. How many transits a long period gives in a [sector](#term-sector) was not measured there either.
 
           The value is read at these places:
 
@@ -1254,7 +1263,7 @@ models:
       - id: setting-bls-frequency-factor
         question: "What is the frequency factor?"
         answer: |
-          The autoperiod grid has equal steps in [frequency](#term-frequency), and the frequency factor, {{setting:bls_frequency_factor}}, set at {{code:cfg_bls_frequency_factor}}, scales the step: a smaller factor makes a finer grid. {{code:autoperiod_periods}} passes it to astropy. It is read by the autoperiod grid and also by the second pass of the combined grid, which is the configured one. The benchmark of the first stage used the same factor, which is where the value comes from, and no reason for it is recorded ({{rationale_issue}}).
+          The autoperiod grid has equal steps in [frequency](#term-frequency), and the frequency factor, {{setting:bls_frequency_factor}}, set at {{code:cfg_bls_frequency_factor}}, scales the step: a smaller factor makes a finer grid. {{code:autoperiod_periods}} passes it to astropy. It is read by the autoperiod grid and also by the second pass of the combined grid, which is the configured one. The benchmark of the first stage used the same factor, which is where the value comes from, and no reason for it is recorded. The owner accepted the value as a default on {{accepted_on}} ({{rationale_issue}}); no experiment chose it.
 
           The value is read at these places:
 
@@ -1298,7 +1307,7 @@ models:
       - id: setting-bls-objective
         question: "What is the objective?"
         answer: |
-          The score of a fit, the [objective](#term-objective), is {{setting:bls_objective}}, set at {{code:cfg_bls_objective}}: the [BLS power](#term-bls-power) that astropy maximises is the depth of the box divided by its uncertainty, the [SNR](#term-snr). The value reaches astropy as the objective argument of its power method. {{plan_0007_precompute_and_host}} names the signal-to-noise ratio as what is kept. No plan compares objectives, and no reason for the choice is recorded ({{rationale_issue}}).
+          The score of a fit, the [objective](#term-objective), is {{setting:bls_objective}}, set at {{code:cfg_bls_objective}}: the [BLS power](#term-bls-power) that astropy maximises is the depth of the box divided by its uncertainty, the [SNR](#term-snr). The value reaches astropy as the objective argument of its power method. {{plan_0007_precompute_and_host}} names the signal-to-noise ratio as what is kept. No plan compares objectives, and no reason for the choice is recorded. The owner accepted the value as a default on {{accepted_on}} ({{rationale_issue}}); no experiment chose it.
 
           The value is read at these places:
 
@@ -1313,7 +1322,7 @@ models:
 
           {{list:topn_calls}}
 
-          {{plan_0007_precompute_and_host}} says to keep this number of peaks per star, and the positive control uses it; no reason for the number is recorded ({{rationale_issue}}).
+          {{plan_0007_precompute_and_host}} says to keep this number of peaks per star, and the positive control uses it; no reason for the number is recorded. The owner accepted the number as a default on {{accepted_on}} ({{rationale_issue}}); no experiment chose it.
 
           The value is read at these places:
 
@@ -1324,7 +1333,7 @@ models:
       - id: setting-peak-mask-frac
         question: "What is the mask share?"
         answer: |
-          After a peak is chosen, the periods within the share {{setting:peak_mask_frac}} of it, set at {{code:cfg_peak_mask_frac}}, are masked, and so are the periods within the same share of its simple multiples, so that the next peak is not an alias of the first. The multiples are a constant of {{code:pick_peaks}}: {{mask_multiples}}. For one period of the positive control, found at {{mask_period}} by the {{mask_arm}} grid, the windows are below; the check that {{code:pick_peaks}} masks exactly the periods inside them is {{mask_check}}. This illustrates the rule on that period and is not a result. No reason for the share or for the multiples is recorded ({{rationale_issue}}).
+          After a peak is chosen, the periods within the share {{setting:peak_mask_frac}} of it, set at {{code:cfg_peak_mask_frac}}, are masked, and so are the periods within the same share of its simple multiples, so that the next peak is not an alias of the first. The multiples are a constant of {{code:pick_peaks}}: {{mask_multiples}}. For one period of the positive control, found at {{mask_period}} by the {{mask_arm}} grid, the windows are below; the check that {{code:pick_peaks}} masks exactly the periods inside them is {{mask_check}}. This illustrates the rule on that period and is not a result. No reason for the share or for the multiples is recorded. The owner accepted both as defaults on {{accepted_on}} ({{rationale_issue}}); no experiment chose them.
 
           {{table:mask_example}}
 
@@ -1354,7 +1363,7 @@ models:
 
           {{list:no_reason}}
 
-          The grid, its oversampling and its density have a recorded decision. {{rationale_issue}} asks the owner to record a reason for each of the others or to accept the value as a default. No experiment is commissioned for any of them.
+          The grid, its oversampling and its density have a recorded decision. The owner accepted {{n_accepted}} of them as defaults on {{accepted_on}} ({{rationale_issue}}), which is all of the values listed above: accepting a value as a default records that the owner keeps it, not a reason for it. No experiment chose any of them and none is commissioned. A value with no recorded reason that the owner has not accepted stops the build of this page.
 
           The period ceiling and the box widths were changed by experiment, and their present values were not chosen as optima.
         sources:
