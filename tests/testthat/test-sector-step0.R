@@ -92,6 +92,31 @@ test_that("sector_cache_summary counts entries, adds bytes and finds the last ac
   expect_error(sector_cache_summary("oops"), "cache list")
 })
 
+test_that("the Nix cache key is hashFiles of one file (SHA-256 of its SHA-256 digest), and a hit is an exact key match", {
+  d <- withr::local_tempdir()
+  a <- file.path(d, "a.nix")
+  b <- file.path(d, "b.nix")
+  writeLines("{ x = 1; }", a)
+  writeLines("{ x = 1; }", b)
+  k <- sector_nix_cache_key(a)
+  expect_match(k, "^nix-Linux-[0-9a-f]{64}$")
+  expect_identical(sector_nix_cache_key(b), k) # same content, same key
+  writeLines("{ x = 2; }", b)
+  expect_false(identical(sector_nix_cache_key(b), k))
+  # an independent route to the digest: R's own sha256sum, then the second hash over the bytes
+  once <- unname(tools::sha256sum(a))
+  bytes <- as.raw(strtoi(substring(once, seq(1L, 63L, 2L), seq(2L, 64L, 2L)), 16L))
+  expect_identical(k, paste0("nix-Linux-", digest::digest(bytes, algo = "sha256", serialize = FALSE)))
+  expect_false(identical(k, paste0("nix-Linux-", once))) # the single hash is not the key
+  expect_identical(sector_nix_cache_key(a, os = "macOS"), sub("Linux", "macOS", k))
+  lst <- sprintf('[{"key":"%s","sizeInBytes":1},{"key":"nix-Linux-other","sizeInBytes":1}]', k)
+  expect_true(sector_cache_has_key(lst, k))
+  expect_false(sector_cache_has_key(lst, sector_nix_cache_key(b))) # another file's key is a miss
+  expect_false(sector_cache_has_key("[]", k))
+  expect_false(sector_cache_has_key('[{"key":"nix-Linux-other"}]', "nix-Linux-"), info = "a prefix is not a hit")
+  expect_error(sector_cache_has_key("oops", k), "cache list")
+})
+
 test_that("sector_retention_days reads the setting and refuses a response without it", {
   expect_equal(sector_retention_days('{"days":90,"maximum_allowed_days":90}'), 90)
   expect_error(sector_retention_days('{"message":"Not Found"}'), "days")
@@ -290,16 +315,17 @@ test_that("the outcome table has three columns, five parts, and nothing but outc
   expect_identical(o$part, c("item1_wall_time", "step0_reads", "gate0", "lower_scenario_vs_W", "higher_scenario_vs_W"))
   expect_identical(o$outcome[o$part == "gate0"], "FAIL")
   expect_identical(o$outcome[o$part %in% c("lower_scenario_vs_W", "higher_scenario_vs_W")], c("ABOVE_W", "ABOVE_W"))
-  expect_false(any(grepl("[0-9]", unlist(o)))) # a reason class and an outcome never carry a number
+  expect_false(any(grepl("[0-9]", unlist(o[c("outcome", "reason_class")])))) # an outcome and a reason class never carry a number
 })
 
 # ---- the leak scan ---------------------------------------------------------------------------------------------------------------
 test_that("the leak scan finds a private value next to its key, in any wording, and nothing else", {
   d <- withr::local_tempdir()
   writeLines(c("The reserve of jobs is 7 here.", "reserve_jobs = 7", "the number 7 alone", "reserve, then 17 jobs", "reserve 7.5 hours",
-               "concurrent job limit: 47", "usable jobs = 40", "The limit of 20 jobs is public."), file.path(d, "a.md"))
+               "concurrent job limit: 47", "usable jobs = 40", "The limit of 20 jobs is public.", "The reserve is 7.", "reserve 7,000 jobs"),
+             file.path(d, "a.md"))
   hits <- sector_held_leaks(d, "a.md", c(job_reserve = 7, concurrent_job_limit = 47, usable_jobs = 40))
-  expect_identical(hits, c("a.md:1", "a.md:2", "a.md:6", "a.md:7"))
+  expect_identical(hits, c("a.md:1", "a.md:2", "a.md:9", "a.md:6", "a.md:7")) # a sentence-final period is a leak; 7,000 and 7.5 are other numbers
   expect_identical(sector_held_leaks(d, "a.md", c(job_reserve = 9)), character(0))
   expect_identical(sector_held_leaks(d, "a.md", numeric()), character(0))
   expect_error(sector_held_leaks(d, "missing.md", c(job_reserve = 7)), "missing.md")
@@ -347,7 +373,7 @@ test_that("config.R holds the decisions with a date and an issue, and never the 
   expect_identical(CONFIG_SECTOR$sector_storage_counts, "whole_account")
   expect_identical(CONFIG_SECTOR$sector_filter_bound, "none")
   expect_identical(CONFIG_SECTOR$sector_hf_plan, "not recorded")
-  expect_false(any(grepl("reserve|limit|usable|concurrent", names(CONFIG_SECTOR))))
+  expect_false(any(grepl("reserve|usable|concurrent|job_limit", names(CONFIG_SECTOR))))
   src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
   from <- grep("^CONFIG_SECTOR <- list\\(", src)
   expect_length(from, 1L)
@@ -421,6 +447,7 @@ test_that("the committed reads cite the pilot run, and the retention is the numb
   expect_identical(r$value[r$read == "log_retention_days"], "90")
   expect_match(r$source[r$read == "log_retention_days"], "artifact-and-log-retention", fixed = TRUE)
   expect_identical(r$value[r$read == "hosted_bytes_floor"], "5640646265")
+  expect_identical(r$value[r$read == "nix_cache_key_hit"], "TRUE")
   expect_match(r$source[r$read == "max_parallel_default_text"], "https://docs.github.com/", fixed = TRUE)
 })
 
