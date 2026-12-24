@@ -4,8 +4,9 @@ Written 2026-12-23, BEFORE any code, workflow, setting or run for it exists. A p
 fetched from MAST or uploaded to Hugging Face to write it, and no star was analysed. Files and rows were read at
 origin/main cf8f3a3 (`VERSION` 0.1.25). Public documentation pages were fetched with `curl` on 2026-12-23; each is cited
 where it is used. The predictions, decision rules and proposed thresholds below are not edited afterwards; results go in
-a separate commit, under "Results". The one exception is the revision after review round 1 (2026-12-23), made before
-any stage ran and listed finding by finding in "Review round 1 (2026-12-23)" at the end.
+a separate commit, under "Results". The exceptions are the revision after review round 1 (2026-12-23) and the one after
+review round 2 (2026-12-24), both made before any stage ran and listed finding by finding in "Review round 1
+(2026-12-23)" and "Review round 2 (2026-12-24)" at the end.
 
 Terms used. TESS is the Transiting Exoplanet Survey Satellite, a space telescope that watches the sky in strips called
 sectors; this project works on Sector 98. A sector is imaged by 4 cameras, each with 4 CCDs (charge-coupled devices, the
@@ -32,6 +33,14 @@ how many the search finds again; the detection efficiency is the share it finds.
 alone produces a result as strong as a candidate. TESS magnitude is a star's brightness in the TESS band (a smaller
 number is brighter). The period grid is the list of trial repeat times the search tries. A "lower scenario" and a "higher scenario" below are the two job times that bracket the
 projection (1,005 s and 1,314.8 s).
+
+Terms added after review round 2. R.A. (right ascension) and Dec. (declination) are the two sky coordinates of a star,
+like longitude and latitude on the sky. A squash of a Hugging Face repository merges its whole commit history into one
+commit, so old versions stop counting toward storage; it "cannot be undone" (item 5). A chunk is the set of at most 256
+shards that one dispatch starts. A synthetic index is a table with the real columns and made-up values, used only to
+time a read; it holds no real star. The concurrent-job number is how many Actions jobs the account may run at the same
+time. TESSMAG is the keyword in the header of a fetched QLP file that holds the star's TESS magnitude (`R/fetch.R`, line
+29).
 
 ## Question
 
@@ -83,11 +92,16 @@ running tests, and parsing a finished run's logs into committed tables.
 | reads across many shard files | filter by `tic_id` over 254 files 17.446 s; the same filter on the one shard file the index names 1.332 s; full scan of the flux column 316.773 s with HTTP retries | `plans/run_log.csv`, rows `ccd_full_read:glob_pruned:prune_vs_scan`, `ccd_full_read:shard_pruned:prune_vs_scan`, `ccd_full_read:baseline:prune_vs_scan` |
 | Nix cold build, Nix store cache | a cold build took 57 to 68 minutes; one cache is about 1.86 GB | `.github/workflows/tests.yml`, header comment (a recorded comment, not a table) |
 
-**Two cautions that apply to every projection.** (1) The pilot's 1,000 stars are the lowest `tic_id`s of one detector,
+**Three cautions that apply to every projection.** (1) The pilot's 1,000 stars are the lowest `tic_id`s of one detector,
 not a random sample (plan 0038), and its usable share and rows per usable star differ from the production detector's
 (row above). So the pilot's job time and bytes per star are one detector's, and the sector's other 15 detectors are
 unmeasured. (2) The runner-to-laptop search ratio mixes the machine with the stars (more rows per star means a longer
-baseline and a larger period grid, plan 0021); the pilot did not separate them.
+baseline and a larger period grid, plan 0021); the pilot did not separate them. (3) A star's detector is predicted, not
+read. `R/ccd_slice.R` (lines 1-7) labels each target-list star by its nearest labelled neighbours on the sky, because the
+QLP target list holds no camera or CCD; `plans/ccd_slice_selection.csv` has a column `n_unanimous` for the stars whose
+neighbours agree. So every `n_stars` count, every shard count, every `cam<c>-ccd<d>` folder and filter (b) of item 9 rest
+on predicted labels. The fetched file's own header gives the camera and CCD (`R/fetch.R`, lines 30-31); how often the two
+disagree is TO BE MEASURED on each stage's detectors (item 3), not assumed.
 
 ## Projections, derived by arithmetic from the table above
 
@@ -170,20 +184,27 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   depend on the sector being kinder than the pilot.
 - **At gate B** the time is recomputed, not carried over: `ceiling(jobs / J) x (median measured job seconds of stage B +
   median measured start-up seconds per job, item 7)`, with the same outcomes (PASS at most W; FAIL above W; INDETERMINATE
-  if stage B's job seconds or start-up seconds were not recorded). Stage B is one camera, so this is an estimate of the
-  sector and is reported as one.
+  if stage B's job seconds or start-up seconds were not recorded). Here `jobs` is 2,523, the whole sector, so the figure
+  is comparable with W as at gate 0. The time still to run is reported next to it with `jobs` = 1,977 (2,523 - 546, the
+  shards left for stage C), and is not compared with W. Stage B is one camera, so this is an estimate of the sector and is
+  reported as one.
 - **Owner decides.** The reserve and W, and whether to ask GitHub Support to raise the limit. No default is proposed
   for W: it is a wish, not a measurement. W, the reserve and B are set in step 0, after the projections above (which are
   from the already measured pilot) and before any run; they are recorded in a dated commit and not changed after a stage
-  result is seen.
+  result is seen. **Disclosure, an owner decision.** This repository is public, and the mapping above (20, 40 and 60 to
+  three plan names) is public too, so a recorded concurrent-job number, or a J derived from it, tells a reader which
+  account plan the owner has. The owner decides, before step 0, one of two: (i) accept this knowingly and record the
+  number in the repository; or (ii) keep the number and the reserve outside this public repository and commit only what is
+  derived from them (the gate outcome and the wall times as compared with W). The plan proposes neither.
 
 ### 2. Cutting a sector into jobs
 
 - **Measured.** One shard per job works (plan 0038). Jobs of several shards do not exist yet.
 - **Read now.** At most 256 matrix jobs per run, 6 hours per job, 35 days per workflow run including waiting (limits page,
   2026-12-23). Jobs beyond J wait in the queue.
-- **Rule.** Default: one shard per job, the sector in chunks of at most 256 shards, so at least 10 dispatches, the chunks
-  taken from a job list written by code from `plans/ccd_slice_selection.csv`, never typed. Switch to jobs of S shards
+- **Rule.** Default: one shard per job, the sector in chunks of at most 256 shards, so at least 10 dispatches (stage A 110 shards
+  is 1 chunk, stage B 436 new shards 2 chunks, stage C 1,977 shards 8 chunks: 11 in all, by `ceiling`; 1,977 = 7 x 256 +
+  185), the chunks taken from a job list written by code from `plans/ccd_slice_selection.csv`, never typed. Switch to jobs of S shards
   (S at most 11 as above, code change needed, its own tests first) only if stage A shows setup plus Nix restore above the
   threshold in item 7, or HF commits failing in item 4. FAIL: a chunk with more than 256 jobs, a job whose projected
   seconds exceed two thirds of 6 h, or a shard listed twice or in no chunk (checked by code on the job list). PASS: the
@@ -209,12 +230,24 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   that dispatch or re-run, item 4) is the folder directly under the sector prefix, so each stage, chunk or re-run writes to
   its own new path and the guard's refusal of a used prefix holds. There is one index table per detector (as plan 0020's
   `star_index.parquet`), and one sector index `star_index.parquet` over all detectors (tic_id, detector, shard, offset,
-  bytes, rows, stage label). The sector index is written by code at the end of stage C from a committed table, written by
+  bytes, rows, stage label, header detector). Both kinds are derived tables, written by code from the committed
+  accepted-copy table, under their own new label (an index label, so the guard's refusal of a used prefix holds):
+  `<sector prefix>/<index label>/cam<c>-ccd<d>/star_index.parquet` for each detector and
+  `<sector prefix>/<index label>/star_index.parquet` for the sector. A detector's shards may sit under several stage labels
+  (a re-run has its own), so its index is not stored beside them; each of its rows names the stage label of the accepted
+  copy. **Which detector the column holds.** The `detector` column holds the predicted label, the one the star was sliced
+  under, which is also the folder its shard sits in (caution 3). The `header detector` column holds the camera and CCD
+  read from the fetched file's own header; it is TO BE READ per star at each stage. The share of stars where the two
+  differ is reported per detector at gates A and B (a report, not a judged value); a mismatch moves no file. The sector index is written by code at the end of stage C from a committed table, written by
   code from the job logs, that names ONE accepted copy per shard (the newest copy that passed the commit and Hub listing
   checks). A superseded copy (from a failed or repeated job) stays hosted but is not in the sector index and is listed in a
   second committed table of orphans (path, bytes). Deleting a hosted file is an owner decision and is never automatic. A
-  reader therefore follows the index, never a glob over the sector. Plan 0020 projected about 5.1 MB for the sector index;
-  its read time at that size is TO BE MEASURED (plan 0020 priced 2.4 MB at +0.07 to +0.3 s, i.e. 0.03 to 0.14 s per MB,
+  reader therefore follows the index, never a glob over the sector. Plan 0020 projected about 5.1 MB for the sector index,
+  but that figure is for its **lean** index (`plans/0020-shard-stream.md`, line 198; the lean index's columns are tic_id,
+  shard, cad_offset, cad_bytes, cad_rows, line 46). The index proposed here adds the detector, stage label and header
+  detector columns, so it will be larger than 5.1 MB, by an amount TO BE MEASURED (the new columns repeat a few values,
+  so they may compress well; that is not assumed). Every "about 5.1 MB" below is therefore a floor, not an estimate of the
+  proposed index. Its read time at that size is TO BE MEASURED (plan 0020 priced 2.4 MB at +0.07 to +0.3 s, i.e. 0.03 to 0.14 s per MB,
   which would be about 0.15 to 0.71 s for 5.1 MB; a derived range, not a measurement).
 - **Where the full-size index can be built.** The 628,730-row list is NOT committed. `plans/ccd_slice_selection.csv` holds
   only per-detector counts (16 rows), and the QLP target list is a download that holds only TIC ID, R.A. and Dec. (QLP
@@ -223,15 +256,33 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   therefore reads only the stage-B index: camera 3, 135,960 of 628,730 stars (27,283 + 27,279 + 40,726 + 40,672, from
   `plans/ccd_slice_selection.csv`; 135,960 / 628,730 = 0.2162), which is about 5.1 MB x 0.2162 = 1.1 MB at plan 0020's
   rate. That reading is partial. The full-size reading is made at gate C.
+- **A cheaper, earlier size test (separate from the gate C reading).** Gate C is the first time a full-size index is read,
+  after the whole sector is hosted. A read over 2 s is not a point of no return (the index is derived and the fallback is
+  the lean per-detector index, plan 0020 D5), but it would leave gate C at FAIL late. So at gate B, as step 1's tested code
+  allows, a **synthetic index** of 628,730 rows is built with the real schema (row counts per detector from `n_stars` in
+  `plans/ccd_slice_selection.csv`; made-up tic ids, shard numbers and offsets, no real star), uploaded to a scratch index
+  label of its own (its bytes go into the orphan table, item 4), and read by the first-star reader. It is reported as a **size test** and never as the gate C reading;
+  it cannot supply item 3's PASS. Its caveat is stated with it: made-up values compress differently from real ones, so
+  its file size and read time are an estimate of the real index's, which gate C measures. It has its own three outcomes
+  (below).
 - **Rule.** Four structural checks by code on the job list and the Hub listing: no path outside the sector prefix; no two
   shards with one path; exactly one accepted copy per shard in the sector index; no folder with 10,000 or more entries
-  (limit as read today). Then the index read by the first-star reader against the one-star target
-  `CONFIG$read_one_star_target_s` (2 s, plan 0020 D5). FAIL: any structural check fails, or any index read, even the
-  partial one, is over 2 s (a bigger index cannot read faster, then the lean per-detector index is the entry point, as in
-  plan 0020 D5). INDETERMINATE: the Hub listing cannot be read. PASS only at gate C: the structural checks pass and the
-  full-size index read is under 2 s. At gate B, with the structural checks passed and the partial read under 2 s, the
-  item is reported as a **partial reading**, not as an outcome: it can FAIL gate B but cannot supply a PASS, and gate B's
-  PASS test leaves it out (gate C requires its full PASS). FAIL outranks INDETERMINATE.
+  (limit as read today). A structural check is PASS or FAIL, and INDETERMINATE only when the Hub listing cannot be read.
+  Then up to three **index readings**, each by the first-star reader against the one-star target
+  `CONFIG$read_one_star_target_s` (`config.R`, line 572, value 2 s; plan 0020 D5 says "under"): the partial reading of the
+  stage-B index (gate B), the size test on the synthetic index (gate B) and the full-size reading of the real index (gate
+  C). Each reading, with its own outcome: **PASS** if the read took under 2 s; **FAIL** if it took 2 s or more (exactly 2 s
+  is FAIL, so the 2 s is not met), or if the read raised an error while the Hub answered and the file was listed (a read
+  that errors is a failed read, not a time); **INDETERMINATE** if the index could not be built, uploaded or timed, or the
+  read failed because the Hub could not be reached or answered HTTP 429, or the time was not recorded. A bigger index
+  cannot read faster, so a FAIL of any reading means the lean per-detector index becomes the entry point (plan 0020 D5)
+  and the owner decides. The item's outcome by gate: **gate B**: FAIL if any structural check FAILs or the partial reading
+  or the size test FAILs; otherwise INDETERMINATE if any of them is INDETERMINATE; otherwise the item is a **partial
+  reading** (the third state, no FAIL and no INDETERMINATE): it cannot supply a PASS and gate B's PASS test leaves it out.
+  **Gate C**: FAIL if any structural check or the full-size reading FAILs; otherwise INDETERMINATE if any is
+  INDETERMINATE; otherwise PASS (the structural checks pass and the full-size reading is under 2 s). FAIL outranks
+  INDETERMINATE. Also reported at each stage, not judged: the share of stars whose predicted detector differs from the
+  header detector, per detector.
 - **Owner decides.** Where the sector is hosted: a new dataset, or a new prefix in the production dataset (a separate
   prefix, so nothing already published is touched, as in plan 0038's guard).
 
@@ -252,15 +303,26 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   user 5,000 (the page marks both as subject to change).
 - **To measure.** HF's actual behaviour for J concurrent commits from data-centre addresses (stage A), and the sector's
   hosted size (stage B: bytes per star on a whole camera against the 85,125 to 242,723 range above).
-- **Rule.** Size: the hosted total is the accepted bytes plus the repeat and orphan bytes. Accepted = stage B's accepted
-  bytes per star times 628,730. Orphan = the measured bytes of superseded copies (item 3's orphan table) to date, plus the
+- **Rule.** Size: the hosted total is the accepted bytes plus the repeat and orphan bytes. Accepted = the accepted bytes
+  measured so far plus the accepted bytes per star so far (stage B's, at gate B) times the stars still to run (the
+  running projection, below). Orphan = the measured bytes of superseded copies (item 3's orphan table) to date, plus the
   share of shard jobs that were repeated in stages A and B (TO BE MEASURED) times the accepted bytes per shard times the
-  shards still to run. FAIL: the hosted total is above the owner's storage budget B. PASS: it is at most B and the owner
-  has recorded which HF plan hosts it. INDETERMINATE: B or the plan not recorded, or no stage-B bytes, or the orphan
+  shards still to run. **What B counts.** The owner records in step 0 whether B is a budget for this sector alone or for
+  the whole account. If it is an account budget, the hosted total also includes the bytes already hosted on the same
+  account that count against it: the production detector's 5,397,923,564 bytes (`plans/ccd_full_run.csv`, `shard_bytes`
+  summed) and the pilot's 242,722,701 bytes (`plans/actions_pilot_shards.csv`, `bytes` summed), if they sit on that
+  account (TO BE READ), together 5,640,646,265 bytes (5,397,923,564 + 242,722,701), a floor, since other datasets may
+  also count. **At gate C no projection is left:** every shard has run, so Accepted is the measured bytes of the accepted
+  copies, from the Hub listing, and Orphan is the measured bytes of the orphan table; neither uses stage B's bytes per
+  star times 628,730. At gates A and B, and after each chunk (stages B and C, see "Between chunks" under Stages), Accepted
+  is the running projection: the accepted bytes so far, plus the accepted bytes per star so far times the stars still to
+  run (from the job list). Outcomes: FAIL: the hosted total is above the owner's storage budget B. PASS: it is at most B
+  and the owner has recorded which HF plan hosts it and what B counts. INDETERMINATE: B, what it counts, or the plan not recorded, or no measured bytes yet, or the orphan
   bytes unreadable (and not FAIL even with the orphan term at zero). FAIL outranks INDETERMINATE. Commits: PASS iff every
   shard job uploaded within `CONFIG_PILOT$pilot_upload_tries` attempts (3, plan 0038) and the Hub listing check of every
-  job passed; FAIL: a job did not upload within the tries although the Hub was readable; INDETERMINATE: the Hub could not
-  be read. A repeat uses a new label, which is a new folder under the sector prefix (item 3; the pilot guard refuses a used
+  job passed; FAIL: a job did not upload within the tries although the Hub was readable, or a job uploaded but its Hub listing check
+  failed (a file missing or of another size) while the Hub was readable; INDETERMINATE: the Hub could not be read, so a
+  listing check could not be made, and no FAIL holds. FAIL outranks INDETERMINATE. A repeat uses a new label, which is a new folder under the sector prefix (item 3; the pilot guard refuses a used
   one).
 - **Owner decides.** Whether any superseded copy is ever deleted (this plan proposes no deletion, automatic or not), B and
   the plan that hosts the data: free "best-effort" public storage has no stated size, so staying
@@ -327,8 +389,10 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   of each job (read from the run's job records with `gh api`, then written to a committed table by tested code). GitHub keeps
   run logs for a limited time that is TO BE READ; the run is from 2026-12-05, so this read comes first (step 0).
 - **To measure.** Runner start plus restore plus shell build seconds per job at J concurrent jobs (stage A).
-- **Rule.** Preflight checks that the cache key (`nix-<os>-<hash of default.nix>`) has a hit, and ends INDETERMINATE (exit
-  3, nothing started) if not: otherwise J jobs would each start a 57 to 68 minute build. At the stage gate: PASS iff the
+- **Rule.** Preflight checks that the cache key (`nix-<os>-<hash of default.nix>`) has a hit. A miss is a measured
+  negative: the preflight ends **FAIL** (exit 1, nothing started), because otherwise J jobs would each start a 57 to 68
+  minute build. If the cache could not be queried (the call failed or was refused), it ends **INDETERMINATE** (exit 3,
+  nothing started). A hit is PASS and lets the dispatch go on. At the stage gate: PASS iff the
   median of (runner start + restore + shell build) is at most 10 % of the median job seconds of the same stage. This 10 %
   is a **proposed threshold**, a choice and not a measurement. It is fixed in this plan, before step 0 reads the pilot's
   Nix timings; the owner may change it only in a dated commit made before that read, never after. FAIL: over 10 %, then
@@ -359,26 +423,56 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   already limited by QLP to TESS magnitude under 13.5 ("a magnitude limited (TESS magnitude < 13.5) set", QLP page, read
   2026-12-23). The target list itself holds no magnitude: the QLP page says its files "contain the TIC ID, R.A. (J2000,
   deg), and Dec. (J2000, deg)" (read 2026-12-23). So no sector-wide magnitude count exists before a run, and this plan
-  names no catalogue query for one (that would be a fetch not yet planned or parsed). The only committed magnitude source
+  adopts no catalogue query for one (that would be a fetch not yet planned or parsed; a candidate download found on
+  2026-12-24 is named below, not adopted). The only committed magnitude source
   is the hosted `stars.parquet` of one detector (63,412 of 628,730 stars, 10.1 %, which this plan calls unrepresentative).
   Whether the 628,730 covers the QLP limit fully is TO BE READ at stage B, from the magnitude column of stage B's
   `stars.parquet` (camera 3, 135,960 stars; one camera, so it too is not the sector).
-- **Candidates and how each effect is computed (none chosen).** (a) A magnitude cut: the share of stars and of rows per
-  magnitude bin is TO BE READ at stage B from stage B's `stars.parquet` (columns include the magnitude, plan 0020), as a
-  table written by code; step 0 cannot size it. Gate 0 therefore sizes only filters (b) and (c). (b) A sky region: a subset of detectors, whose shard counts are in the committed
-  selection table. (c) Dropping a hosted layer: the layer shares above (full cadences 40.3 %, per-star file 38.2 %) show the
-  size effect; the search itself needs full cadences. (d) Binned cadence only is a search change and out of scope here.
+- **Candidates, and which job parts each removes (none chosen).** A job has these parts (medians, table above): setup
+  90.431 s; fetch plus write 471.521 s; search 715.664 s; upload 29.607 s; read back 5.053 s. The star's magnitude can be
+  read only after its file is fetched (the TESSMAG header keyword, `R/fetch.R`, line 29; the target list has none).
+  - (a) **A magnitude cut.** Applied after the fetch, it removes the search, the upload and the hosted bytes of the stars
+    it cuts. It removes **no** fetch or write seconds and **no** archive request, because the star was already fetched
+    to learn its magnitude. So it can shorten item 1 only by the search and upload share of a job, not by the share of
+    stars (a share-of-stars calculation would overstate the saving: stars cut x the whole job time is wrong; it is stars
+    cut x (search + upload seconds)); it can lower item 4's bytes; and it is **not a remedy for an item 6 FAIL**, since
+    the number of archive requests is unchanged. The share of stars and of rows per magnitude bin is TO BE READ at stage B
+    from stage B's `stars.parquet` (columns include the magnitude, plan 0020); step 0 cannot size it.
+  - (b) **A sky region**, a subset of detectors (by predicted label, caution 3). It removes whole shards, so every part
+    of the job: fetch, search, upload, bytes and archive requests. It is a remedy for items 1, 4 and 6. Its shard counts
+    are in the committed selection table, so gate 0 can size it.
+  - (c) **Dropping a hosted layer** (full cadences 40.3 %, per-star file 38.2 %, table above; the search itself needs full
+    cadences). It removes hosted bytes and the upload, and part of the write (the write is not timed apart from the fetch,
+    471.521 s together), but no fetch and no search. It is a remedy for item 4 only, and not for items 1 or 6.
+  - (d) Binned cadence only is a search change and out of scope here.
+  - **A pre-fetch magnitude source, named only as a candidate.** One public source found today (not a survey of every source) that lists a TESS
+    magnitude outside a fetched file is a download on <https://archive.stsci.edu/tess/tic_ctl.html> (fetched 2026-12-24,
+    HTTP 200): "the Exoplanet CTL (the "xCTL", v08.01) cross-matched with the TIC v8.1", 9.5 GB, whose header file
+    (<https://archive.stsci.edu/missions/tess/catalogs/xctl/exo_CTL_08.01xTIC_v8.1_header.csv>, fetched 2026-12-24) lists a
+    column `Tmag`. That file is the exoplanet candidate target list (CTL) cross-matched with the TIC; the two pages do not
+    say whether it holds every one of the 628,730 QLP targets, so whether it can supply a pre-fetch cut is TO BE
+    MEASURED by a join, as its own planned, parsed and tested fetch on GitHub Actions (9.5 GB, never the laptop). It is not
+    adopted by this plan. Until it is read and shown to cover the target list, (a) is the post-fetch cut above. If it did
+    cover it, (a) could remove fetch seconds and archive requests too, and the rule below would be re-read for that case
+    by the owner, in a dated commit made before the stage it affects.
 - **Rule.** The unfiltered sector is the default. A filter is added only if item 1 (wall time), item 4 (bytes) or item 6
-  (MAST) is FAIL at the stage gates, and then the smallest filter that brings the projected value within the owner's budget
-  is used, computed from the tables above and recorded in the charter text with its date. The acceptance bound is fixed
-  before stage A, not after results: in step 0 the owner records the strongest filter they would accept (for example the
-  smallest share of the sector's stars that may be dropped), as a value TO BE RECORDED, with the date. Outcomes, in this
-  order: if items 1, 4 and 6 are all PASS at the gates reached so far, PASS (no filter is needed). If any of them is FAIL
-  at a gate, FAIL when the projection still exceeds its budget with the filter at the recorded bound, and PASS (with that
-  filter) when the filter at the recorded bound brings it within budget. Otherwise (none FAIL and at least one
-  INDETERMINATE or unmeasured) INDETERMINATE, naming which of items 1, 4 and 6 is open: no filter is chosen from an
-  unmeasured item. INDETERMINATE also when the filter needed is a magnitude cut and stage B's magnitude table is not yet
-  read. FAIL outranks INDETERMINATE.
+  (MAST) is FAIL at the stage gates, and then the smallest filter that brings the projected value of **each failing item**
+  within its budget is used, computed from the tables above using only the job parts that filter removes (list above), and
+  recorded in the charter text with its date. A filter that does not remove the failing item's cost cannot cure it: (a)
+  cannot cure item 6, and cures item 1 only by its search and upload share; (c) cures item 4 alone. The acceptance bound
+  is fixed before stage A, not after results: in step 0 the owner records the strongest filter they would accept (for
+  example the smallest share of the sector's stars that may be dropped), as a value TO BE RECORDED, with the date.
+  Outcomes, in this order: if items 1, 4 and 6 are all PASS at the gates reached so far, PASS (no filter is needed). If
+  any of them is FAIL at a gate and the acceptance bound was recorded in step 0: FAIL when, for some failing item, the
+  projection still exceeds its budget with the filter at the recorded bound, and PASS (with that filter) when for every
+  failing item a filter at the recorded bound brings it within budget and none of the three items is INDETERMINATE (if one
+  is, INDETERMINATE, naming it). If any of them is FAIL and **no acceptance bound
+  was recorded**: INDETERMINATE (a missing input, not a measured negative). The bound cannot then be set after the result
+  without breaking the rule that thresholds come before data, so the owner's later choice is recorded as a deviation,
+  with its date, and the item's outcome stays INDETERMINATE. Otherwise (none FAIL and at least one INDETERMINATE or
+  unmeasured) INDETERMINATE, naming which of items 1, 4 and 6 is open: no filter is chosen from an unmeasured item.
+  INDETERMINATE also when the filter needed is a magnitude cut and stage B's magnitude table is not yet read. FAIL
+  outranks INDETERMINATE, except that the missing bound above is never turned into a FAIL.
 - **Owner decides.** Whether to filter at all, which filter, and the wording recorded in the charter (the charter is the
   owner's text).
 
@@ -387,7 +481,8 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
 No stage starts without the owner's recorded GO for the one before it. A GO given after an INDETERMINATE gate is allowed
 only if it says so; it never turns the gate into a PASS. Every stage is its own dispatch, with its own new label and its
 own new prefix (the pilot's guard rule: a used label is refused); the label is the folder under the sector prefix (item
-3). Every stage appends its step timings and file sizes to `plans/run_log.csv`.
+3). Stages B and C are cut into chunks (at most 256 jobs), and each chunk is its own dispatch with its own new label too.
+Every stage appends its step timings and file sizes to `plans/run_log.csv`.
 
 **Precedence for every gate (stated once).** Each gate is built from the item rules it names. Each item rule has
 exclusive outcomes, and a measured negative is FAIL while an unmeasured, unreadable or missing input is INDETERMINATE;
@@ -399,12 +494,14 @@ INDETERMINATE. INDETERMINATE is never counted as PASS.
 1; the number only, with its source and date), the pilot run's Nix step timings and the log retention period (item 7),
 the `max-parallel` page (item 1), the cache state (item 7). The magnitude counts are NOT read here (item 9: no
 sector-wide magnitude source exists before a run; they are read at stage B). The owner records the budgets W (wall time),
-B (hosted bytes), the reserve, and the acceptance bound for a filter (item 9). Thresholds (10 % in item 7, 1.25 times in
+B (hosted bytes) and what B counts (this sector alone, or the whole account, item 4), the reserve, the acceptance bound
+for a filter (item 9), and which way to handle the public record of the concurrent-job number (item 1, disclosure). Thresholds (10 % in item 7, 1.25 times in
 item 8) are already fixed in this plan before any of these reads. Values typed into `config.R` carry a page URL and date
 or a waiver, as `config.R:1122` does (plan 0043).
 *Gate 0.* Named rules: item 1's rule (the two scenarios, as projected from the pilot with no start-up time) and the list
 of step-0 reads. FAIL: item 1 is FAIL (the whole-sector time at J is over W even in the lower scenario, 1,005.03 s a job):
-item 9's filter, sized from filters (b) and (c) only, is decided first. INDETERMINATE: no FAIL, and any step-0 read has no
+item 9's filter, sized from filter (b) only (filter (c) cannot shorten wall time, and (a) cannot be sized before stage
+B), is decided first. INDETERMINATE: no FAIL, and any step-0 read has no
 value, source and date, or item 1 is in its middle band. PASS: no FAIL, every step-0 read has a value, a source and a date,
 and item 1 is PASS.
 
@@ -412,39 +509,77 @@ and item 1 is PASS.
 from the selection table, the layout and its guard (a sector analogue of `R/pilot_guard.R`), the workflow wiring, the
 parser of the job logs, and the verdict function with the thresholds read from `CONFIG_PILOT` and the proposed ones in
 one place. Protected files stay unedited. Nothing runs.
-*Gate 1.* PASS: the tests pass and each was seen failing first. This plan does not itself write any of it.
+*Gate 1.* FAIL: a test fails, or a test was never seen failing first (a check that could not go red is not a check).
+INDETERMINATE: the test results or the record of the failing-first runs are missing or unreadable. PASS: the tests pass
+and each was seen failing first. This plan does not itself write any of it.
 
 **Step 2. Stage A: one detector (the smallest by `n_stars`, ties broken by the label in the selection table: camera 3, CCD
 2, 27,279 stars, 110 shards; chosen by that rank from `plans/ccd_slice_selection.csv`, not named by hand) at J.** Ranking
 by shard count alone is a tie: camera 3 CCD 2 (27,279 stars) and camera 3 CCD 3 (27,283 stars) both have 110 shards. It
 measures items 1, 4, 6, 7 and 8 at scale for the first time.
-*Gate A.* Named rules and their FAIL / INDETERMINATE / PASS conditions: item 6's rule; item 4's commit rule; item 7's 10 %
+*Gate A.* Named rules and their FAIL / INDETERMINATE / PASS conditions: item 6's rule; item 4's commit rule and, as the running projection, its size rule; item 7's 10 %
 rule; item 8's 1.25 rule; memory (PASS: peak RSS at most `pilot_rss_max_gb`, 2 GB, in every job; FAIL: over it in any
 job; INDETERMINATE: not recorded for a job); completeness (PASS: every shard job reported, uploaded, with its Hub listing
 check and read-back PASS, plan 0038 P1; FAIL: a job reported a failed upload, listing check or read-back; INDETERMINATE:
-a job did not report). The gate follows the precedence above, so an item 7 FAIL, an item 8 FAIL or a missing step timing
+a job did not report); and **search errors**, the share of stars whose search raised an error, of the stars it handled, against
+`CONFIG_PILOT$pilot_search_error_max_share` (`config.R`, line 1115, value 0.02, "Amendment 1" in plan 0038; the pilot's
+verdict row is `search_error_share`, value 0 against bound 0.02, PASS, `plans/actions_pilot_verdict.csv`, line 5)
+(PASS: every job reported its search counts and the share is under the bound; FAIL: the share over the jobs that
+reported is at or over the bound, even when some jobs have not reported, since missing jobs can only add errors to the
+counted ones; INDETERMINATE: a job did not report its search counts and the share over those that did is under the
+bound). The gate follows the precedence above, so an item 7 FAIL, an item 8 FAIL or a missing step timing
 is decided by the precedence (the first two FAIL; the third INDETERMINATE), never silently INDETERMINATE. A failed or lost
 shard job is re-run alone with a new label; its half-written prefix is not reused and the superseded copy is an orphan
 (item 3); a re-run must not collide with the append-mode refusal of existing paths (design requirement, with a test).
 
 **Step 3. Stage B: the rest of the smallest camera (camera 3, 546 shards in all, so 436 more; camera 3 is also the
-smallest by `n_stars`, 135,960 stars against 143,508, 172,074 and 177,188 for cameras 2, 4 and 1) at J.** It measures
-item 4's bytes per star over four detectors, item 5's sector-scale reads, a partial reading of item 3's index, and item
-9's magnitude counts (camera 3 only).
+smallest by `n_stars`, 135,960 stars against 143,508, 172,074 and 177,188 for cameras 2, 4 and 1) at J.** 436 jobs are
+over the 256-job matrix limit, so stage B is **two chunks**, each its own dispatch with its own new label: 256 and 180
+shards (256 + 180 = 436). Its time is for the 436 new shards, not the table's 10.23 h, which also counts stage A's 110
+shards (546 in all). As a queue at J = 20 it is `436 x 1,314.8085 / 20 / 3,600 = 573,256.5 / 20 / 3,600 = 7.96 h`
+(7.96 at J = 20, 3.98 at 40, 2.65 at 60); by whole rounds, chunk by chunk, it is `(ceiling(256 / J) + ceiling(180 / J)) x
+1,314.8085 s`: 22 rounds, 8.03 h at J = 20; 12 rounds, 4.38 h at 40; 8 rounds, 2.92 h at 60. Both are approximate in the
+same way as the table (no runner start or Nix restore). It measures item 4's bytes per star over four detectors, item 5's
+sector-scale reads, a partial reading and a size test of item 3's index, and item 9's magnitude counts (camera 3 only).
 *Gate B.* The same named rules as gate A on stage B's jobs, plus item 4's size rule against B (accepted, repeat and
-orphan bytes), item 1 recomputed from stage B's measured job and start-up seconds, and item 3's structural checks and
-partial reading (which can FAIL the gate but leave it out of the PASS test, see item 3). Item 5 is reported, not gated.
+orphan bytes), item 1 recomputed from stage B's measured job and start-up seconds, and item 3's structural checks, partial
+reading and size test (which can FAIL the gate but leave it out of the PASS test, see item 3). The chunk rules below
+apply between its two chunks. Item 5 is reported, not gated.
 Gate B's reading of item 3 is partial, because stage B's index covers 135,960 of 628,730 stars. If item 1, 4 or 6 is FAIL
 here, item 9's filter is decided before stage C, with its magnitude table now read.
 
-**Step 4. Stage C: the other 1,977 shards (2,523 - 546) in chunks of at most 256 jobs at J.** The gate A rules per chunk.
-*Gate C.* Named rules: each chunk's gate A rules; item 3's full-size index (all stars, built from the stage outputs by
-code, read against 2 s) and structural checks; item 4's size rule over the whole sector; manifest completeness; non-ok
-share. FAIL: any chunk FAIL, or item 3 or item 4 FAIL, or a star with two manifest rows, or a star with no manifest row
-although its shard job reported done, or non-ok stars at or over `pilot_nonok_max_share` (2 %). INDETERMINATE (no FAIL):
-a chunk INDETERMINATE, a shard job not reported (so a star's row is unknown), or an input not recorded. PASS: every chunk
-passes, every one of the 628,730 target-list stars (or every star of the filter) has exactly one manifest row, non-ok
-stars are under `pilot_nonok_max_share`, and items 3 and 4 PASS.
+**Between chunks (stages B and C).** After each chunk, before the next is dispatched, code computes the chunk reading
+and the running size projection, and the result is recorded. (1) The **chunk reading** is the gate A rules applied to
+that chunk's jobs (item 6, item 4's commit rule, item 7, item 8, memory, completeness, search errors). (2) The **running
+size projection** is item 4's size rule with Accepted = the accepted bytes measured so far + (accepted bytes per star so
+far) x (stars still to run, from the job list), Orphan as in item 4, compared with B. It is an estimate from the
+detectors run so far and is reported as one (stage B's detectors are not the sector's; the pilot's two detectors differ
+2.85 times per star, table above). Outcomes of the pair, exclusive: **FAIL** if the chunk reading is FAIL or the projected
+total is above B (for example a 429 share at or over 1 %, `pilot_429_max_share`, is FAIL); otherwise **INDETERMINATE** if
+either is INDETERMINATE (a job did not report, B not recorded, bytes unreadable); otherwise **PASS**. FAIL outranks
+INDETERMINATE. After PASS the next chunk may be dispatched under the GO already recorded for the stage. After
+INDETERMINATE it needs a recorded owner GO that names the INDETERMINATE. After FAIL, or when the projected total is above
+B, **no next chunk is dispatched without a recorded owner GO** that names the failing reading and the date; the GO does
+not turn the reading into PASS, and a FAIL on 429 keeps item 6's own rule (half the concurrency once, and J never
+raised). Nothing here deletes any hosted file: if the total is above B the owner decides (item 4).
+
+**Step 4. Stage C: the other 1,977 shards (2,523 - 546) in chunks of at most 256 jobs at J** (8 chunks: 7 x 256 + 185 =
+1,977). The gate A rules and the between-chunks rule apply to each chunk.
+*Gate C.* Named rules: each chunk's reading (gate A rules and the running size projection); item 3's full-size index (all
+stars, built from the stage outputs by code, read against 2 s) and structural checks; item 4's size rule over the whole
+sector, using **measured** hosted bytes (accepted and orphan, from the Hub listing and the orphan table), not stage B's
+bytes per star times 628,730; manifest completeness, counted over **accepted copies only** (a superseded copy that stays
+hosted may carry its own manifest row; it is listed in the orphan table and not counted); non-ok share; and the **search
+rule** over the whole sector. FAIL: any chunk FAIL, or item 3 or item 4 FAIL, or a star with two manifest rows among the
+accepted copies, or a star with no manifest row among them although its shard job reported done, or non-ok stars at or
+over `pilot_nonok_max_share` (2 %), or the sector-wide search-error share at or over `pilot_search_error_max_share`
+(0.02, `config.R`, line 1115; share over the jobs that reported), or a usable star that has neither a search row nor a
+recorded search error (usable stars not equal to search rows plus search-error stars). INDETERMINATE (no FAIL): a chunk
+INDETERMINATE, a shard job not reported (so a star's row is unknown), search counts not reported for a job, or an input
+not recorded. PASS: every chunk passes, every one of the 628,730 target-list stars (or every star of the filter) has
+exactly one manifest row among the accepted copies, non-ok stars are under `pilot_nonok_max_share`, the sector-wide
+search-error share is under `pilot_search_error_max_share`, every usable star has a search row or a recorded search
+error, and items 3 and 4 PASS.
 
 **Step 5. Sector results.** Search results for every usable star, the sector noise cutoff from the flipped values of all
 detectors with `threshold_table()` (plan 0021; the same code as the main pipeline), the sector index, and the written
@@ -467,7 +602,8 @@ detection efficiency and false-alarm rate; dashboard shows the hierarchy in #5" 
 GitHub #9, per plan 0041). This plan is done when:
 
 1. **One sector end to end.** Gate C PASS: every star of the sector (or of the owner's recorded filter) has a manifest row;
-   every usable star one search row; hosted files verified against the Hub listing; the verdict computed by code and
+   every usable star one search row or one recorded search error, with the search-error share under
+   `pilot_search_error_max_share` (gate C); hosted files verified against the Hub listing; the verdict computed by code and
    committed.
 2. **False-alarm rate.** The sector noise cutoff is computed from the flipped searches of the whole sector and written
    by code to a committed table, with the stars above it counted.
@@ -483,8 +619,9 @@ GitHub #9, per plan 0041). This plan is done when:
 ## What the owner decides (collected)
 
 1. Whether to ask GitHub Support to raise the account's concurrent-job limit (item 1). Only the limit's number is recorded.
-2. The reserve of jobs left for other workflows, the wall budget W, the storage budget B, and the strongest filter the
-   owner would accept (items 1, 4, 9), all recorded in step 0 before any run; and whether a superseded hosted copy is ever
+2. The reserve of jobs left for other workflows, the wall budget W, the storage budget B and what B counts (this sector
+   alone, or the whole account, item 4), and the strongest filter the owner would accept (items 1, 4, 9), all recorded in
+   step 0 before any run; and whether a superseded hosted copy is ever
    deleted (item 4).
 3. Who starts the dispatches of stage C (item 2), and whether jobs of several shards are worth a code change.
 4. Where the sector is hosted, and on which Hugging Face plan; whether "best-effort" public storage is acceptable (items 3, 4).
@@ -494,7 +631,14 @@ GitHub #9, per plan 0041). This plan is done when:
    Also a recorded GO for the one allowed retry at half the concurrency after a 429 FAIL (item 6).
 7. Larger runners (billed) or a filter if the sector is too slow (items 8, 9), and the charter wording of any filter.
 8. Whether a sector-scale injection run is required for Done (Done when, item 3).
-9. A GO or NO-GO after each gate, in writing, with a date.
+9. A GO or NO-GO after each gate, in writing, with a date; and, between chunks of stages B and C, a recorded GO after
+   any chunk FAIL, after a projected hosted total above B, and after an INDETERMINATE chunk (Stages, "Between chunks").
+10. Disclosure of the account plan (item 1): accept that a recorded concurrent-job number reveals it in this public
+    repository, or keep the number and the reserve outside it and commit only what is derived. Decided before step 0.
+11. Whether a pre-fetch magnitude source (item 9: the xCTL cross-matched with the TIC, a 9.5 GB download) is worth its own
+    planned, parsed fetch on GitHub Actions; the plan does not adopt it.
+12. If the index size test or the full-size reading is a FAIL (item 3): that the lean per-detector index becomes the entry
+    point.
 
 ## Values to be read or measured (none is typed from memory in this plan)
 
@@ -507,8 +651,14 @@ GitHub #9, per plan 0041). This plan is done when:
 | Runner start, Nix restore and shell build seconds per job | 7 | step 0 (pilot run), then stage A |
 | Cache hit of the current `default.nix` key | 7 | step 0, then every preflight |
 | Magnitude and row shares by magnitude bin; whether 628,730 covers the QLP magnitude limit (camera 3 only) | 9 | stage B |
-| Index read time, partial (about 1.1 MB, camera 3) | 3 | gate B |
-| Index read time, full size (about 5.1 MB, all stars) | 3 | gate C |
+| Index read time, partial (about 1.1 MB at plan 0020's lean rate, camera 3; the proposed index is larger) | 3 | gate B |
+| Index read time and file size, synthetic full-size index (628,730 rows, real schema, made-up values), a size test only | 3 | gate B |
+| Index read time, full size (a floor of about 5.1 MB, all stars; the proposed index is larger) | 3 | gate C |
+| Share of stars whose predicted detector differs from the header detector, per detector | 3 | stages A, B, C |
+| Search-error share (`pilot_search_error_max_share`) per chunk and over the sector | gates A, B, C | each chunk, gate C |
+| Running size projection after each chunk | 4 | between chunks |
+| Bytes already hosted on the same account (if B is an account budget) | 4 | step 0 |
+| Whether the xCTL x TIC file covers the 628,730 targets (candidate only) | 9 | only if the owner decides to plan its fetch |
 | Repeat share of shard jobs, and orphan bytes | 4 | stages A, B, C |
 | Sector hosted bytes and the usable share of the 15 other detectors | 4 | stages A, B |
 | HF behaviour under J concurrent commits | 4 | stage A |
@@ -557,6 +707,46 @@ premise was checked against the plan and the cited file before any change. One l
 - F14 (minor), changed: the usable-share row labels aggregate and median values. Aggregate: share 0.5526, rows per usable
   star 7,839.5 (274,686,647 / 35,039). Median over shards: 0.576 and 7,892.3 (`plans/actions_pilot_verdict.csv`). The
   1,005.03 s scenario uses the aggregate share, as before.
+
+## Review round 2 (2026-12-24)
+
+A reviewer read the plan at head ef44e09 (review round 2, 2026-12-24): all 14 round-1 findings resolved and every number
+matched; 3 major and 7 minor new findings. Each was checked against the plan and the cited file before any change. One
+line each:
+
+- F15 (major), changed: after each chunk of stages B and C a chunk reading (the gate A rules) and a running size
+  projection (measured bytes so far plus bytes per star so far times the stars left, against B) give PASS / FAIL /
+  INDETERMINATE, FAIL outranking INDETERMINATE; no next chunk after a FAIL, or a projected total above B, without a
+  recorded owner GO (Stages, "Between chunks").
+- F16 (major), changed: item 9 states which job parts each filter removes; (a) removes search, upload and bytes only and
+  is not a remedy for item 6. A catalogue with a TESS magnitude column was found (xCTL cross-matched with the TIC,
+  <https://archive.stsci.edu/tess/tic_ctl.html>, fetched 2026-12-24, header file fetched the same day) but whether it
+  covers the target list is unknown, so it is a named candidate only, not adopted.
+- F17 (major), changed: gate A (per chunk) and gate C carry a search-error rule by `pilot_search_error_max_share`
+  (`config.R`, line 1115, value 0.02; the pilot's verdict row `search_error_share`, `plans/actions_pilot_verdict.csv`,
+  line 5), with PASS, FAIL and INDETERMINATE; "Done when" item 1 matches. Confirmed: neither gate had a search rule.
+- F18 (minor), changed, one detail corrected: a synthetic-index size test at gate B, with its own three outcomes and kept
+  apart from the gate C reading; the 5.1 MB figure is labelled plan 0020's lean index. The review said the proposed index
+  adds offset, bytes and rows columns; the lean index already has them (`plans/0020-shard-stream.md`, line 46), so the
+  added columns are detector, stage label and header detector.
+- F19 (minor), changed: stage B is two chunks (256 and 180); its time for the 436 new shards is shown with arithmetic
+  (7.96 h at J = 20 as a queue; 8.03 h by rounds).
+- F20 (minor), changed: item 7's preflight: a cache miss is FAIL (exit 1), a cache that could not be queried is
+  INDETERMINATE (exit 3).
+- F21 (minor), changed: manifest rows counted over accepted copies only; the per-detector index has a fixed location
+  under its own index label; gate C's size rule uses measured hosted bytes; B states whether it is a sector or an account
+  budget and the already hosted bytes are added if it is an account budget.
+- F22 (minor), changed: outcomes added for item 4's "uploaded but listing check failed" (FAIL while the Hub is readable);
+  item 9 with no recorded acceptance bound (INDETERMINATE, not FAIL); item 3 at exactly 2 s (FAIL) and for an index read
+  that errors; gate 1 (FAIL, INDETERMINATE, PASS); gate B's `jobs` is 2,523, with 1,977 reported beside it.
+- F23 (minor), changed: caution 3 states that the detector is predicted from neighbouring stars; the index has a
+  `detector` column (the predicted label, the folder) and a `header detector` column (read from the fetched file).
+- F24 (minor), changed: disclosure of the account plan is an owner decision (accept, or keep the number out of the public
+  repository); R.A., Dec., squash and other terms are defined in "Terms used".
+
+After these edits every gate (0, 1, A, B, C) and every item rule (1 to 9) was re-read: each gives exclusive outcomes with
+FAIL ahead of INDETERMINATE (except item 9's missing bound, which is INDETERMINATE by rule), thresholds are stated before
+the data they judge, and nothing implies automatic deletion of a hosted file (item 4: an owner decision).
 
 ## Results
 
