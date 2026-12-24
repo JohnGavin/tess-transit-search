@@ -226,7 +226,6 @@ test_that("the storage rows of the committed reads table are exactly what the co
   expect_true(all(grepl(CONFIG_SECTOR$sector_hf_storage_url, rows$source[rows$read %in% c("hf_free_public_storage_text", "hf_free_private_storage_gb")], fixed = TRUE)))
   expect_identical(sector_reads_check(rows)$outcome, "PASS") # each has a value, a source and a date
   reads_p <- file.path(project_root, "plans", "sector_step0_reads.csv")
-  skip_if(!file.exists(reads_p), "reads table not present")
   r <- utils::read.csv(reads_p, stringsAsFactors = FALSE, colClasses = "character", na.strings = character())
   got <- r[match(rows$read, r$read), ]
   expect_false(anyNA(got$read))
@@ -578,6 +577,10 @@ test_that("the plan's Step 0 results state the gate 0 outcome the committed tabl
   expect_match(sec, "\"Best-effort\"", fixed = TRUE)
   expect_match(sec, CONFIG_SECTOR$sector_hf_storage_url, fixed = TRUE)
   expect_match(sec, "replaced on the same day, before any run", fixed = TRUE) # the earlier ceiling is named once, as replaced
+  room_txt <- regmatches(sec, regexpr("room is [0-9]{1,3}(,[0-9]{3})+ bytes", sec)) # the room is typed once in prose: it must equal the code's
+  expect_length(room_txt, 1L)
+  tb <- tables()
+  expect_equal(num_in(sub(" bytes$", "", sub("^room is ", "", room_txt))), sector_room_bytes(CONFIG_SECTOR, sector_hosted_bytes(tb$full_run, tb$shards)))
   expect_match(sec, "within the room", fixed = TRUE)
   expect_match(sec, "over the room", fixed = TRUE)
   expect_match(sec, "paid plan", fixed = TRUE)

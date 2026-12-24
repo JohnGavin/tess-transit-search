@@ -781,10 +781,12 @@ reason class).
 (collected)".
 
 - Items 1 and 7: GitHub Support is not asked to raise the concurrent-job limit, and no larger (billed) runners are used.
-- Item 2: W (wall-time budget): 72 hours of run time. B (storage budget): 200 GB. A GB is 10^9 bytes, the unit of this
-  plan's own 53.5 GB and 152.6 GB (a test reproduces both from the tables), so B is 200,000,000,000 bytes. B counts the
-  whole account, so the bytes already hosted are added (item 4): the reads table has the floor recomputed by code from the
-  two committed tables, `hosted_bytes_floor`, and the room left for the sector, `storage_headroom_bytes`. The strongest
+- Item 2: W (wall-time budget): 72 hours of run time. B (storage budget): 100 GB, the free plan's one stated figure
+  (item 4 below; an earlier figure of 200 GB was replaced on the same day, before any run). A GB is 10^9 bytes, the unit
+  of this plan's own 53.5 GB and 152.6 GB (a test reproduces both from the tables), so B is derived by code from the
+  recorded figure, `CONFIG_SECTOR$sector_hf_free_private_gb`, and is not typed a second time. B counts the whole account,
+  so the bytes already hosted are subtracted (item 4): the reads table has the floor recomputed by code from the two
+  committed tables, `hosted_bytes_floor`, and the room left for the sector, `storage_headroom_bytes`. The strongest
   filter accepted in advance: none; if a gate fails, the owner decides then, with measured numbers (item 9). No
   superseded hosted copy is ever deleted automatically.
 - Item 10, disclosure: option (ii). The account's concurrent-job number and the reserve of jobs are kept out of this
@@ -798,10 +800,20 @@ reason class).
   not named here. Free public storage is used through stages A and B, whose "best-effort" status the owner accepts in
   writing for those two stages only; the plan for stage C is decided at gate B from measured bytes per star. The owner
   stated on 2026-12-24 that the Hugging Face account is on the free plan (recorded in `CONFIG_SECTOR$sector_hf_plan`, the
-  one home). On the free plan the storage page read in item 4 states no size for public storage ("best-effort") and a
-  figure for private storage, so B (the storage budget) is the owner's own stop ceiling for this run, not an allowance
-  granted by the host. Whether the whole sector may stay on the free plan is decided at gate B from measured bytes per
-  star.
+  one home). Storage budget, corrected 2026-12-24: the owner asked for the free plan's allowance to be checked and built
+  into the limit. The page <https://huggingface.co/docs/hub/storage-limits.md>, fetched on 2026-12-24, gives for the row
+  "Free user or org" public storage "Best-effort" (a footnote: beyond the first few gigabytes use it responsibly, and
+  upgrade for substantial storage) and private storage "100GB". So the free plan states no size for public storage, and
+  the only size it states is 100 GB of private storage. The orchestrator's recommendation, taken under the owner's
+  instruction, is B = the free plan's one stated figure, 100 GB, counted over the whole account. It is a ceiling of ours
+  tied to the only number the plan states, not a size the host grants for public storage, which stays best-effort. Its
+  room is 94,359,353,735 bytes (B minus the bytes already hosted, `storage_headroom_bytes`). The plan's two public size
+  projections (`projected_bytes_production_rate` and `projected_bytes_pilot_rate`, recomputed by code): the lower, 53.5 GB
+  at the production rate, is within the room; the higher, 152.6 GB at the pilot rate, is over the room. This is
+  information for the owner, not a gate, and gate 0 does not use B. If stage B measures bytes per star near the higher
+  rate, the whole sector cannot stay under this ceiling on the free plan, and the owner then chooses at gate B between
+  a paid plan and a filter (item 9). Whether the whole sector may stay on the free plan is decided at gate B from measured
+  bytes per star.
 - Item 5: no compaction and no history squash for now.
 - Item 6 of the collected list: the proposed thresholds, 10 percent for the Nix start (item 7) and 1.25 times for the job
   time (item 8), are accepted as written.
