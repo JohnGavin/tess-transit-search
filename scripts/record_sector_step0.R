@@ -105,10 +105,10 @@ res <- tryCatch({
       "reported, not judged: B is judged at gates A, B and C against measured bytes")
   have_limit <- identical(inputs$state, "ok") && !is.na(inputs$limit)
   add("concurrent_job_limit", "1", "", "jobs",
-      if (have_limit) "the account's plans page, read by the owner; the number is kept in the untracked inputs file, not here" else
-        "not read: the account's own billing and plan pages were not opened in this task (owner instruction)",
+      if (have_limit) "gh api user --jq .plan.name, mapped by sector_plan_job_cap() with the public table of CONFIG_SECTOR$sector_gh_plan_caps (scripts/read_sector_account_limit.R); the number is kept in the untracked inputs file, not here" else
+        "not read: scripts/read_sector_account_limit.R has not written a number to the untracked inputs file",
       if (have_limit) "READ_KEPT_OUT" else "NOT READ",
-      if (have_limit) "kept out of this public repository (owner decision 2026-12-24)" else "kept out of this public repository (owner decision 2026-12-24); reading it from the account's plans page settles gate 0's first input")
+      if (have_limit) "kept out of this public repository (owner decision 2026-12-24)" else "kept out of this public repository (owner decision 2026-12-24); scripts/read_sector_account_limit.R settles gate 0's first input")
   reads <- do.call(rbind, rows)
 
   s <- sector_scenarios(tabs$verdict, tabs$shards, tabs$full_run, CONFIG_CCD_FULL$shard_size)

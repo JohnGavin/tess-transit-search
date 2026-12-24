@@ -213,6 +213,61 @@ sector_read_inputs <- function(path) {
   out
 }
 
+# ---- the account's plan, read with gh, and the number it maps to ---------------------------------------------------------------
+# `gh api user --jq .plan.name` prints the name of the account's plan. The public table (CONFIG_SECTOR$sector_gh_plan_caps,
+# one home) maps a name to the number. Neither the name nor the number is ever written to a tracked file, a message or a
+# reason: the reasons below are classes with no value in them.
+
+# What the call printed (`out`, its lines) and its exit status: the plan name, or NA with a reason class.
+sector_plan_from_output <- function(out, status) {
+  none <- function(why) list(name = NA_character_, reason = why)
+  if (!identical(as.integer(status), 0L)) {
+    return(none("gh_failed"))
+  }
+  out <- trimws(as.character(out))
+  out <- out[nzchar(out)]
+  if (length(out) != 1L || out == "null") {
+    return(none("no_plan_field"))
+  }
+  list(name = out, reason = "ok")
+}
+
+# The concurrent-job number of a plan name, from the table `caps` (a named, positive numeric vector); the name is matched
+# ignoring case and spaces. NA with a reason class for no name or a name the table does not hold.
+sector_plan_job_cap <- function(name, caps) {
+  if (!is.numeric(caps) || length(caps) == 0L || is.null(names(caps)) || anyNA(caps) || any(caps < 1) || anyDuplicated(names(caps)) > 0L) {
+    cli::cli_abort("The plan table must be a named vector of positive numbers.")
+  }
+  if (is.null(name) || length(name) != 1L || is.na(name) || !nzchar(trimws(name)) || tolower(trimws(name)) == "null") {
+    return(list(limit = NA_real_, reason = "no_plan_field"))
+  }
+  key <- tolower(trimws(name))
+  if (!key %in% names(caps)) {
+    return(list(limit = NA_real_, reason = "plan_name_not_in_table"))
+  }
+  list(limit = unname(caps[[key]]), reason = "ok")
+}
+
+# Write the concurrent_job_limit row of the untracked inputs file and keep every other row as it is. `limit` NA writes a
+# NOT READ row (value empty) whose source is the reason. A malformed file is an error and is not changed; a missing file is
+# created with this row only (the folder is made).
+sector_record_limit <- function(path, limit, source, date_read) {
+  row <- data.frame(input = "concurrent_job_limit", value = if (is.na(limit)) "" else format(limit, scientific = FALSE, trim = TRUE),
+                    status = if (is.na(limit)) "NOT READ" else "READ", source = source, date_read = date_read, stringsAsFactors = FALSE)
+  keep <- row[0, ]
+  if (file.exists(path)) {
+    if (!identical(sector_read_inputs(path)$state, "ok")) {
+      cli::cli_abort("The inputs file is malformed and is not changed.")
+    }
+    d <- utils::read.csv(path, stringsAsFactors = FALSE, colClasses = "character", na.strings = character())
+    keep <- d[d$input != "concurrent_job_limit", , drop = FALSE]
+  } else {
+    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  }
+  utils::write.csv(rbind(row, keep), path, row.names = FALSE)
+  invisible(path)
+}
+
 # The known held numbers by name (the usable number only when both are known and the limit is above the reserve).
 sector_held_values <- function(inputs) {
   v <- numeric()
