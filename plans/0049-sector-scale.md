@@ -531,6 +531,9 @@ bound). The gate follows the precedence above, so an item 7 FAIL, an item 8 FAIL
 is decided by the precedence (the first two FAIL; the third INDETERMINATE), never silently INDETERMINATE. A failed or lost
 shard job is re-run alone with a new label; its half-written prefix is not reused and the superseded copy is an orphan
 (item 3); a re-run must not collide with the append-mode refusal of existing paths (design requirement, with a test).
+After a re-run, the chunk's completeness reading and gate C's are computed over accepted copies: a shard whose re-run
+was accepted counts as reported and uploaded, and its first failure stays on record in the run log and the orphan table.
+The other rules (item 6's shares, search errors, memory) still count every job that ran, the failed one included.
 
 **Step 3. Stage B: the rest of the smallest camera (camera 3, 546 shards in all, so 436 more; camera 3 is also the
 smallest by `n_stars`, 135,960 stars against 143,508, 172,074 and 177,188 for cameras 2, 4 and 1) at J.** 436 jobs are
@@ -747,6 +750,16 @@ line each:
 After these edits every gate (0, 1, A, B, C) and every item rule (1 to 9) was re-read: each gives exclusive outcomes with
 FAIL ahead of INDETERMINATE (except item 9's missing bound, which is INDETERMINATE by rule), thresholds are stated before
 the data they judge, and nothing implies automatic deletion of a hosted file (item 4: an owner decision).
+
+## Review round 3 (2026-12-24)
+
+Round 3 found F15 to F24 resolved, re-derived the figures added in round 2 and recommended that review rounds stop.
+It raised one minor finding.
+
+- F25 (minor), changed: the plan did not say whether a successful re-run of a failed shard job cures the chunk's
+  reading, so one failed upload could leave gate C at FAIL for good. Gate A now says completeness is computed over
+  accepted copies after re-runs, with the first failure kept on record; the other rules still count every job that ran.
+  The alternative (a chunk FAIL is final and the owner decides) is the owner's to choose before stage A.
 
 ## Results
 
