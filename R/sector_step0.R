@@ -143,13 +143,79 @@ sector_hosted_bytes <- function(full_run, pilot_shards) {
   list(production = p, pilot = q, total = p + q)
 }
 
-# B in bytes: gigabytes of 10^9 bytes, the unit of the plan's 53.5 and 152.6 GB (PILOT_BYTES_PER_GB, one home).
+# B in bytes, derived from the one figure the free plan states (CONFIG_SECTOR$sector_hf_free_private_gb, with its page and
+# date): gigabytes of 10^9 bytes, the unit of the plan's 53.5 and 152.6 GB (PILOT_BYTES_PER_GB, one home). B has no typed
+# copy of its own.
 sector_budget_bytes <- function(cfg) {
-  gb <- cfg$sector_storage_budget_gb
+  gb <- cfg$sector_hf_free_private_gb
   if (is.null(gb) || length(gb) != 1L || !is.numeric(gb) || is.na(gb) || gb <= 0) {
-    cli::cli_abort("The storage budget {.field sector_storage_budget_gb} is not a positive number.")
+    cli::cli_abort("The storage budget needs {.field sector_hf_free_private_gb} to be a positive number.")
   }
   gb * PILOT_BYTES_PER_GB
+}
+
+# The room B leaves for the sector: B (counted over the whole account) minus the bytes already hosted. Computed, not typed.
+sector_room_bytes <- function(cfg, hosted) {
+  sector_budget_bytes(cfg) - hosted$total
+}
+
+# The plan's two public size projections for the whole sector, in bytes: the stars of the selection at the production
+# detector's bytes per star and at the pilot's. Recomputed from the committed tables (the plan's 53.5 and 152.6 GB).
+sector_size_projections <- function(full_run, pilot_shards, selection) {
+  need <- list(full_run = c("shard_bytes", "n_stars"), pilot_shards = c("bytes", "n_stars"), selection = "n_stars")
+  tabs <- list(full_run = full_run, pilot_shards = pilot_shards, selection = selection)
+  for (nm in names(need)) {
+    miss <- setdiff(need[[nm]], names(tabs[[nm]]))
+    if (length(miss) > 0L) {
+      cli::cli_abort("The table {.arg {nm}} lacks the column {.field {miss}}.")
+    }
+  }
+  stars <- sum(selection$n_stars)
+  c(production_rate = sum(full_run$shard_bytes) / sum(full_run$n_stars) * stars,
+    pilot_rate = sum(pilot_shards$bytes) / sum(pilot_shards$n_stars) * stars)
+}
+
+# For each projection: "WITHIN" when it is at most the room, else "OVER". Information for the owner, not a gate.
+sector_size_vs_room <- function(projected, room) {
+  if (length(room) != 1L || !is.numeric(room) || is.na(room)) {
+    cli::cli_abort("The room must be one number, not {.val {room}}.")
+  }
+  out <- ifelse(projected <= room, "WITHIN", "OVER")
+  names(out) <- names(projected)
+  out
+}
+
+# The rows of the reads table that hold the free plan's figures, B, the room and the two projections against it. One home
+# for the rows, used by scripts/record_sector_step0.R. `hosted` is sector_hosted_bytes(); `proj` is
+# sector_size_projections(); `date_read` the day of the read.
+sector_storage_reads <- function(cfg, hosted, proj, date_read) {
+  num <- function(x) format(x, digits = 15, scientific = FALSE, trim = TRUE)
+  budget <- sector_budget_bytes(cfg)
+  room <- sector_room_bytes(cfg, hosted)
+  vs <- sector_size_vs_room(proj, room)
+  page <- sprintf("curl -sL %s (table \"Storage plans\", row \"Free user or org\")", cfg$sector_hf_storage_url)
+  mk <- function(read, item, value, unit, source, status, note) {
+    data.frame(read = read, item = item, value = value, unit = unit, source = source, date_read = date_read, status = status,
+               note = note, stringsAsFactors = FALSE)
+  }
+  rbind(
+    mk("hf_free_public_storage_text", "4", cfg$sector_hf_free_public_text, "text", paste0(page, ", column \"Public storage\""), "READ",
+       "the page states no size for public storage; its footnote asks to use it responsibly beyond the first few gigabytes and to upgrade for substantial storage"),
+    mk("hf_free_private_storage_gb", "4", num(cfg$sector_hf_free_private_gb), "GB", paste0(page, ", column \"Private storage\""), "READ",
+       "the only size the free plan states; recorded once in CONFIG_SECTOR$sector_hf_free_private_gb"),
+    mk("storage_budget_bytes", "4", num(budget), "bytes", "hf_free_private_storage_gb times PILOT_BYTES_PER_GB (decimal, 10^9 bytes per GB), by sector_budget_bytes()", "DERIVED",
+       "B counts the whole account; B is the free plan's one stated figure used as the run's stop ceiling (the orchestrator's recommendation of 2026-12-24), not a size the host grants for public storage"),
+    mk("storage_headroom_bytes", "4", num(room), "bytes", "storage_budget_bytes minus hosted_bytes_floor, by sector_room_bytes()", "DERIVED",
+       "the room left for the sector; reported, not judged: B is judged at gates A, B and C against measured bytes"),
+    mk("projected_bytes_production_rate", "4", num(proj[["production_rate"]]), "bytes",
+       "plans/ccd_full_run.csv bytes per star times the stars of plans/ccd_slice_selection.csv, by sector_size_projections()", "DERIVED", "the plan's lower public size projection"),
+    mk("projected_bytes_pilot_rate", "4", num(proj[["pilot_rate"]]), "bytes",
+       "plans/actions_pilot_shards.csv bytes per star times the stars of plans/ccd_slice_selection.csv, by sector_size_projections()", "DERIVED", "the plan's higher public size projection"),
+    mk("projection_production_rate_vs_headroom", "4", vs[["production_rate"]], "WITHIN or OVER", "projected_bytes_production_rate against storage_headroom_bytes, by sector_size_vs_room()", "DERIVED",
+       "information for the owner, not a gate: gate 0 does not use B"),
+    mk("projection_pilot_rate_vs_headroom", "4", vs[["pilot_rate"]], "WITHIN or OVER", "projected_bytes_pilot_rate against storage_headroom_bytes, by sector_size_vs_room()", "DERIVED",
+       "information for the owner, not a gate: gate 0 does not use B")
+  )
 }
 
 # The two job times of item 1: the pilot's median job (higher) and the job with the production detector's usable share

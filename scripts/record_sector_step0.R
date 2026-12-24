@@ -50,7 +50,6 @@ res <- tryCatch({
   sentence <- sector_maxparallel_sentence(paste(readLines(paths[["syntax-html"]], warn = FALSE, encoding = "UTF-8"), collapse = "\n"))
   n_timing <- sector_log_timing_lines(readLines(paths[["log"]], warn = FALSE, encoding = "UTF-8"))
   hosted <- sector_hosted_bytes(tabs$full_run, tabs$shards)
-  budget <- sector_budget_bytes(cfg)
   inputs <- sector_read_inputs(cfg$sector_inputs_path)
   ns <- unique(sub("/.*$", "", c(CONFIG_CCD_FULL$hf_repo, CONFIG_PILOT$pilot_hf_repo)))
   run_day <- if (is.na(st$first_created_at)) NA_character_ else substr(st$first_created_at, 1L, 10L)
@@ -99,10 +98,10 @@ res <- tryCatch({
   add("hosted_bytes_pilot", "4", num(hosted$pilot), "bytes", "plans/actions_pilot_shards.csv, column bytes, summed", "DERIVED", "")
   add("hosted_bytes_floor", "4", num(hosted$total), "bytes", "the two rows above added, by sector_hosted_bytes()", "DERIVED",
       sprintf("a floor: %s; other datasets of the account are not read", if (length(ns) == 1L) "both datasets sit under one namespace" else "the two datasets sit under different namespaces"))
-  add("storage_budget_bytes", "4", num(budget), "bytes", "CONFIG_SECTOR$sector_storage_budget_gb times PILOT_BYTES_PER_GB (decimal, 10^9 bytes per GB)", "DERIVED",
-      "B counts the whole account (owner decision 2026-12-24)")
-  add("storage_headroom_bytes", "4", num(budget - hosted$total), "bytes", "storage_budget_bytes minus hosted_bytes_floor", "DERIVED",
-      "reported, not judged: B is judged at gates A, B and C against measured bytes")
+  # the free plan's figures, B, the room and the two size projections against it: one home for these rows (R/sector_step0.R)
+  sel <- utils::read.csv(CONFIG_PILOT$pilot_selection_csv)
+  storage <- sector_storage_reads(cfg, hosted, sector_size_projections(tabs$full_run, tabs$shards, sel), date_read)
+  rows <- c(rows, split(storage, seq_len(nrow(storage))))
   have_limit <- identical(inputs$state, "ok") && !is.na(inputs$limit)
   add("concurrent_job_limit", "1", "", "jobs",
       if (have_limit) "gh api user --jq .plan.name, mapped by sector_plan_job_cap() with the public table of CONFIG_SECTOR$sector_gh_plan_caps (scripts/read_sector_account_limit.R); the number is kept in the untracked inputs file, not here" else
