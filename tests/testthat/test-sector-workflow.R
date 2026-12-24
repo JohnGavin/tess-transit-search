@@ -235,3 +235,69 @@ test_that("the cache check script: a hit is exit 0, a miss exit 1, a list that c
   expect_identical(run_script("sector_cache_check.R", shQuote(file.path(d, "none.json")))$status, 3L) # the call that should have made it failed
   expect_identical(run_script("sector_cache_check.R")$status, 2L)
 })
+
+# ---- the refusal tests can never start a real fetch, upload or Hub query ---------------------------------------------------------------
+# The two guarded scripts (sector_shard.R, sector_preflight.R) are run in the tests only through run_refusing_script(): a copy of the project
+# whose config.R ends with the dataset name forced empty, with every token variable blank and a wall-clock timeout. Whatever the live
+# config.R holds, the copy's guard refuses (exit 3) before any request or write.
+test_that("run_script cannot start the guarded scripts: they go only through run_refusing_script", {
+  for (s in c("sector_shard.R", "sector_preflight.R")) {
+    expect_error(run_script(s, "--job=0"), "run_refusing_script", info = s)
+  }
+})
+
+test_that("no sector test starts a guarded script outside the one safe helper, and every child process has a timeout", {
+  files <- list.files(file.path(project_root, "tests", "testthat"), pattern = "^test-sector-.*\\.R$", full.names = TRUE)
+  expect_gt(length(files), 0L)
+  body <- unlist(lapply(files, function(f) {
+    x <- readLines(f, warn = FALSE)
+    x <- x[!grepl("^\\s*#", x)]
+    paste0(basename(f), ": ", x)
+  }))
+  expect_identical(grep("run_script\\(\\s*\"sector_(shard|preflight)", body, value = TRUE), character()) # not through the plain helper
+  launches <- grep("system2?\\(|processx::|callr::", body, value = TRUE)
+  expect_true(all(startsWith(launches, "test-sector-workflow.R: ")), info = paste(launches, collapse = "\n"))
+  calls <- grep("system2\\(", body, value = TRUE)
+  expect_length(calls, 2L) # run_script and run_refusing_script, nothing else
+  src <- paste(readLines(file.path(project_root, "tests", "testthat", "test-sector-workflow.R"), warn = FALSE), collapse = "\n")
+  expect_identical(lengths(regmatches(src, gregexpr(paste0("timeout = SECTOR_TEST_", "TIMEOUT_S"), src, fixed = TRUE))), 2L) # one per child-process call
+})
+
+test_that("the refusal tests never read the live dataset name: a non-empty name in the copied config changes nothing", {
+  made_up <- "example-owner/example-dataset"
+  d <- withr::local_tempdir()
+  gh_out <- file.path(d, "gh-output")
+  for (phase in c("compute", "upload", "readback")) {
+    r <- run_refusing_script("sector_shard.R", c("--job=1", paste0("--phase=", phase), "--label=a1"), live_name = made_up)
+    expect_identical(r$status, 3L, info = paste(phase, r$out))
+    expect_match(r$out, "the sector dataset is not set", fixed = TRUE, info = phase)
+    expect_false(grepl("detector", r$out, fixed = TRUE), info = phase)
+    expect_false(grepl(made_up, r$out, fixed = TRUE), info = phase)
+  }
+  p <- run_refusing_script("sector_preflight.R", c("--stage=A", "--chunk=1", "--label=a1"), live_name = made_up, env = paste0("GITHUB_OUTPUT=", gh_out))
+  expect_identical(p$status, 3L, info = p$out)
+  expect_match(p$out, "the sector dataset is not set", fixed = TRUE)
+  expect_false(file.exists(gh_out))
+  # the copy the scripts read: the made-up name is in it, and the forced empty name is the last word
+  root <- sector_safe_project(live_name = made_up)
+  withr::defer(unlink(root, recursive = TRUE))
+  cfg_lines <- readLines(file.path(root, "config.R"), warn = FALSE)
+  set <- grep("^CONFIG_SECTOR\\$sector_hf_repo <-", cfg_lines)
+  expect_true(any(grepl(made_up, cfg_lines[set], fixed = TRUE)))
+  expect_match(cfg_lines[max(set)], '^CONFIG_SECTOR\\$sector_hf_repo <- ""')
+  env <- new.env()
+  sys.source(file.path(root, "config.R"), envir = env)
+  expect_identical(env$CONFIG_SECTOR$sector_hf_repo, "")
+  # and that name, were it the one in force, would pass the empty-name rule: the forced route is what refuses
+  cfg <- env$CONFIG_SECTOR
+  cfg$sector_hf_repo <- made_up
+  g <- sector_guard_check(cfg, env$CONFIG_PILOT$sector, "a1", character(), Filter(is.list, mget(grep("^CONFIG", ls(env), value = TRUE), envir = env)), character())
+  expect_false("dataset_not_set" %in% g$reason_class)
+})
+
+test_that("the child processes of the refusal tests get no token: every token variable is blank", {
+  blank <- sector_blank_env()
+  for (v in c("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "ASTRO_SECTOR_HF_TOKEN", "ASTRO_PILOT_HF_TOKEN", "GITHUB_TOKEN", "GH_TOKEN")) {
+    expect_true(paste0(v, "=") %in% blank, info = v)
+  }
+})
