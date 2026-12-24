@@ -9,6 +9,10 @@ data/
 *.duckdb
 *.duckdb.wal
 
+# Raw inputs that must not be public (raw/private/<source>/<date>/): one rule for all of them. Step 0 of plan 0049 keeps the
+# account's concurrent-job number and the reserve of jobs here; only the gate outcome is committed.
+raw/private/
+
 # Raw browser run files stay local; the sanitised numbers go to plans/ via scripts/record_browser_timing.R
 browser/results/
 

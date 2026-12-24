@@ -1130,6 +1130,41 @@ CONFIG_STAGES_PILOT <- list(
   source = c("source_tries", "source_wait_s", "source_timeout_s")
 )
 
+# ---- step 0 of the whole-sector plan (plans/0049-sector-scale.md, GitHub #85) --------------------------------------
+# The owner's decisions of 2026-12-24 and what step 0 reads from. Outside CONFIG, so no target sees it. Each hand-entered
+# line carries its source and a waiver (plan 0043). The account's concurrent-job number and the reserve of jobs are NOT
+# here and not in any tracked file (owner decision 2026-12-24, item 1 "Disclosure"): they sit in one untracked file, at
+# sector_inputs_path, read by R/sector_step0.R. A GB is 10^9 bytes (PILOT_BYTES_PER_GB), the unit of the plan's 53.5 GB.
+# B, the storage budget, has no key of its own: it is derived from sector_hf_free_private_gb by sector_budget_bytes().
+CONFIG_SECTOR <- list(
+  sector_gh_repo = "JohnGavin/tess-transit-search", # MANUAL, WAIVER (2026-12-24, #85): Source: the repository's own address, as in plans/0038 "Result of run". Reason: no data file holds it; it names the repository the read-only gh calls ask.
+  sector_pilot_run_id = "47533762038", # MANUAL, WAIVER (2026-12-24, #85): Source: plans/0038-actions-shard-pilot.md, "Result of run 47533762038"; plans/actions_pilot_verdict.csv column run_id. Reason: the pilot run whose job records step 0 reads.
+  sector_docs_syntax_url = "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax", # MANUAL, WAIVER (2026-12-24, #85): Source: the page plans/0049 item 1 names for max-parallel. Reason: a documentation page has no data file.
+  sector_inputs_path = "raw/private/github_actions/2026-12-24/sector_step0_inputs.csv", # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 1 disclosure), folder rule raw/private/<source>/<date>/. Reason: where the untracked inputs sit; the file is ignored by one rule in .gitignore.
+  sector_wall_budget_hours = 72, # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 2), W, hours of run time. Reason: a budget is a wish, not a measurement; no file holds it.
+  sector_hf_free_private_gb = 100, # MANUAL, WAIVER (2026-12-24, #85): Source: https://huggingface.co/docs/hub/storage-limits.md, table "Storage plans", row "Free user or org", column "Private storage" ("100GB"), fetched with curl -sL on 2026-12-24. Reason: a documentation page has no data file. B (the storage budget) is DERIVED from this figure (sector_budget_bytes()), counted over the whole account: the orchestrator's recommendation of 2026-12-24, under the owner's instruction to build the free plan's allowance into the limit. It is a ceiling of ours tied to the only number the free plan states, not a size the host grants for public storage.
+  sector_hf_free_public_text = "Best-effort", # MANUAL, WAIVER (2026-12-24, #85): Source: the same page and row, column "Public storage" ("Best-effort*"; the footnote asks to use it responsibly beyond the first few gigabytes and to upgrade for substantial storage), read 2026-12-24. Reason: a documentation page has no data file; the page states no size here.
+  sector_hf_storage_url = "https://huggingface.co/docs/hub/storage-limits.md", # MANUAL, WAIVER (2026-12-24, #85): Source: the page of the two rows above. Reason: a documentation page has no data file.
+  sector_hf_storage_read = "2026-12-24", # MANUAL, WAIVER (2026-12-24, #85): Source: the date that page was fetched. Reason: a reading date is not computed.
+  sector_storage_counts = "whole_account", # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 4): B counts the whole account, so the bytes already hosted are added. Reason: a choice.
+  sector_filter_bound = "none", # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 9): no filter is accepted in advance; if a gate fails the owner decides then, with measured numbers. Reason: a choice.
+  sector_support_limit_raise = FALSE, # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 1): GitHub Support is not asked to raise the limit. Reason: a choice.
+  sector_larger_runners = FALSE, # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 7): no larger (billed) runners. Reason: a choice.
+  sector_shards_per_job = 1L, # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 2): one shard per job for stage A; jobs of several shards are revisited after gate A. Reason: a choice.
+  sector_dispatch_by = "orchestrator_session_after_written_go", # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 3): the orchestrator session starts each dispatch, only after the owner's written GO for the gate before it. Reason: a choice.
+  sector_hf_hosting = "new_dataset_free_public_best_effort_stages_a_b", # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 4): a new, separate dataset; free public best-effort storage accepted in writing for stages A and B only; the plan for stage C is decided at gate B from measured bytes per star. Reason: a choice.
+  sector_hf_plan = "free", # MANUAL, WAIVER (2026-12-24, #85): Source: the owner's statement of 2026-12-24 that the Hugging Face account is on the free plan (item 4); the decisions on hosting above and the plan for stage C at gate B are unchanged. Reason: the plan is a fact about the account that no file holds.
+  sector_gh_plan_caps = c(free = 20, pro = 40, team = 60, enterprise = 500), # MANUAL, WAIVER (2026-12-24, #85): Source: the public table of GitHub-hosted runner caps on the page below, as read in plans/0049 item 1. Reason: a documentation page has no data file; maps the plan name that gh returns to the number kept out of this repository.
+  sector_gh_plan_caps_url = "https://docs.github.com/en/actions/reference/limits", # MANUAL, WAIVER (2026-12-24, #85): Source: plans/0049 item 1, the page of the table above. Reason: a documentation page has no data file.
+  sector_gh_plan_caps_read = "2026-12-23", # MANUAL, WAIVER (2026-12-24, #85): Source: plans/0049 item 1, the date that page was read. Reason: a reading date is not computed.
+  sector_delete_superseded = "never_automatic", # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 4): no superseded hosted copy is ever deleted automatically. Reason: a choice.
+  sector_compaction = "none", # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 5): no compaction and no history squash for now. Reason: a choice.
+  sector_nix_start_max_share = 0.1, # MANUAL, WAIVER (2026-12-24, #85): Source: plans/0049 item 7, the proposed 10 % accepted as written by the owner on 2026-12-24. Reason: a threshold chosen before any data, not a measurement.
+  sector_job_seconds_go_ratio = 1.25, # MANUAL, WAIVER (2026-12-24, #85): Source: plans/0049 item 8, the proposed 1.25 times accepted as written by the owner on 2026-12-24. Reason: a threshold chosen before any data, not a measurement.
+  sector_injection_run = "deferred_until_one_batch_timed", # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 8): a sector-scale injection run is deferred until one injection batch has been timed on a runner. Reason: a choice.
+  sector_catalogue_fetch = FALSE # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 11): the 9.5 GB catalogue fetch is not made. Reason: a choice.
+)
+
 # ---- plan 0032 step 2 as a GitHub Actions job (plans/0042-b110-step2-actions.md, GitHub #11) ----------
 # How the job is run, not what it computes: every setting of the test itself is in CONFIG (stage b110 and the stages it
 # reads). Outside CONFIG, so no target sees it. scripts/b110_step2.R reads it; tests/testthat/test-b110-step2.R keeps the

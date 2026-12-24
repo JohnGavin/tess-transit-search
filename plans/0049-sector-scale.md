@@ -764,3 +764,93 @@ It raised one minor finding.
 ## Results
 
 Not yet run.
+
+### Step 0 (2026-12-24)
+
+Step 0 was done on the laptop on 2026-12-24, in a separate commit from the plan above; nothing above this heading is
+edited. Nothing ran: no workflow was started or re-run, nothing was fetched from MAST, nothing was uploaded to or
+created on Hugging Face. "Not yet run" above still holds for stages A, B and C. The reads were read-only `gh` calls (a
+run's job records, the cache list, a repository setting) and one documentation page fetched with `curl`. Their answers
+were parsed by committed, tested code (`R/sector_step0.R`, `tests/testthat/test-sector-step0.R`; recorded by
+`scripts/record_sector_step0.R`). Two committed tables hold the result: `plans/sector_step0_reads.csv` (each read with its
+value, its source, which is the exact call, and its date) and `plans/sector_step0_gate0.csv` (the gate 0 outcome and a
+reason class).
+
+**Owner decisions of 2026-12-24.** These are decisions, not measurements. Their one home is `CONFIG_SECTOR` in
+`config.R`, each with "owner decision 2026-12-24" as its source. The numbers are those of "What the owner decides
+(collected)".
+
+- Items 1 and 7: GitHub Support is not asked to raise the concurrent-job limit, and no larger (billed) runners are used.
+- Item 2: W (wall-time budget): 72 hours of run time. B (storage budget): 100 GB, the free plan's one stated figure
+  (item 4 below; an earlier figure of 200 GB was replaced on the same day, before any run). A GB is 10^9 bytes, the unit
+  of this plan's own 53.5 GB and 152.6 GB (a test reproduces both from the tables), so B is derived by code from the
+  recorded figure, `CONFIG_SECTOR$sector_hf_free_private_gb`, and is not typed a second time. B counts the whole account,
+  so the bytes already hosted are subtracted (item 4): the reads table has the floor recomputed by code from the two
+  committed tables, `hosted_bytes_floor`, and the room left for the sector, `storage_headroom_bytes`. The strongest
+  filter accepted in advance: none; if a gate fails, the owner decides then, with measured numbers (item 9). No
+  superseded hosted copy is ever deleted automatically.
+- Item 10, disclosure: option (ii). The account's concurrent-job number and the reserve of jobs are kept out of this
+  public repository, out of every commit message and out of the pull request. They sit in one untracked file under the
+  ignored folder `raw/private/`. Only what is derived from them is committed: the gate outcome, a reason class, and
+  whether each of the two whole-sector wall times is at most W or above it. A test scans every tracked file for the held
+  values next to their keys, and a value planted in a copy is found.
+- Item 3: the orchestrator session starts each dispatch, only after the owner's written GO for the gate before it. One
+  shard per job for stage A; jobs of several shards are revisited after gate A.
+- Item 4: the sector is hosted in a new, separate dataset (not a prefix of the production one), which is not created and
+  not named here. Free public storage is used through stages A and B, whose "best-effort" status the owner accepts in
+  writing for those two stages only; the plan for stage C is decided at gate B from measured bytes per star. The owner
+  stated on 2026-12-24 that the Hugging Face account is on the free plan (recorded in `CONFIG_SECTOR$sector_hf_plan`, the
+  one home). Storage budget, corrected 2026-12-24: the owner asked for the free plan's allowance to be checked and built
+  into the limit. The page <https://huggingface.co/docs/hub/storage-limits.md>, fetched on 2026-12-24, gives for the row
+  "Free user or org" public storage "Best-effort" (a footnote: beyond the first few gigabytes use it responsibly, and
+  upgrade for substantial storage) and private storage "100GB". So the free plan states no size for public storage, and
+  the only size it states is 100 GB of private storage. The orchestrator's recommendation, taken under the owner's
+  instruction, is B = the free plan's one stated figure, 100 GB, counted over the whole account. It is a ceiling of ours
+  tied to the only number the plan states, not a size the host grants for public storage, which stays best-effort. Its
+  room is 94,359,353,735 bytes (B minus the bytes already hosted, `storage_headroom_bytes`). The plan's two public size
+  projections (`projected_bytes_production_rate` and `projected_bytes_pilot_rate`, recomputed by code): the lower, 53.5 GB
+  at the production rate, is within the room; the higher, 152.6 GB at the pilot rate, is over the room. This is
+  information for the owner, not a gate, and gate 0 does not use B. If stage B measures bytes per star near the higher
+  rate, the whole sector cannot stay under this ceiling on the free plan, and the owner then chooses at gate B between
+  a paid plan and a filter (item 9). Whether the whole sector may stay on the free plan is decided at gate B from measured
+  bytes per star.
+- Item 5: no compaction and no history squash for now.
+- Item 6 of the collected list: the proposed thresholds, 10 percent for the Nix start (item 7) and 1.25 times for the job
+  time (item 8), are accepted as written.
+- Item 8: a sector-scale injection run is deferred until one injection batch has been timed on a runner.
+- Item 11: the 9.5 GB catalogue fetch is not made.
+- Items 9 and 12: no decision now; they arise at the gates.
+
+**The reads.** Every value is in `plans/sector_step0_reads.csv`; this is what they say, with no number typed a second time.
+
+- The pilot run's job records and logs are still available, 19 days after the run, inside the repository's log retention
+  setting (read as 90 days, the maximum the setting allows). So the Nix timings were read and are not NOT READ.
+- The pilot's median start-up, runner wait plus cache restore plus shell build, is under 10 percent of its median
+  job. It is reported only: the 10 percent rule of item 7 is judged at gate A on a stage's own jobs, and the pilot's
+  numbers are whole seconds from 4 jobs.
+- The Actions cache holds one entry, last used on the day of the read, and the key the workflows compute from the
+  current `default.nix` is an exact hit (`sector_nix_cache_key()` against the cache list).
+- The `max-parallel` page, fetched on 2026-12-24, gives one sentence under that heading: GitHub maximises the number of
+  jobs run in parallel by default. It states no other rule, so what `max-parallel` can be used for stays as the plan
+  has it (an option to hold jobs back, not a measured limit).
+- The account's concurrent-job number is READ and kept out of this repository (owner decision 2026-12-24). It was read
+  with one read-only call, `gh api user --jq .plan.name`, which the owner approved on 2026-12-24, and mapped to the number by
+  `sector_plan_job_cap()` through the public table of `CONFIG_SECTOR$sector_gh_plan_caps` (the page and read date are
+  beside it in `config.R`). The call's answer and the number were written only in the untracked file
+  (`scripts/read_sector_account_limit.R`). Its row in the reads table has no value and the status `READ_KEPT_OUT`.
+
+**Gate 0: PASS.** Item 1 is PASS (reason class `ok`) and the step-0 reads are PASS (every read has its value, source
+and date; the account's number is `READ_KEPT_OUT`). Both comparisons of a wall time with W read AT_MOST_W, and they read
+the same whichever row of the public table of plan caps the account is on, so the committed outcome does not say which
+row applies; no wall time is committed. This was recomputed by `scripts/record_sector_step0.R` from the committed tables and
+the untracked file; before it was committed the outcome was checked for every row of the table by code. Any checkout
+without the untracked file computes INDETERMINATE with the reason class `private_input_absent`, which is how CI sees it.
+The first recording of this step, made before the number was read, was INDETERMINATE with the reason classes
+`limit_not_read` and `not_read` (commit f9310c9 in the history of this file).
+
+**What the owner still owes.** (1) A written GO or NO-GO for gate 0. (2) The dataset for the sector, created by the owner
+when stage A is to start. The Hugging Face plan is no longer owed: it is recorded above.
+
+**Notes.** The lower scenario computed by code from the tables is 1,005.007 s a job; the plan's 1,005.03 s used the
+production detector's usable share rounded to 4 places. The difference is 0.02 s and the test allows 0.05 s. The pilot's
+job records give whole seconds only, so the start-up figures are not finer than that.
