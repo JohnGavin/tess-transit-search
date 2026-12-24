@@ -198,7 +198,7 @@ tracked files below each folder.
     nix/  (2 files)
     plans/  (335 files)
     quiz/  (3 files)
-    scripts/  (99 files)
+    scripts/  (100 files)
     tests/  (253 files)
     .Rprofile
     .gitignore

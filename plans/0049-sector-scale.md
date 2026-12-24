@@ -796,9 +796,12 @@ reason class).
   shard per job for stage A; jobs of several shards are revisited after gate A.
 - Item 4: the sector is hosted in a new, separate dataset (not a prefix of the production one), which is not created and
   not named here. Free public storage is used through stages A and B, whose "best-effort" status the owner accepts in
-  writing for those two stages only; the plan for stage C is decided at gate B from measured bytes per star. The
-  Hugging Face plan of the account is not recorded: by the rule of item 4 that makes the size check INDETERMINATE until it
-  is.
+  writing for those two stages only; the plan for stage C is decided at gate B from measured bytes per star. The owner
+  stated on 2026-12-24 that the Hugging Face account is on the free plan (recorded in `CONFIG_SECTOR$sector_hf_plan`, the
+  one home). On the free plan the storage page read in item 4 states no size for public storage ("best-effort") and a
+  figure for private storage, so B (the storage budget) is the owner's own stop ceiling for this run, not an allowance
+  granted by the host. Whether the whole sector may stay on the free plan is decided at gate B from measured bytes per
+  star.
 - Item 5: no compaction and no history squash for now.
 - Item 6 of the collected list: the proposed thresholds, 10 percent for the Nix start (item 7) and 1.25 times for the job
   time (item 8), are accepted as written.
@@ -818,20 +821,23 @@ reason class).
 - The `max-parallel` page, fetched on 2026-12-24, gives one sentence under that heading: GitHub maximises the number of
   jobs run in parallel by default. It states no other rule, so what `max-parallel` can be used for stays as the plan
   has it (an option to hold jobs back, not a measured limit).
-- The account's concurrent-job number is NOT READ. Reading it needs the account's own billing or plan page, which this
-  step was not allowed to open. Its row in the reads table has no value, and what would settle it is the owner (or a
-  session the owner allows) reading the number from the plans page and writing it in the untracked file.
+- The account's concurrent-job number is READ and kept out of this repository (owner decision 2026-12-24). It was read
+  with one read-only call, `gh api user --jq .plan.name`, which the owner approved on 2026-12-24, and mapped to the number by
+  `sector_plan_job_cap()` through the public table of `CONFIG_SECTOR$sector_gh_plan_caps` (the page and read date are
+  beside it in `config.R`). The call's answer and the number were written only in the untracked file
+  (`scripts/read_sector_account_limit.R`). Its row in the reads table has no value and the status `READ_KEPT_OUT`.
 
-**Gate 0: INDETERMINATE.** Reason classes `limit_not_read` (item 1 cannot be decided without the number) and `not_read`
-(a step-0 read has no value). It is not a FAIL, because a FAIL needs the number, and not a PASS. Both comparisons of a
-wall time with W read NOT_DECIDED. Any checkout without the untracked file computes the same outcome with the reason class
-`private_input_absent` in place of `limit_not_read`, which is how CI sees it. By the rule of "Stages", a GO for stage A given after this gate must say
-that it was given after an INDETERMINATE gate; it does not turn the gate into a PASS.
+**Gate 0: PASS.** Item 1 is PASS (reason class `ok`) and the step-0 reads are PASS (every read has its value, source
+and date; the account's number is `READ_KEPT_OUT`). Both comparisons of a wall time with W read AT_MOST_W, and they read
+the same whichever row of the public table of plan caps the account is on, so the committed outcome does not say which
+row applies; no wall time is committed. This was recomputed by `scripts/record_sector_step0.R` from the committed tables and
+the untracked file; before it was committed the outcome was checked for every row of the table by code. Any checkout
+without the untracked file computes INDETERMINATE with the reason class `private_input_absent`, which is how CI sees it.
+The first recording of this step, made before the number was read, was INDETERMINATE with the reason classes
+`limit_not_read` and `not_read` (commit f9310c9 in the history of this file).
 
-**What the owner still owes.** (1) The account's concurrent-job number, from the plans page of the account, written in the
-untracked file (then gate 0 can be PASS, FAIL or the middle band). (2) Which Hugging Face plan hosts the data. (3) A
-written GO or NO-GO for gate 0, saying it follows an INDETERMINATE gate if the number is still missing. (4) The dataset for
-the sector, created by the owner when stage A is to start.
+**What the owner still owes.** (1) A written GO or NO-GO for gate 0. (2) The dataset for the sector, created by the owner
+when stage A is to start. The Hugging Face plan is no longer owed: it is recorded above.
 
 **Notes.** The lower scenario computed by code from the tables is 1,005.007 s a job; the plan's 1,005.03 s used the
 production detector's usable share rounded to 4 places. The difference is 0.02 s and the test allows 0.05 s. The pilot's
