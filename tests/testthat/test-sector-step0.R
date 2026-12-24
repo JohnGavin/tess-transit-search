@@ -209,6 +209,77 @@ test_that("sector_read_inputs: absent file, not-read limit, a read limit, an inc
   }
 })
 
+# ---- the account's plan, read with gh, and the number it maps to ------------------------------------------------------------
+# The plan names and numbers below are made up for the test; the real table is CONFIG_SECTOR$sector_gh_plan_caps.
+test_that("sector_plan_job_cap maps a plan name through the table, ignoring case and spaces, and gives NA with a reason otherwise", {
+  tab <- c(aaa = 11, bbb = 22)
+  a <- sector_plan_job_cap("Aaa", tab)
+  expect_equal(a$limit, 11)
+  expect_identical(a$reason, "ok")
+  expect_equal(sector_plan_job_cap(" bbb\n", tab)$limit, 22)
+  u <- sector_plan_job_cap("zzz", tab)
+  expect_true(is.na(u$limit))
+  expect_identical(u$reason, "plan_name_not_in_table")
+  expect_false(grepl("zzz", u$reason)) # the reason never repeats the name
+  for (bad in list(NULL, NA_character_, "", "null")) {
+    x <- sector_plan_job_cap(bad, tab)
+    expect_true(is.na(x$limit))
+    expect_identical(x$reason, "no_plan_field")
+  }
+  expect_error(sector_plan_job_cap("aaa", c(11, 22)), "table")
+  expect_error(sector_plan_job_cap("aaa", c(aaa = 0)), "table")
+})
+
+test_that("the public table in config.R is the one the plan cites, with its page and read date", {
+  caps <- CONFIG_SECTOR$sector_gh_plan_caps
+  m <- regmatches(paste(plan_text(), collapse = " "), regexec("Free ([0-9]+), Pro ([0-9]+), Team ([0-9]+), Enterprise ([0-9]+)", paste(plan_text(), collapse = " ")))[[1L]]
+  expect_length(m, 5L)
+  expect_identical(names(caps), c("free", "pro", "team", "enterprise"))
+  expect_equal(unname(caps), as.numeric(m[-1L]))
+  expect_match(CONFIG_SECTOR$sector_gh_plan_caps_url, "^https://docs\\.github\\.com/en/actions/reference/limits$")
+  expect_match(CONFIG_SECTOR$sector_gh_plan_caps_read, "^2026-12-23$")
+})
+
+test_that("sector_plan_from_output reads what `gh api user --jq .plan.name` printed: a name, or NA with a reason that holds no output", {
+  ok <- sector_plan_from_output("planted\n", 0L)
+  expect_identical(ok$name, "planted")
+  expect_identical(ok$reason, "ok")
+  fail <- sector_plan_from_output("HTTP 401: secret-looking text", 1L)
+  expect_true(is.na(fail$name))
+  expect_identical(fail$reason, "gh_failed")
+  for (out in list(character(), "", "null", "  ")) {
+    x <- sector_plan_from_output(out, 0L)
+    expect_true(is.na(x$name))
+    expect_identical(x$reason, "no_plan_field")
+  }
+  expect_identical(sector_plan_from_output(c("a", "b"), 0L)$reason, "no_plan_field") # one name or none
+})
+
+test_that("sector_record_limit writes the limit row of the private file, keeps the reserve row, and the loader reads it back", {
+  p <- write_inputs(c(HDR, "concurrent_job_limit,,NOT READ,earlier,2026-12-23", "job_reserve,3,DECIDED,owner,2026-12-24"))
+  sector_record_limit(p, 31, "the command and the page", "2026-12-24")
+  r <- sector_read_inputs(p)
+  expect_identical(r$state, "ok")
+  expect_equal(r$limit, 31)
+  expect_equal(r$reserve, 3) # untouched
+  sector_record_limit(p, NA_real_, "not read: no_plan_field", "2026-12-24")
+  r2 <- sector_read_inputs(p)
+  expect_identical(r2$state, "ok")
+  expect_true(is.na(r2$limit))
+  expect_false(r2$limit_incomplete)
+  expect_equal(r2$reserve, 3)
+  # no file yet: only the limit row is written, so the reserve is still not recorded
+  q <- file.path(withr::local_tempdir(), "sub", "new.csv")
+  sector_record_limit(q, 31, "src", "2026-12-24")
+  r3 <- sector_read_inputs(q)
+  expect_equal(r3$limit, 31)
+  expect_true(is.na(r3$reserve))
+  # a malformed file is not overwritten
+  bad <- write_inputs(c("a,b", "1,2"))
+  expect_error(sector_record_limit(bad, 31, "src", "2026-12-24"), "malformed|readable")
+  expect_identical(readLines(bad), c("a,b", "1,2"))
+})
+
 # ---- item 1 and gate 0 ----------------------------------------------------------------------------------------------------
 sc <- function() sector_scenarios(tables()$verdict, tables()$shards, tables()$full_run, CONFIG_CCD_FULL$shard_size)
 item1 <- function(private, w = 72, shards = 2523) {
@@ -372,7 +443,8 @@ test_that("config.R holds the decisions with a date and an issue, and never the 
   expect_identical(CONFIG_SECTOR$sector_storage_budget_gb, 200)
   expect_identical(CONFIG_SECTOR$sector_storage_counts, "whole_account")
   expect_identical(CONFIG_SECTOR$sector_filter_bound, "none")
-  expect_identical(CONFIG_SECTOR$sector_hf_plan, "not recorded")
+  expect_identical(CONFIG_SECTOR$sector_hf_plan, "free") # the owner's statement of 2026-12-24
+  expect_identical(CONFIG_SECTOR$sector_hf_hosting, "new_dataset_free_public_best_effort_stages_a_b") # unchanged by the plan statement
   expect_false(any(grepl("reserve|usable|concurrent|job_limit", names(CONFIG_SECTOR))))
   src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
   from <- grep("^CONFIG_SECTOR <- list\\(", src)
@@ -400,6 +472,32 @@ test_that("the decisions in the plan's Step 0 results read back equal config.R (
   expect_equal(as.numeric(gsub("[^0-9]", "", b)), CONFIG_SECTOR$sector_storage_budget_gb)
   # the section says the numbers are kept out, and it states no wall time of the owner's limit
   expect_match(sec, "kept out", fixed = TRUE)
+})
+
+step0_section <- function() {
+  txt <- plan_text()
+  from <- grep("^### Step 0 \\(2026-12-24\\)", txt)
+  rest <- txt[-seq_len(from)]
+  to <- grep("^##", rest)
+  paste(if (length(to)) rest[seq_len(to[1] - 1L)] else rest, collapse = "\n")
+}
+
+test_that("the plan's Step 0 results state the gate 0 outcome the committed table holds, and the Hugging Face plan config.R holds", {
+  sec <- step0_section()
+  g <- utils::read.csv(file.path(project_root, "plans", "sector_step0_gate0.csv"), stringsAsFactors = FALSE, colClasses = "character")
+  gate <- g$outcome[g$part == "gate0"]
+  expect_length(gate, 1L)
+  hit <- regmatches(sec, regexpr("\\*\\*Gate 0: [A-Z]+\\.\\*\\*", sec))
+  expect_length(hit, 1L)
+  expect_identical(hit, paste0("**Gate 0: ", gate, ".**"))
+  # the Hugging Face plan: the statement, its date, and the two facts of item 4 with no number typed here
+  expect_identical(CONFIG_SECTOR$sector_hf_plan, "free")
+  expect_match(sec, "free plan", fixed = TRUE)
+  expect_match(sec, "2026-12-24", fixed = TRUE)
+  expect_match(sec, "best-effort", fixed = TRUE)
+  expect_match(sec, "the owner's own stop ceiling", fixed = TRUE)
+  expect_match(sec, "gate B", fixed = TRUE)
+  expect_false(grepl("The Hugging Face plan of the account is not recorded", sec, fixed = TRUE))
 })
 
 test_that("the frozen part of the plan above Results is unchanged by step 0 (the Results heading and what follows is where it is appended)", {
