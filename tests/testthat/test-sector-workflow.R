@@ -6,11 +6,59 @@ wf_path <- function() file.path(project_root, ".github", "workflows", "sector-ru
 read_wf <- function() yaml::read_yaml(wf_path())
 pilot_wf <- function() yaml::read_yaml(file.path(project_root, ".github", "workflows", "shard-pilot.yml"))
 
+# Every child process gets a wall-clock limit (seconds), so a future mistake fails fast instead of hanging.
+SECTOR_TEST_TIMEOUT_S <- 180
+
+# The status and the text of a child process; a run cut off by the timeout is status 124.
+s1_child_result <- function(out) {
+  st <- attr(out, "status")
+  list(status = if (is.null(st)) 0L else st, out = paste(out, collapse = "\n"))
+}
+
+# Run a script that cannot reach the network on any path (a usage error, the cache check). The two guarded scripts are refused here:
+# they go only through run_refusing_script().
 run_script <- function(script, args = character(), env = character()) {
+  if (script %in% c("sector_shard.R", "sector_preflight.R")) {
+    stop("run ", script, " only through run_refusing_script(): it runs a copy of the project with the dataset name forced empty", call. = FALSE)
+  }
   out <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
                                   c("--vanilla", shQuote(file.path(project_root, "scripts", script)), args),
-                                  stdout = TRUE, stderr = TRUE, env = env))
-  list(status = if (is.null(attr(out, "status"))) 0L else attr(out, "status"), out = paste(out, collapse = "\n"))
+                                  stdout = TRUE, stderr = TRUE, env = env, timeout = SECTOR_TEST_TIMEOUT_S))
+  s1_child_result(out)
+}
+
+# Every variable a script could read a token from, set blank for the child process.
+sector_blank_env <- function() {
+  paste0(c("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "ASTRO_SECTOR_HF_TOKEN", "ASTRO_PILOT_HF_TOKEN",
+           "GITHUB_TOKEN", "GH_TOKEN"), "=")
+}
+
+# A copy of the project the guarded scripts can run in: scripts/, R/, the selection table and a config.R whose LAST word on the dataset name
+# is the empty string. The live config.R is only read, never changed; `live_name` (a made-up name, for the test of this very property) is
+# put in the copy before the forced empty name. Returns the folder; the caller removes it.
+sector_safe_project <- function(live_name = NULL) {
+  root <- tempfile("sector-safe-")
+  dir.create(file.path(root, "plans"), recursive = TRUE)
+  file.copy(file.path(project_root, "scripts"), root, recursive = TRUE)
+  file.copy(file.path(project_root, "R"), root, recursive = TRUE)
+  file.copy(file.path(project_root, "plans", "ccd_slice_selection.csv"), file.path(root, "plans"))
+  cfg <- readLines(file.path(project_root, "config.R"), warn = FALSE)
+  if (!is.null(live_name)) cfg <- c(cfg, paste0("CONFIG_SECTOR$sector_hf_repo <- \"", live_name, "\""))
+  writeLines(c(cfg, 'CONFIG_SECTOR$sector_hf_repo <- "" # the refusal tests only: the guard must refuse whatever the live config holds'),
+             file.path(root, "config.R"))
+  root
+}
+
+# The only way a test starts sector_shard.R or sector_preflight.R: in a copy of the project with the dataset name forced empty, tokens
+# blank and a timeout, so the guard refuses (exit 3) before any request or write whatever the live config.R holds. Usage errors (exit 2)
+# return before the guard and are unchanged.
+run_refusing_script <- function(script, args = character(), env = character(), live_name = NULL) {
+  root <- sector_safe_project(live_name)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  out <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+                                  c("--vanilla", shQuote(file.path(root, "scripts", script)), args),
+                                  stdout = TRUE, stderr = TRUE, env = c(sector_blank_env(), env), timeout = SECTOR_TEST_TIMEOUT_S))
+  s1_child_result(out)
 }
 
 wf_steps <- function(wf) {
@@ -187,7 +235,7 @@ test_that("the plan of a dispatch: the jobs of the chunk, a cap that defaults to
 test_that("the preflight refuses (exit 3) while the dataset name is empty, writes no output for the matrix, and asks the Hub nothing", {
   out <- tempfile("gh-output-")
   withr::defer(unlink(out))
-  r <- run_script("sector_preflight.R", c("--stage=A", "--chunk=1", "--label=a1"), env = paste0("GITHUB_OUTPUT=", out))
+  r <- run_refusing_script("sector_preflight.R", c("--stage=A", "--chunk=1", "--label=a1"), env = paste0("GITHUB_OUTPUT=", out))
   expect_identical(r$status, 3L, info = r$out)
   expect_match(r$out, "REFUSE", fixed = TRUE)
   expect_match(r$out, "dataset", fixed = TRUE)
@@ -198,22 +246,22 @@ test_that("the preflight's usage errors are exit 2", {
   for (args in list(character(), "--stage=A", c("--stage=Z", "--chunk=1", "--label=a1"), c("--stage=A", "--chunk=9", "--label=a1"),
                     c("--stage=A", "--chunk=1", "--label=Bad Label"), c("--stage=A", "--chunk=1", "--label=a1", "--only=999"),
                     c("--stage=A", "--chunk=1", "--label=a1", "--bogus=1"))) {
-    expect_identical(run_script("sector_preflight.R", args)$status, 2L, info = paste(args, collapse = " "))
+    expect_identical(run_refusing_script("sector_preflight.R", args)$status, 2L, info = paste(args, collapse = " "))
   }
 })
 
 test_that("each phase of the shard script refuses (exit 3) while the dataset name is empty, before any request or write", {
   for (phase in c("compute", "upload", "readback")) {
-    r <- run_script("sector_shard.R", c("--job=1", paste0("--phase=", phase), "--label=a1"))
+    r <- run_refusing_script("sector_shard.R", c("--job=1", paste0("--phase=", phase), "--label=a1"))
     expect_identical(r$status, 3L, info = paste(phase, r$out))
     expect_match(r$out, "REFUSE", fixed = TRUE, info = phase)
     expect_false(grepl("detector", r$out, fixed = TRUE), info = phase) # it stopped before the setup that reads the target list
   }
-  expect_identical(run_script("sector_shard.R", c("--job=0", "--phase=compute", "--label=a1"))$status, 2L)
-  expect_identical(run_script("sector_shard.R", c("--job=1", "--phase=other", "--label=a1"))$status, 2L)
-  expect_identical(run_script("sector_shard.R", c("--job=1", "--phase=compute", "--label=A"))$status, 2L)
-  expect_identical(run_script("sector_shard.R", c("--job=99999", "--phase=compute", "--label=a1"))$status, 2L) # no such job
-  expect_identical(run_script("sector_shard.R", c("--job=1", "--phase=compute", "--label=a1", "--dry-run"))$status, 2L) # dry run is upload only
+  expect_identical(run_refusing_script("sector_shard.R", c("--job=0", "--phase=compute", "--label=a1"))$status, 2L)
+  expect_identical(run_refusing_script("sector_shard.R", c("--job=1", "--phase=other", "--label=a1"))$status, 2L)
+  expect_identical(run_refusing_script("sector_shard.R", c("--job=1", "--phase=compute", "--label=A"))$status, 2L)
+  expect_identical(run_refusing_script("sector_shard.R", c("--job=99999", "--phase=compute", "--label=a1"))$status, 2L) # no such job
+  expect_identical(run_refusing_script("sector_shard.R", c("--job=1", "--phase=compute", "--label=a1", "--dry-run"))$status, 2L) # dry run is upload only
 })
 
 test_that("the cache check script: a hit is exit 0, a miss exit 1, a list that could not be read exit 3", {
@@ -255,10 +303,11 @@ test_that("no sector test starts a guarded script outside the one safe helper, a
     paste0(basename(f), ": ", x)
   }))
   expect_identical(grep("run_script\\(\\s*\"sector_(shard|preflight)", body, value = TRUE), character()) # not through the plain helper
-  launches <- grep("system2?\\(|processx::|callr::", body, value = TRUE)
-  expect_true(all(startsWith(launches, "test-sector-workflow.R: ")), info = paste(launches, collapse = "\n"))
-  calls <- grep("system2\\(", body, value = TRUE)
-  expect_length(calls, 2L) # run_script and run_refusing_script, nothing else
+  r_word <- paste0("Rsc", "ript") # spelt in two parts so this test does not match itself
+  launches <- grep(r_word, body, value = TRUE)
+  expect_true(all(startsWith(launches, "test-sector-workflow.R: ")), info = paste(launches, collapse = "\n")) # no other test file starts R
+  expect_length(grep(paste0("system2\\(.*", r_word), body, value = TRUE), 2L) # run_script and run_refusing_script, nothing else
+  expect_identical(grep(paste0("process", "x::|call", "r::|\\bsystem\\(|fut", "ure::"), body, value = TRUE), character()) # no other way to start a child
   src <- paste(readLines(file.path(project_root, "tests", "testthat", "test-sector-workflow.R"), warn = FALSE), collapse = "\n")
   expect_identical(lengths(regmatches(src, gregexpr(paste0("timeout = SECTOR_TEST_", "TIMEOUT_S"), src, fixed = TRUE))), 2L) # one per child-process call
 })
