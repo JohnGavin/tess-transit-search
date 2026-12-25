@@ -761,3 +761,25 @@ this build) but the other pages' final verdicts were timed at a different build,
 
 2026-12-25: this paragraph supersedes the statements above (the "Revision after review" bullets on exit 5, and the build item 3 of "Re-time of all
 three pages on the current build") that a further batch on sources of another hash is refused with SOURCE_MOVED and exit 5.
+
+### Corrections after the review of this revision (2026-12-25, before any timing)
+
+Four points from the review of the commits that made this revision. No page was timed; the text above is left as committed.
+
+- **Which passages the note above supersedes.** The note names the wrong passage. The statements it supersedes are: the "One build" and
+"When the attempt starts" bullets of "Revision after review (2026-12-25)", and the "Freshness check" sentence of "Not yet timed
+(2026-12-25)" that says a further Sector batch started then would be refused by the wrapper with exit 5 (it would be refused by the rule,
+exit 4). Item 3 of "Re-time of all three pages on the current build" is NOT superseded: its words "the wrapper refuses a further batch and
+nothing is spent" still hold.
+- **"Refuses more and never less" is too strong.** When the build cannot be read, every listed batch of every build is judged together. In
+one arrangement (an older build's first verdict INDETERMINATE, a newer build's PASS) that lets a repeat through which the scoped rule
+would refuse. The result table then marks that batch as not counting and the invocation ends INDETERMINATE (exit 3), so it cannot give a
+verdict; but an attempt would have run. The honest statement is: an unreadable build usually refuses more, and a batch it lets through
+cannot count.
+- **One changed expectation arrived with the code, not with the red tests.** The older test "a further batch is timed only on the build the
+other pages were timed on" used a batch whose attempts row says one hash and whose run-log rows say another. Charging a batch at its start
+hash changes what that test must expect (the batch counts at its start hash, its table cell lists both hashes, and the other pages are then
+not on one build). That expectation was rewritten in the same commit as the code instead of in the red-test commit before it. It is stated
+here so the change in the further-batch check's answer for that input is visible as a requirement and not only as a test edit.
+- **Scope of exit 5.** The same-build check (exit 5) applies only to a further batch. A first batch or a repeat at a new build is never
+refused by it; the wrapper's header said "a request", and now says "a further batch".

@@ -604,14 +604,14 @@ retime_batch_status <- function(verdicts, counts) {
 # dashboard sources are at now? `table` is the recomputed result table, `build` is dashboard_source_hash() (NA when it cannot be read).
 # code 0: allowed. code 4 (DISALLOWED): refused by the rule, which counts only this build's batches, and a further batch only on the build
 # its allowance was given for (a further batch on sources of another build is refused HERE, "given for another build", not by code 5).
-# code 5 (SOURCE_MOVED): the rule allows the request, but the other pages' final verdicts were timed on other sources than these, or the
+# code 5 (SOURCE_MOVED): only for a further batch the rule allows: the other pages' final verdicts were timed on other sources than these, or the
 # current hash cannot be read. Both refusals time nothing and spend nothing.
 #
 # The request is judged against the batches of the REQUESTED build itself (plan 0052, "Revision after review (2)"), whichever build is the
 # table's newest: the table's own "counts" column marks every batch of a build other than its newest as "no: earlier build", so it is not
 # used here. The rows of the requested build (and of unknown build) are re-judged by the rule in file order, a batch being charged at the
 # hash its invocation started on (retime_charged_build()). An unreadable build is not scoped: every listed batch of every build is judged
-# by the rule as written in section 2, which refuses more, never less.
+# by the rule as written in section 2, which usually refuses more (a batch it lets through that the scoped rule would not is still marked as not counting by the table).
 retime_request_check <- function(kind, pages, table, allowances, build) {
   known <- retime_build_known(build)
   counting <- retime_counting_batches(table, allowances, if (known) build else NULL)

@@ -23,7 +23,7 @@
 # Steps: (0) the rule: read the committed attempts file and run log and refuse a request the rule does not allow (a repeat unless
 # that page's first verdict is INDETERMINATE and no repeat was begun, a second first batch, a further batch without its row in the
 # allowance file for this build, so a further batch on sources of another build is refused here, "given for another build"): nothing is
-# timed, one DISALLOWED row is logged, exit 4; (0b) a request the rule allows is timed only on the dashboard sources the other pages' final
+# timed, one DISALLOWED row is logged, exit 4; (0b) a further batch the rule allows is timed only on the dashboard sources the other pages' final
 # verdicts were timed on (their source hash): if the hash differs or cannot be read, nothing is timed, one SOURCE_MOVED row is logged (it is
 # no batch and spends no attempt), exit 5; (1) `git status --porcelain -- dashboard` must print nothing, else refuse (INDETERMINATE, nothing timed); (2) read
 # the 1-minute load average and the core count; refuse above 1.0 per core, up to 3 attempts 60 s apart, then give up with "machine
