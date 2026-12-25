@@ -52,7 +52,27 @@ sector_merge_job_pages <- function(texts) {
   as.character(jsonlite::toJSON(list(jobs = jobs), auto_unbox = TRUE, null = "null", digits = NA))
 }
 
-# One row per job of a job list: name, id, status, conclusion, and `job` (the shard job's number, NA for the preflight job).
+# Why a finished job's record says it left no log, from the record alone (no fetch): NA when it may have one. A job that is completed
+# with conclusion cancelled or skipped, or whose record lists steps and none of them ran (every step skipped or cancelled; no steps at
+# all is an empty list), is one a runner never ran: the log endpoint may answer with an error on every attempt, so it is not fetched.
+# A record without a `steps` field at all is unknown, not "no step ran".
+sector_no_log_reason <- function(j) {
+  if (!identical(j$status, "completed")) {
+    return(NA_character_)
+  }
+  if ((j$conclusion %||% "") %in% c("cancelled", "skipped")) {
+    return(sprintf("the job record says it was %s, so it produced no log", j$conclusion))
+  }
+  if (is.list(j$steps)) {
+    ran <- vapply(j$steps, function(s) !is.null(s$conclusion) && !s$conclusion %in% c("skipped", "cancelled"), logical(1))
+    if (!any(ran)) {
+      return("the job record lists no step that ran, so it produced no log")
+    }
+  }
+  NA_character_
+}
+
+# One row per job of a job list: name, id, status, conclusion, no_log_reason, and `job` (the shard job's number, NA for the preflight job).
 sector_job_states <- function(text) {
   x <- tryCatch(jsonlite::fromJSON(text, simplifyVector = FALSE), error = function(e) NULL)
   if (!is.list(x) || !is.list(x$jobs)) {
@@ -60,9 +80,10 @@ sector_job_states <- function(text) {
   }
   rows <- lapply(x$jobs, function(j) {
     data.frame(name = as.character(j$name %||% NA), id = as.numeric(j$id %||% NA), status = as.character(j$status %||% NA),
-               conclusion = as.character(j$conclusion %||% NA), stringsAsFactors = FALSE)
+               conclusion = as.character(j$conclusion %||% NA), no_log_reason = sector_no_log_reason(j), stringsAsFactors = FALSE)
   })
-  d <- if (length(rows) == 0L) data.frame(name = character(), id = numeric(), status = character(), conclusion = character()) else do.call(rbind, rows)
+  d <- if (length(rows) == 0L) data.frame(name = character(), id = numeric(), status = character(), conclusion = character(),
+                                          no_log_reason = character()) else do.call(rbind, rows)
   d$job <- NA_integer_
   hit <- grepl("^shard [0-9]+$", d$name)
   d$job[hit] <- as.integer(sub("^shard ", "", d$name[hit]))
@@ -111,9 +132,12 @@ sector_gh_call <- function(args, gh_fn, tries, wait_s, sleep_fn = Sys.sleep) {
 # ---- fetching a run into a folder -------------------------------------------------------------------------------------------------------
 
 # Save a run in `save_dir`: its job pages (read again every time, since their states change) and the log of every shard job that has
-# finished (a saved log is not fetched again: a run resumes where it stopped). Read-only calls only. Returns list(ok, reason_class,
-# detail, failed): `failed` are the shard jobs whose log could not be fetched (an expired log, an error); a lost network past the cap
-# ends the fetch with ok = FALSE and what was saved stays.
+# finished (a saved log is not fetched again: a run resumes where it stopped; a log is written under a temporary name and renamed when
+# complete, so a killed run never leaves a truncated log under the final name). A finished job whose record says it produced no log
+# (cancelled or skipped, or no step ran) is not fetched; sector_run_read() reads it as log_missing. Read-only calls only. Returns
+# list(ok, reason_class, detail, failed): `failed` are the shard jobs whose log is gone (HTTP 410), recorded as missing; any other log
+# error, a lost network past the cap included, ends the fetch with ok = FALSE, its reason class and a detail naming the job, and what
+# was saved stays.
 sector_fetch_run <- function(run_id, repo, gh_fn, tries, wait_s, save_dir, sleep_fn = Sys.sleep) {
   dir.create(save_dir, recursive = TRUE, showWarnings = FALSE)
   unlink(list.files(save_dir, pattern = "^jobs_page[0-9]+[.]json$", full.names = TRUE))
@@ -152,13 +176,20 @@ sector_fetch_run <- function(run_id, repo, gh_fn, tries, wait_s, save_dir, sleep
   failed <- integer()
   for (i in seq_len(nrow(done))) {
     f <- file.path(save_dir, sprintf("shard-%d.log", done$job[i]))
-    if (file.exists(f)) {
+    if (file.exists(f) || !is.na(done$no_log_reason[i])) {
       next
     }
     r <- sector_gh_call(c("api", sprintf("repos/%s/actions/jobs/%.0f/logs", repo, done$id[i]), "--allow-escape-sequences"),
                         gh_fn, tries, wait_s, sleep_fn)
     if (r$ok) {
-      writeLines(r$out, f)
+      # the existence of `f` is the "already fetched" marker, so it appears only once the whole log is written; a leftover temporary
+      # file of a killed run is overwritten here
+      tmp <- paste0(f, ".part")
+      writeLines(r$out, tmp)
+      if (!isTRUE(file.rename(tmp, f))) {
+        unlink(tmp)
+        cli::cli_abort(c("x" = "The log of job {done$job[i]} could not be moved to {.file {basename(f)}}.", "i" = "No log was saved for that job."))
+      }
     } else if (identical(r$reason_class, "log_gone")) {
       failed <- c(failed, done$job[i]) # a log that is really gone (HTTP 410): recorded as missing
     } else {
@@ -172,6 +203,13 @@ sector_fetch_run <- function(run_id, repo, gh_fn, tries, wait_s, save_dir, sleep
 }
 
 # ---- reading a saved run ------------------------------------------------------------------------------------------------------------------
+
+# The run id a folder was saved for (its SECTOR_RUN_ID_FILE), NA when there is none or it is empty.
+sector_saved_run_id <- function(dir) {
+  id_file <- file.path(dir, SECTOR_RUN_ID_FILE)
+  id <- if (file.exists(id_file)) trimws(paste(readLines(id_file, warn = FALSE), collapse = " ")) else NA_character_
+  if (is.na(id) || !nzchar(id)) NA_character_ else id
+}
 
 # A saved run (its job pages and logs) as the job table of R/sector_logs.R: one row per shard job of the run, with the job records
 # joined and a `read_state` per job: ok, job_running (not finished), log_missing (finished, no saved log) or log_rejected (the parser
@@ -197,9 +235,7 @@ sector_run_read <- function(dir, label, job_list, run_id = NA_character_) {
     return(stop_with("no_shard_job")) # a preflight that failed, a matrix that never expanded: nothing to record
   }
   if (is.na(run_id)) {
-    id_file <- file.path(dir, SECTOR_RUN_ID_FILE)
-    run_id <- if (file.exists(id_file)) trimws(paste(readLines(id_file, warn = FALSE), collapse = " ")) else NA_character_
-    if (!nzchar(run_id %||% "")) run_id <- NA_character_
+    run_id <- sector_saved_run_id(dir)
   }
   records <- sector_job_records(merged)
   detail <- character()
@@ -213,6 +249,9 @@ sector_run_read <- function(dir, label, job_list, run_id = NA_character_) {
     }
     if (!file.exists(f)) {
       state[[as.character(j)]] <<- "log_missing"
+      if (!is.na(shard$no_log_reason[i])) {
+        detail <<- c(detail, sprintf("job %d: %s", j, shard$no_log_reason[i]))
+      }
       return(sector_empty_row(j, label))
     }
     lines <- iconv(readLines(f, warn = FALSE, encoding = "UTF-8"), "UTF-8", "UTF-8", sub = "")
@@ -422,6 +461,9 @@ sector_record_args <- function(args, stages) {
     return(bad("--save=<folder> is for --run only, once"))
   }
   out <- val("out")
+  if (length(out) > 1L || (length(out) == 1L && !nzchar(out))) {
+    return(bad("--out=<folder> is given once and is not empty"))
+  }
   list(usage_error = NULL, stage = stage, mode = if (check) "check" else "record",
        runs = rbind(data.frame(kind = character(), id = character(), dir = character(), label = character(), stringsAsFactors = FALSE),
                     if (nrow(runs) > 0L) data.frame(kind = "run", id = runs$head, dir = NA_character_, label = runs$label, stringsAsFactors = FALSE),
@@ -491,7 +533,13 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
       r <- opts$runs[i, ]
       if (identical(r$kind, "run")) {
         dir <- if (is.na(opts$save)) file.path(tempdir(), paste0("sector_run_", r$id)) else if (nrow(opts$runs) == 1L) opts$save else file.path(opts$save, r$id)
-        f <- sector_fetch_run(r$id, ctx$repo, gh_fn, ctx$tries, ctx$wait_s, dir, sleep_fn)
+        held <- sector_saved_run_id(dir)
+        if (!is.na(held) && !identical(held, r$id)) {
+          # a folder saved for another run: its logs would be read as this run's. Nothing is fetched or written.
+          return(list(stop = done(2L, NA_character_, "save_dir_other_run",
+                                  paste0("the --save folder ", dir, " already holds run ", held, ", not run ", r$id, ": use another folder (nothing was fetched or written)"))))
+        }
+        f <-sector_fetch_run(r$id, ctx$repo, gh_fn, ctx$tries, ctx$wait_s, dir, sleep_fn)
         if (!f$ok) {
           return(list(stop = done(3L, "INDETERMINATE", f$reason_class, paste0("run ", r$id, " could not be read (", f$reason_class, "): ", f$detail))))
         }
@@ -548,7 +596,7 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
     return(done(3L, "INDETERMINATE", "job_running", paste0(length(running), " shard job(s) have not finished; nothing is written (first: job ", running[1L], ")")))
   }
   tab <- do.call(rbind, lapply(rr$reads, function(r) r$tab))
-  for (d in unlist(lapply(rr$reads, function(r) r$detail))) cat("log rejected: ", d, "\n", sep = "")
+  for (d in unlist(lapply(rr$reads, function(r) r$detail))) cat("log note: ", d, "\n", sep = "")
   g <- gate_of(tab)
   show(g)
   if (!opts$dry_run) {

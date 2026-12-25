@@ -15,11 +15,18 @@
 # per job) and plans/sector_<key>_gate.csv (each part's outcome and the figures it reports), and appends the run log rows
 # (plans/run_log.csv, stage sector-gate). It refuses to overwrite a table, and writes nothing while a shard job is still running.
 # Only the one-detector gate is built. The one-detector gate needs nothing from the untracked inputs file of step 0.
-# Exit codes: 0 PASS, 1 FAIL, 2 usage (or a table already exists), 3 INDETERMINATE (a job still running, a log missing or rejected,
-# a lost network past its cap, a log that could not be fetched and may be fetched later (a gh error other than HTTP 410: the job and the
-# error are named and nothing is written, so the stage can still be recorded; only an expired log, HTTP 410, is recorded as missing), a run
-# that lists no shard job, a committed table unreadable, or an unexpected error (its message is printed). With --check: 0 the committed
-# tables equal the recomputation, 1 they differ (a saved log or a table was altered), 3 they could not be read; the gate outcome is printed.
+# --out=<folder> is given once and not empty (else exit 2): the tables, the run log and its data folder are written only under it; with no
+# --out the default plans/ folder is used. A log is saved under a temporary name and renamed when complete, so a killed run leaves no
+# truncated log (a leftover *.part file is ignored and overwritten). A --save folder that already holds another run's id (run_id.txt) is
+# refused (exit 2, both ids named, nothing fetched or written). A finished shard job whose record says it produced no log (conclusion
+# cancelled or skipped, or no step that ran) is not fetched and is recorded as log_missing, its reason printed as a "log note" line; the
+# gate then cannot decide that job (INDETERMINATE, exit 3, unless a measured FAIL elsewhere outranks it).
+# Exit codes: 0 PASS, 1 FAIL, 2 usage (or a table already exists, or a --save folder of another run), 3 INDETERMINATE (a job still running,
+# a log missing or rejected, a lost network past its cap, a log that could not be fetched and may be fetched later (a gh error other than
+# HTTP 410: the job and the error are named and nothing is written, so the stage can still be recorded; only an expired log, HTTP 410, or a
+# job record that says no log was made is recorded as missing), a run that lists no shard job, a committed table unreadable, or an
+# unexpected error (its message is printed). With --check: 0 the committed tables equal the recomputation, 1 they differ (a saved log or a
+# table was altered), 3 they could not be read; the gate outcome is printed.
 args <- commandArgs(trailingOnly = TRUE)
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
 root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) else getwd()

@@ -3,7 +3,7 @@
 # The text is built by R/sector_card.R from the settings and from the committed tables of the stages that were recorded
 # (plans/sector_<key>_jobs.csv and plans/sector_<key>_gate.csv). This script uploads NOTHING and touches no token: the one file is
 # uploaded by hand, after the owner's approval, with the existing upload script (scripts/upload_hf.sh, dry run by default).
-# Refuses to overwrite a README.md. Exit codes: 0 written, 1 the card holds a local path, user name or email, or the text could not be
+# --out is given once and is not empty (a missing, empty or repeated --out is exit 2). Refuses to overwrite a README.md. Exit codes: 0 written, 1 the card holds a local path, user name or email, or the text could not be
 # built or the card could not be written, 2 usage (no --out, a README.md already there).
 args <- commandArgs(trailingOnly = TRUE)
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
