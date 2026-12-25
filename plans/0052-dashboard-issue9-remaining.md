@@ -826,3 +826,31 @@ above the render comes first. Neither point changed anything: no round started.
 **What a reader should discount, added.** The moment a round starts is chosen by readings taken until the machine is quiet, over as many
 sittings as it takes. That is the purpose of the load guard, and the target is a statement about the dashboard on a quiet machine; but it
 means the timings say nothing about a busy one, and the choice of moment is recorded only in this plan's hand-kept log of readings.
+
+### Results: all three pages on the current build (2026-12-25, 22:49 to 22:58 local)
+
+One sitting, by the procedure above; it was run by a script that follows its five steps, so no step was chosen by hand. The site was
+rendered first (done 22:50:18) and changed no tracked file under `dashboard/`. The readings, 300 seconds apart:
+
+| Reading | Local time | 1-minute load | Load per core (12 cores) | Exit |
+|---|---|---|---|---|
+| 1 | 22:52:20 | 21.84 | 1.82 | 1 (busy) |
+| 2 | 22:57:20 | 11.49 | 0.96 | 0 (start) |
+
+The first batch, 11 cold loads of each page, started at once. The rule's verdicts:
+
+| Page | Median | x(9), the value the rule compares | Limit | Verdict |
+|---|---|---|---|---|
+| sector | 1,084 ms | 1,152 ms | 5,000 ms | PASS |
+| star | 1,180 ms | 1,382 ms | 2,000 ms | PASS |
+| signal | 1,208 ms | 1,270 ms | 2,000 ms | PASS |
+
+**Outcome: all three pages met their limit on one build** (source hash `fc819b5836d7...`). No page was INDETERMINATE, so no repeat was due,
+and no allowance was used. After recording, `scripts/check_dashboard_timing_fresh.R` says FRESH (exit 0). The runs are in
+`plans/run_log.csv` (batch `dashboard-timing-20261225T225721Z`) and the batch in `plans/dashboard_retime_0052_attempts.csv`.
+
+What a reader should discount: two single loads were over the 2,000 ms limit (star 4,143 ms, signal 2,372 ms); the rule judges the ordered
+runs, not the slowest one. The load after the batch was 15.23, above the 12 that would have allowed a start. This was the second
+sitting on this build (the first, earlier the same day, found no quiet moment), one laptop and one network. Between the two, the load was
+also looked at with `uptime` a few times (171 at 19:54, 87 at 21:03, 67 at 22:00, 22 at 22:48); this sitting was begun because it was
+falling.

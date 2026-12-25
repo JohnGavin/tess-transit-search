@@ -8,3 +8,4 @@
 "2026-12-25T01:13:00Z","repeat","star","1","13.38","12","1.11","REFUSED","load per core 1.11 is above 1.00","","","","6b9f644b7f610810b95b7dd0769fe77703d25ee6a583249bb05ceb78f6bc1a94"
 "2026-12-25T01:13:00Z","repeat","star","2","10.15","12","0.85","START","","dashboard-timing-20261225T011400Z","11.29","clean","6b9f644b7f610810b95b7dd0769fe77703d25ee6a583249bb05ceb78f6bc1a94"
 "2026-12-25T01:14:56Z","repeat","signal","1","10.67","12","0.89","START","","dashboard-timing-20261225T011456Z","19.09","clean","6b9f644b7f610810b95b7dd0769fe77703d25ee6a583249bb05ceb78f6bc1a94"
+"2026-12-25T22:57:21Z","first","sector;star;signal","1","11.49","12","0.96","START","","dashboard-timing-20261225T225721Z","15.23","clean","fc819b5836d7b8b9640500e7e2d3fcfd4c42bb00c0126c9fabc98c0d5fe4a99b"
