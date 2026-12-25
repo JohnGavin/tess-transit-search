@@ -314,8 +314,11 @@ This is a conditional outline, not a commitment. It adds no fetch, search or sta
 *Revision, 2026-12-25 (review round 2): which design this is.* It is a build-time page: the table and the dot chart are static markup
 (an HTML table and an inline SVG) written at build time from the two committed CSVs, like the FAQ and Models bodies. So the outline
 above is read without `dashboard/lib/charts-control.js`, without a `charts.js` registry entry and without catalogue chart rows or a
-hosted table (the "Charts", "Catalogue" and "Files the build would touch" rows list those only as the JavaScript-chart alternative,
-which is NOT recommended: it would need the rows embedded at build time and a catalogue test rule for a chart with no hosted table).
+hosted table (the "Catalogue" row, and the `charts-control.js` and `charts.js` entries of the "Files the build would touch" row, belong
+only to the JavaScript-chart alternative, which is NOT recommended: it would need the rows embedded at build time and a catalogue test
+rule for a chart with no hosted table). The "Charts" row still applies: the same table and dot chart, drawn as static HTML and inline
+SVG. In the "Tests, red first" row the catalogue-rows test falls away with the catalogue rows; the test that the page's values equal
+the CSVs row for row and the browser check both stay.
 
 ## 4. Separate Transit and Cadence pages, the Schema and Exceptions pages, the hosting line, and the four deferred components
 
