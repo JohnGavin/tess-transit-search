@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-25 (the sector run's dataset is named; refs GitHub #85)
+
+### Completed
+- The owner created the new public dataset for the whole-sector run (plan 0049) on 2026-12-25 and named it; the name is now the one value of `CONFIG_SECTOR$sector_hf_repo` in `config.R` (one line changed, so the line references of `dashboard/_models.md` stay valid; `scripts/build_models.R --check`: up to date). The write token is the repository secret `ASTRO_SECTOR_HF_TOKEN`, already stored by the owner. Nothing is started by this change: no workflow dispatch, no MAST fetch, no Hugging Face write.
+- Tests first, seen red before the config edit (failed=6, the empty name; filter `sector-jobs|hf-upload`), then green (failed=0 error=0 skipped=3 passed=3233, the verification filter). Changed: the name is exactly one `owner/name` string on one line of `config.R` and in no other R, script or workflow file; it differs from every other `*hf_repo` of the configs (production, pilot), and the guard refuses each of those in its place (`production_dataset`); the live configuration passes the guard in shard and preflight mode; the three tests that relied on the empty name now build an empty-name copy of the config. New: with the name set and every token variable blank, `scripts/upload_hf.sh` exits 3 and the fake `hf` is never asked to upload (a real `hf` that finds a stored login is not modelled).
+- The sector run writes no dataset card (`README.md`) and so no licence section: `shard_write_top_level()` is called only by `scripts/finalise_shards.R`. Not built here; open follow-up.
+- `plans/0049-sector-scale.md`: one dated section appended at its end (the plan body is untouched).
+- `VERSION` 0.1.33 to 0.1.34 (patch). `README.md` version line edited by hand (the README render fails on a missing package); no tracked file was added or removed.
+
 ## 2026-12-25 (descriptive names for the sector run's stages and gates; refs GitHub #85)
 
 ### Completed

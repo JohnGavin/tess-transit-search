@@ -880,3 +880,13 @@ names below; the keys are set once, in `CONFIG_SECTOR$sector_stage_keys` (config
 "Gate 0" in `plans/sector_step0_gate0.csv`, in its rows and in the Step 0 results above is the pre-run gate; the file and its rows
 are unchanged. A chunk label now starts with the key written with hyphens (`one-detector-1`, `one-camera-2`, `rest-of-sector-3`),
 because a run label allows hyphens and not underscores.
+
+## Dataset created and named (2026-12-25)
+
+On 2026-12-25 the owner created the sector's new public Hugging Face dataset (empty, no licence chosen yet), stored a write token for it as
+the repository secret named in `CONFIG_SECTOR$sector_secret_name`, and approved the one-detector stage (110 shards) in writing. The dataset's
+name is set in `CONFIG_SECTOR$sector_hf_repo` (config.R, the one home); it is the dataset that "created by the owner when stage A is to start"
+above asked for. Nothing was started by this change: no workflow was dispatched, nothing was fetched from MAST, nothing was uploaded to or
+written on Hugging Face, and no token was used. "Not yet run" above still holds for all three stages. The sector run writes no dataset card
+(`README.md`) to the new dataset: the card writer, `shard_write_top_level()`, is called only by `scripts/finalise_shards.R`, and neither the
+workflow nor `scripts/sector_shard.R` calls it; whether and how the dataset gets a card, and a licence, is open.
