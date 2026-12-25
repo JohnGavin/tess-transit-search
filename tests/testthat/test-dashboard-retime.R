@@ -439,7 +439,7 @@ run_script <- function(name, args) {
 # The only way a test starts the wrapper or the table builder: in a throwaway copy of the project (config.R, R/, the one script and the
 # limits file; NOT the harness, the recorder or the dashboard), with the attempts file, run log and table planted by the caller, under a
 # timeout, and with git unable to see the real repository. A parser regression then gives a wrong exit code and writes nothing real.
-run_retime_script <- function(script, args = character(), attempts = NULL, run_log = NULL, table = NULL, judge = NULL) {
+run_retime_script <- function(script, args = character(), attempts = NULL, run_log = NULL, table = NULL, judge = NULL, allowances = NULL) {
   root <- tempfile("retime-safe-")
   dir.create(file.path(root, "plans"), recursive = TRUE)
   dir.create(file.path(root, "scripts"))
@@ -464,7 +464,10 @@ run_retime_script <- function(script, args = character(), attempts = NULL, run_l
   if (!is.null(attempts)) utils::write.csv(attempts[, RETIME_ATTEMPT_COLUMNS], attempts_file, row.names = FALSE, na = "")
   table_file <- file.path(root, "plans", "dashboard_retime_0052.csv")
   if (!is.null(table)) utils::write.csv(table, table_file, row.names = FALSE, na = "")
-  before <- unname(tools::md5sum(log_file))
+  if (!is.null(allowances)) {
+    utils::write.csv(allowances, file.path(root, "plans", "dashboard_retime_0052_allowances.csv"), row.names = FALSE, na = "")
+  }
+  before <-unname(tools::md5sum(log_file))
   out <- suppressWarnings(system2(retime_rscript, c("--vanilla", shQuote(file.path(root, "scripts", script)), args),
                                   stdout = TRUE, stderr = TRUE, env = paste0("GIT_CEILING_DIRECTORIES=", dirname(root)),
                                   timeout = RETIME_TEST_TIMEOUT_S))
@@ -565,6 +568,133 @@ test_that("a second first batch is refused (exit 4); an allowed request goes on 
   expect_identical(ok$status, 3L, info = ok$out)
   expect_identical(ok$attempts$decision, c("START", "REFUSED"))
   expect_true(ok$log_unchanged)
+})
+
+# ---- the owner-allowed further batch (plan 0052, "Owner decisions and one further Sector timing"): the allowance is a committed row ----
+planted_allowance <- function(page = "sector", kind = "further", date = "2026-12-25",
+                              authority = "owner decision 2026-12-25, plan 0052 revision") {
+  data.frame(page = page, kind = kind, date = date, authority = authority, stringsAsFactors = FALSE)
+}
+# Sector as recorded on 2026-12-25: its first batch and its one repeat were each refused at every attempt, so both are begun and spent.
+spent_sector <- function() {
+  refused <- function(kind, pages) do.call(rbind, lapply(1:3, function(k) planted_attempt(kind, pages, k, "REFUSED", reason = "load per core 1.27 is above 1.00")))
+  rbind(refused("first", "sector;star;signal"), refused("repeat", "sector"))
+}
+counting_of <- function(att, allowances = NULL) {
+  tab <- retime_table(planted_log("x", "star", 1)[0, ], att, planted_limits, allowances)
+  tab[startsWith(tab$counts, "yes"), c("kind", "page", "interval_verdict")]
+}
+
+test_that("a further batch is allowed once, only for the page named in a committed allowance row, and never without one", {
+  counting <- counting_of(spent_sector())
+  expect_false(retime_rule_allows("repeat", "sector", counting)$allowed)   # the written rule is spent: the control
+  # without an allowance (none given, or an empty one) the further batch is refused, with its reason
+  none <- retime_rule_allows("further", "sector", counting)
+  expect_false(none$allowed)
+  expect_match(none$reason, "no owner allowance")
+  expect_false(retime_rule_allows("further", "sector", counting, planted_allowance()[0, ])$allowed)
+  # with the row, exactly one
+  one <- retime_rule_allows("further", "sector", counting, planted_allowance())
+  expect_true(one$allowed)
+  begun <- rbind(counting, prior_row("further", "sector", "INDETERMINATE"))
+  second <- retime_rule_allows("further", "sector", begun, planted_allowance())
+  expect_false(second$allowed)
+  expect_match(second$reason, "already begun")
+  # the same row twice does not widen it
+  twice <- rbind(planted_allowance(), planted_allowance())
+  expect_true(retime_rule_allows("further", "sector", counting, twice)$allowed)
+  expect_false(retime_rule_allows("further", "sector", begun, twice)$allowed)
+  # an allowance for another page, or of another kind, allows nothing for this page
+  expect_false(retime_rule_allows("further", "sector", counting, planted_allowance(page = "star"))$allowed)
+  expect_false(retime_rule_allows("further", "sector", counting, planted_allowance(kind = "repeat"))$allowed)
+  # an allowance never reopens the written rule's own kinds
+  expect_false(retime_rule_allows("repeat", "sector", counting, planted_allowance())$allowed)
+  expect_false(retime_rule_allows("first", "sector", counting, planted_allowance())$allowed)
+  # malformed allowances are an error, not a quiet allow
+  expect_error(retime_rule_allows("further", "sector", counting, data.frame(page = "sector")), "allowance")
+})
+
+test_that("the further batch has the repeat's size and order statistics, judged by the same judge", {
+  expect_identical(unlist(RETIME_BATCHES$further), unlist(RETIME_BATCHES$`repeat`))
+  expect_identical(retime_page_verdict("further", rep(1500, 21), 5000, "clean")$verdict, "PASS")
+  expect_identical(retime_page_verdict("further", rep(1500, 11), 5000, "clean")$verdict, "INDETERMINATE")
+  expect_identical(retime_page_verdict("further", rep(6000, 21), 5000, "clean")$verdict, "FAIL")
+})
+
+test_that("the table marks the further batch as an owner-allowed attempt, lists an extra one as not counting, and takes the page's final verdict from it", {
+  bf <- "dashboard-timing-20261225T120000Z"
+  att <- rbind(spent_sector(), planted_attempt("further", "sector", 1, "START", batch = bf, tree_after = "clean"))
+  log <- planted_log(bf, "sector", seq(1100, by = 50, length.out = 21))
+  tab <- retime_table(log, att, planted_limits, planted_allowance())
+  expect_identical(tab$kind, c("first", "first", "first", "repeat", "further"))
+  expect_identical(tab$counts[1:4], rep("yes", 4))                       # the earlier rows classify exactly as before
+  expect_identical(tab$counts[5], "yes: owner-allowed further attempt")  # not the plain "yes"
+  expect_identical(tab$interval_verdict[5], "PASS")
+  expect_identical(tab$n[5], "21")
+  expect_identical(tab$lo_index[5], "6")
+  expect_identical(tab$hi_index[5], "16")
+  # the page's final verdict is the further batch's, the other pages keep the verdict of their last counting batch
+  fv <- retime_final_verdicts(tab)
+  expect_identical(fv$verdict[fv$page == "sector"], "PASS")
+  expect_identical(fv$kind[fv$page == "sector"], "further")
+  expect_identical(fv$verdict[fv$page == "star"], "INDETERMINATE")
+  expect_identical(fv$kind[fv$page == "star"], "first")
+  # without the allowance the same batch is listed with its own times but does not count, and the final verdict stays INDETERMINATE
+  bare <- retime_table(log, att, planted_limits)
+  expect_match(bare$counts[5], "^no: .*no owner allowance")
+  expect_identical(bare$interval_verdict[5], "PASS")
+  expect_identical(retime_final_verdicts(bare)$verdict[retime_final_verdicts(bare)$page == "sector"], "INDETERMINATE")
+  # a second further batch is listed and does not count, and cannot improve the final verdict
+  bg <- "dashboard-timing-20261225T121000Z"
+  twice <- retime_table(rbind(log, planted_log(bg, "sector", rep(1000, 21))),
+                        rbind(att, planted_attempt("further", "sector", 1, "START", batch = bg, tree_after = "clean")),
+                        planted_limits, planted_allowance())
+  expect_match(twice$counts[6], "^no: .*already begun")
+  expect_identical(retime_final_verdicts(twice)$kind[retime_final_verdicts(twice)$page == "sector"], "further")
+  # a further batch that was refused at every attempt is its own final verdict, recorded as such
+  gave_up <- retime_table(log[0, ], rbind(spent_sector(), do.call(rbind, lapply(1:3, function(k)
+    planted_attempt("further", "sector", k, "REFUSED", reason = "load per core 1.30 is above 1.00")))), planted_limits, planted_allowance())
+  expect_identical(gave_up$reason[5], "machine busy")
+  expect_identical(gave_up$counts[5], "yes: owner-allowed further attempt")
+  expect_identical(retime_final_verdicts(gave_up)$verdict[retime_final_verdicts(gave_up)$page == "sector"], "INDETERMINATE")
+})
+
+test_that("the committed allowance is one dated row for the Sector page, read back exactly", {
+  f <- file.path(project_root, "plans", "dashboard_retime_0052_allowances.csv")
+  expect_true(file.exists(f))
+  a <- retime_read_allowances(f)
+  expect_identical(names(a), RETIME_ALLOWANCE_COLUMNS)
+  expect_identical(nrow(a), 1L)
+  expect_identical(a$page, "sector")
+  expect_identical(a$kind, "further")
+  expect_identical(a$date, "2026-12-25")
+  expect_match(a$authority, "owner decision 2026-12-25")
+  expect_identical(nrow(retime_read_allowances(file.path(tempdir(), "no-such-allowances.csv"))), 0L)   # absent file: no allowance
+})
+
+test_that("the wrapper refuses a further batch without the committed row (exit 4), and with it goes on to the guards; a second is refused", {
+  skip_if(!retime_node_ok(), "node is not available")
+  att <- spent_sector()
+  no_row <- run_retime_script("retime_dashboard.R", c("--kind", "further", "--page", "sector"), attempts = att)
+  expect_identical(no_row$status, 4L, info = no_row$out)
+  expect_match(no_row$out, "no owner allowance")
+  expect_identical(tail(no_row$attempts$decision, 1), "DISALLOWED")
+  expect_true(no_row$log_unchanged)
+  other <- run_retime_script("retime_dashboard.R", c("--kind", "further", "--page", "sector"), attempts = att, allowances = planted_allowance(page = "star"))
+  expect_identical(other$status, 4L, info = other$out)
+  # with the row: allowed, so it reaches the tree check, which cannot read a tree in the throwaway copy (exit 3, one REFUSED row, nothing timed)
+  ok <- run_retime_script("retime_dashboard.R", c("--kind", "further", "--page", "sector"), attempts = att, allowances = planted_allowance())
+  expect_identical(ok$status, 3L, info = ok$out)
+  expect_identical(tail(ok$attempts$decision, 1), "REFUSED")
+  expect_identical(tail(ok$attempts$attempt, 1), "0")
+  expect_true(ok$log_unchanged)
+  # the refused start of the further batch is the batch begun: a second request is refused
+  again <- run_retime_script("retime_dashboard.R", c("--kind", "further", "--page", "sector"), attempts = ok$attempts, allowances = planted_allowance())
+  expect_identical(again$status, 4L, info = again$out)
+  expect_match(again$out, "already begun")
+  # a further batch names its page, and has no way to be a first batch of all pages
+  usage <- run_retime_script("retime_dashboard.R", c("--kind", "further"), allowances = planted_allowance())
+  expect_identical(usage$status, 2L, info = usage$out)
 })
 
 # ---- an unexpected error is exit 3, never the 1 that means "a page FAIL" or "the table differs" ---------------------------------
