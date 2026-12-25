@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-25 (the dashboard decisions and one owner-allowed Sector page timing, not yet run; plan 0052, refs GitHub #9)
+
+### Completed
+- Plan 0052: a dated section records the owner's seven decisions of 2026-12-25 ("accept dashboard") and fixes the rule for ONE further Sector page timing (21 cold loads, the same interval judge, limits and guards; its outcome is final; it is outside the original pre-written rule and is marked so). `plans/0008-dashboard.md`: a dated note records Mermaid and Tippy dropped and seven items kept on a list.
+- The allowance is data: one committed row in `plans/dashboard_retime_0052_allowances.csv`. `retime_rule_allows()` reads it; with it exactly one further batch of that page is allowed, a second, a row for another page or kind, or the same row twice allows nothing more, and without it the wrapper refuses (exit 4). The result table marks such a batch "yes: owner-allowed further attempt"; `retime_final_verdicts()` takes each page's final verdict from its last counting batch.
+- NOT TIMED: the render passed and the dashboard tree stayed clean, but the machine's load stayed far above the guard's limit for the whole session (34 to 140 on 12 cores, other sessions), so the batch was not started and the allowance is unspent. The Sector verdict stays INDETERMINATE; issue 9 stays open. Plan 0052 section "Not yet timed (2026-12-25)" has the readings.
+- Tests first, seen red against a rule that always allows a further batch (failed=19 error=2 passed=267, filter `dashboard-retime`), then green. No recorded table row changed.
+- `VERSION` 0.1.34 to 0.1.35 (patch). `README.md` version line and the `plans/` file count edited by hand (the README render fails on a missing package).
+
 ## 2026-12-25 (the sector run's dataset is named; refs GitHub #85)
 
 ### Completed

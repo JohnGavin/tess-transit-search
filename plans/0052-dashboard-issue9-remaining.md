@@ -587,3 +587,16 @@ shows it as such.
 
 **What happens after, by the outcome table of section 2.** If every page's final verdict is then PASS, item (1) of issue 9 is
 recorded as met for this build ("target met; re-time when `dashboard/` changes"). Otherwise it is not.
+
+## Not yet timed (2026-12-25)
+
+The further Sector batch was NOT started. The site was rendered (build checks passed, 12 pages, 2,170,958 bytes; `git status --porcelain --
+dashboard` printed nothing), the machine was left alone for 3 minutes and then longer, and the 1-minute load average stayed far above
+the guard's limit of 1.0 per core (12 cores, so 12) for the whole session. Readings by `uptime`, local clock, 1-minute average first:
+16:13 34.11; 16:24 23.47; 16:28 33.38; 16:28 113.77; 16:29 112.65; 16:35 68.82; 16:35 140.52. The load came from other sessions on the
+same machine, not from this build. Starting would only have used the allowance on a refusal, so it was not started.
+
+The allowance is unspent: `plans/dashboard_retime_0052_attempts.csv` has no row for a further batch, and the rule is unchanged. The
+batch is to be run later, when the machine is quiet, by the same wrapper (`scripts/retime_dashboard.R --kind further --page sector`),
+and its results go in a later commit. Until then the Sector page's final verdict stays INDETERMINATE ("machine busy"), item (1) of
+issue 9 is not recorded as met, and issue 9 is not closed.
