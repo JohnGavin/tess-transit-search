@@ -105,6 +105,23 @@ test_that("whoami runs even when HF_TOKEN is set; an invalid credential is exit 
   expect_gte(sum(calls(fake) == "auth whoami"), 2L)
 })
 
+test_that("with the sector dataset named but the token variables blank, the upload refuses (3) and the hf program is never asked to upload", {
+  fake <- fake_hf()
+  stage <- new_stage()
+  blank <- c(HF_TOKEN = "", HUGGING_FACE_HUB_TOKEN = "", HUGGINGFACE_HUB_TOKEN = "", ASTRO_SECTOR_HF_TOKEN = "", ASTRO_PILOT_HF_TOKEN = "")
+  # a blank token leaves hf with no credential, which the fake models as a failing `hf auth whoami` (a real `hf` that
+  # still finds a stored login is not modelled here: this test cannot show what a logged-in machine would do)
+  env <- c(blank, FAKE_WHOAMI_RC = "1", APPLY = "1", ASTRO_HF_REPO = CONFIG_SECTOR$sector_hf_repo,
+           ASTRO_HF_PREFIX = "sector/s0098/a1/cam1-ccd1", ASTRO_HF_APPEND = "1", ASTRO_HF_EXCLUDE_MANIFEST = "1")
+  expect_match(CONFIG_SECTOR$sector_hf_repo, "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") # a real name is set, so the refusal is the token's
+  r <- run_upload(stage, fake, env = env)
+  expect_identical(r$status, 3L)
+  expect_match(r$stderr, "INDETERMINATE")
+  expect_identical(calls(fake), "auth whoami")
+  expect_false(any(grepl("^upload", calls(fake))))
+  expect_false(file.exists(paste0(fake$log, ".curl"))) # not even the Hub listing was asked
+})
+
 test_that("no hf CLI is exit 3 (never 0)", {
   fake <- fake_hf()
   r <- run_upload(new_stage(), fake, with_hf = FALSE)
