@@ -1120,6 +1120,82 @@ test_that("the six recorded 2026-12-25 rows read 'yes' while theirs is the newes
   expect_identical(after$times_ms[1:6], before$times_ms)
 })
 
+# ---- review fix (2), 2026-12-25: a request is judged against the batches of ITS OWN build, whichever build the table lists last ----
+# Batches listed at build A, then a later batch listed at build B: the table marks A's batches "no: earlier build", but a request at A must
+# still be judged against them (a second first batch, or a second repeat, at A is refused).
+listed_a_then_b <- function(b_kind = "first") {
+  o <- timed_others(hash_a)   # at A: sector first INDETERMINATE, star PASS, signal PASS, sector repeat refused at every attempt (spent)
+  bn <- "dashboard-timing-20261226T100000Z"
+  new_log <- rbind(planted_log(bn, "sector", rep(1500, 11), hash_b), planted_log(bn, "star", rep(1500, 11), hash_b),
+                   planted_log(bn, "signal", rep(1500, 11), hash_b))
+  new_att <- planted_attempt(b_kind, "sector;star;signal", 1, "START", batch = bn, tree_after = "clean", source_hash = hash_b)
+  list(log = rbind(o$log, new_log), attempts = rbind(o$attempts, new_att))
+}
+
+test_that("a second first batch at a build is refused although a batch of another build was listed after the first one", {
+  l <- listed_a_then_b()
+  al <- planted_allowance()
+  tab <- retime_table(l$log, l$attempts, planted_limits, al)
+  expect_identical(tab$counts[1:4], rep("no: earlier build", 4))   # the table's own marks: A is the earlier build
+  at_a <- retime_request_check("first", RETIME_PAGES, tab, al, hash_a)
+  expect_identical(at_a$code, 4L)
+  expect_identical(at_a$decision, "DISALLOWED")
+  expect_match(at_a$reason, "already begun")
+  expect_identical(retime_request_check("first", RETIME_PAGES, tab, al, hash_b)$code, 4L)   # the newest build: refused, as before
+  expect_identical(retime_request_check("first", RETIME_PAGES, tab, al, hash_c)$code, 0L)   # a build with no listed batch: allowed
+  # a build that cannot be read is not scoped: the rule of section 2 sees every listed batch, so it refuses too
+  expect_identical(retime_request_check("first", RETIME_PAGES, tab, al, NA_character_)$code, 4L)
+})
+
+test_that("a second repeat at a build is refused although a batch of another build was listed after the first repeat", {
+  l <- listed_a_then_b()
+  al <- planted_allowance()
+  tab <- retime_table(l$log, l$attempts, planted_limits, al)
+  # at A, Sector's first verdict was INDETERMINATE and its one repeat is spent (refused at every attempt); B's batch is listed later
+  at_a <- retime_request_check("repeat", "sector", tab, al, hash_a)
+  expect_identical(at_a$code, 4L)
+  expect_match(at_a$reason, "already used")
+  # control: with B's batch not listed, the same request is refused for the same reason; and a repeat at A is allowed while it is unspent
+  o <- timed_others(hash_a)
+  unspent <- retime_table(o$log, o$attempts[1, ], planted_limits, al)
+  expect_identical(retime_request_check("repeat", "sector", unspent, al, hash_a)$code, 0L)
+  expect_identical(retime_request_check("repeat", "sector", retime_table(o$log, o$attempts, planted_limits, al), al, hash_a)$code, 4L)
+  # a repeat at B needs its own first batch there: B has one, whose Sector verdict is PASS, which is never re-run
+  expect_match(retime_request_check("repeat", "sector", tab, al, hash_b)$reason, "never re-run")
+})
+
+test_that("a batch is charged at the hash its invocation started on, even when the run log recorded another", {
+  b1 <- "dashboard-timing-20261226T100000Z"
+  b2 <- "dashboard-timing-20261226T101000Z"
+  log <- rbind(planted_log(b1, "sector", rep(1500, 11), hash_b), planted_log(b1, "star", rep(1500, 11), hash_b),
+               planted_log(b1, "signal", rep(1500, 11), hash_b), planted_log(b2, "sector", rep(1500, 11), hash_c),
+               planted_log(b2, "star", rep(1500, 11), hash_c), planted_log(b2, "signal", rep(1500, 11), hash_c))
+  # the first batch STARTED at A and the run log says B (a hashed source changed while it ran); a later batch is listed at C
+  att <- rbind(planted_attempt("first", "sector;star;signal", 1, "START", batch = b1, tree_after = "clean", source_hash = hash_a),
+               planted_attempt("first", "sector;star;signal", 1, "START", batch = b2, tree_after = "clean", source_hash = hash_c))
+  tab <- retime_table(log, att, planted_limits)
+  expect_identical(tab$source_hash[1:3], rep(paste(hash_a, hash_b, sep = ";"), 3))   # start hash first, then the run-log hash
+  expect_identical(tab$source_hash[4:6], rep(hash_c, 3))
+  expect_identical(retime_request_check("first", RETIME_PAGES, tab, NULL, hash_a)$code, 4L)   # spent at the build it began on
+  expect_identical(retime_request_check("first", RETIME_PAGES, tab, NULL, hash_b)$code, 0L)   # not charged where it ended
+  # two hashes on one batch are never one build for the overall outcome
+  alone <- retime_table(log[log$run %in% log$run[grepl("T100000Z", log$run)], ], att[1, ], planted_limits)
+  expect_identical(alone$counts, rep("yes", 3))
+  expect_match(retime_overall_outcome(retime_final_verdicts(alone)), "different builds")
+})
+
+test_that("a batch the table does not count can never make an invocation PASS (exit 0)", {
+  ok <- c("yes", "yes", "yes")
+  expect_identical(retime_batch_status(c("PASS", "PASS", "PASS"), ok), 0L)
+  expect_identical(retime_batch_status(c("PASS", "FAIL", "PASS"), ok), 1L)
+  expect_identical(retime_batch_status(c("PASS", "INDETERMINATE", "PASS"), ok), 3L)
+  expect_identical(retime_batch_status(character(), character()), 3L)
+  not <- c("no: a first batch of this page was already begun", "yes", "yes")
+  expect_identical(retime_batch_status(c("PASS", "PASS", "PASS"), not), 3L)    # shown, but it does not count
+  expect_identical(retime_batch_status(c("FAIL", "PASS", "PASS"), not), 3L)    # nor does a FAIL that does not count make a FAIL
+  expect_identical(retime_batch_status(c("PASS"), "yes: owner-allowed further attempt"), 0L)
+})
+
 # ---- an unexpected error is exit 3, never the 1 that means "a page FAIL" or "the table differs" ---------------------------------
 test_that("an unexpected error in the wrapper prints its message and exits 3, not 1", {
   skip_if(!retime_node_ok(), "node is not available")
