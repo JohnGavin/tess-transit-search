@@ -734,3 +734,30 @@ To run the round later: render the site with `Rscript --vanilla scripts/build_da
 the limit (another after the render settles), then run `scripts/retime_dashboard.R --kind first` and, for each page left INDETERMINATE,
 `--kind repeat --page <page>`, in the foreground. Its results then go in a later commit under their own dated heading.
 
+
+## Revision after review (2) (2026-12-25, before any timing)
+
+Written after a second code review of the re-time commits, before any further timing; no page was timed, no attempt was spent and no row was
+added to the attempts file or the run log by this revision. The sections above are not edited.
+
+- **A request is judged against the batches of the build it is for.** The review found that the wrapper asked the rule only about batches
+the result table marks as counting, and the table marks every batch whose build is not the newest listed batch's as "no: earlier build". So
+when the sources were at a build B that already had listed batches and a later batch was listed at another build (an attempt logged from an
+uncommitted edit that was then discarded, a hashed file that changed during a batch and was restored, a revert to an earlier timed build),
+B's batches were dropped and a second first batch, or a second repeat, at B would have been allowed. Now the batches of the requested build
+(plus those of unknown build) are re-judged by the rule in file order, whichever build is the newest, so a second first batch and a second
+repeat at the same build are refused whatever was listed after them. A first batch at a build with no listed batches is still allowed, a
+refused request still logs one DISALLOWED row and spends nothing, and a build that cannot be read stays unscoped: then every listed batch
+of every build is judged by the rule of section 2, which refuses more and never less.
+- **Which hash charges a batch: the hash its invocation STARTED on.** The attempts row carries it (`source_hash`, read once before the guards).
+If the run log later records a different hash for the same batch (the sources changed while it ran), the batch stays charged at the start
+hash, so a batch voided by a source change stays spent at the build it began on. The result table lists the start hash first and then the
+run-log hash, joined with ";"; a joined value still reads as two builds, so the three pages' verdicts are never combined across them.
+- **The overall line.** A batch that the table does not count can no longer give `overall: PASS` or exit 0; its own verdict is shown, but the
+outcome of the invocation is INDETERMINATE (exit 3).
+- **Exit 5 (SOURCE_MOVED).** Since an allowance counts only at its own build, a `further` request on sources of another build is refused first
+by the rule: DISALLOWED, exit 4, reason "given for another build". Exit 5 is reached only when the rule allows the request (the allowance names
+this build) but the other pages' final verdicts were timed at a different build, or the current hash cannot be read.
+
+2026-12-25: this paragraph supersedes the statements above (the "Revision after review" bullets on exit 5, and the build item 3 of "Re-time of all
+three pages on the current build") that a further batch on sources of another hash is refused with SOURCE_MOVED and exit 5.
