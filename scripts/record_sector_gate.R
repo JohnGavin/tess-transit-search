@@ -9,7 +9,8 @@
 # retried, past CONFIG_SECTOR$sector_gate_gh_tries it ends INDETERMINATE) and saves what it fetched in --save (default: a temporary
 # folder, so no raw log is ever committed). --from-dir reads a folder saved that way, with no network. A saved folder keeps the run id
 # (run_id.txt), so a stage recorded with --run is checked later with --check --from-dir=<the --save folder>:<run label>. <run label> is the label the
-# dispatch was started with (one-detector-1). --max-parallel is the cap that was typed as the dispatch's input, a public number; the
+# dispatch was started with (one-detector-1). Each label is given once across the --run and --from-dir values, and each run id once (else exit 2,
+# naming it): the label is the only key of an attempt. --max-parallel is the cap that was typed as the dispatch's input, a public number; the
 # gate table then reports it and the start-up without the wait for the cap beside item 7.
 # The jobs are parsed by R/sector_logs.R and judged by R/sector_verdict.R; nothing is typed. Writes plans/sector_<key>_jobs.csv (one row
 # per job) and plans/sector_<key>_gate.csv (each part's outcome and the figures it reports), and appends the run log rows

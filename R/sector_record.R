@@ -440,6 +440,14 @@ sector_record_args <- function(args, stages) {
   if (nrow(runs) > 0L && nrow(dirs) > 0L) {
     return(bad("--run and --from-dir cannot be mixed"))
   }
+  # the label is the only attempt key downstream (copy summary, run log rows), so it is given once; so is a run id
+  all_labels <- c(runs$label, dirs$label)
+  if (anyDuplicated(all_labels) > 0L) {
+    return(bad(paste0("the label ", all_labels[duplicated(all_labels)][1L], " is given more than once: each --run or --from-dir needs its own label")))
+  }
+  if (anyDuplicated(runs$head) > 0L) {
+    return(bad(paste0("the run id ", runs$head[duplicated(runs$head)][1L], " is given more than once with --run")))
+  }
   if (check && length(val("max-parallel")) > 0L) {
     return(bad("--max-parallel is not allowed with --check: the check reads the cap from the committed gate table"))
   }
@@ -540,7 +548,7 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
           return(list(stop = done(2L, NA_character_, "save_dir_other_run",
                                   paste0("the --save folder ", dir, " already holds run ", held, ", not run ", r$id, ": use another folder (nothing was fetched or written)"))))
         }
-        f <-sector_fetch_run(r$id, ctx$repo, gh_fn, ctx$tries, ctx$wait_s, dir, sleep_fn)
+        f <- sector_fetch_run(r$id, ctx$repo, gh_fn, ctx$tries, ctx$wait_s, dir, sleep_fn)
         if (!f$ok) {
           return(list(stop = done(3L, "INDETERMINATE", f$reason_class, paste0("run ", r$id, " could not be read (", f$reason_class, "): ", f$detail))))
         }
@@ -603,11 +611,14 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
   if (!opts$dry_run) {
     dir.create(ctx$out_dir, recursive = TRUE, showWarnings = FALSE)
     stamp <- format(now, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+    # the rows of every label are bound and appended in ONE call: append_run_log() checks every (stage, run) key before it writes, so a
+    # label the log already holds refuses all of them. The two tables are written only after it, so a refusal leaves nothing behind.
     logged <- tryCatch({
-      for (lab in unique(tab$label)) {
+      log_rows <- dplyr::bind_rows(lapply(unique(tab$label), function(lab) {
         workers <- if (is.na(opts$max_parallel)) sum(tab$label == lab) else opts$max_parallel
-        append_run_log(sector_run_log_rows(tab, lab, workers, stamp, ctx$git_sha), ctx$run_log_csv, ctx$data_dir)
-      }
+        sector_run_log_rows(tab, lab, workers, stamp, ctx$git_sha)
+      }))
+      append_run_log(log_rows, ctx$run_log_csv, ctx$data_dir)
       TRUE
     }, error = function(e) conditionMessage(e))
     if (!isTRUE(logged)) {
