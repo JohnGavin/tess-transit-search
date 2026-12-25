@@ -410,14 +410,24 @@ test_that("the committed result table equals the recomputation from the committe
                         retime_read_attempts(attempts_file), retime_limits(project_root),
                         retime_read_allowances(file.path(project_root, "plans", "dashboard_retime_0052_allowances.csv")))   # as the builder does
   expect_identical(committed, fresh)
-  # the recorded 2026-12-25 run is within the rule: no batch is marked as not counting, Sector's first verdict is INDETERMINATE
-  # and its one repeat is spent, Star and Signal are PASS from their repeat
-  expect_identical(committed$counts, rep("yes", nrow(committed)))
-  sector <- committed[committed$page == "sector", ]
+  # two builds are recorded; the rule counts only the newest one, and no batch is left out for any other reason
+  builds <- unique(committed$source_hash)
+  expect_length(builds, 2L)
+  first_build <- committed[committed$source_hash == builds[1], ]
+  second_build <- committed[committed$source_hash == builds[2], ]
+  expect_identical(first_build$counts, rep("no: earlier build", nrow(first_build)))
+  expect_identical(second_build$counts, rep("yes", nrow(second_build)))
+  # the first build (2026-12-25, early): Sector's first verdict is INDETERMINATE and its one repeat is spent, Star and Signal are PASS from
+  # their repeat
+  sector <- first_build[first_build$page == "sector", ]
   expect_identical(sector$kind, c("first", "repeat"))
   expect_identical(sector$interval_verdict, c("INDETERMINATE", "INDETERMINATE"))
-  expect_false(retime_rule_allows("repeat", "sector", committed[, c("kind", "page", "interval_verdict")])$allowed)
-  expect_identical(committed$interval_verdict[committed$kind == "repeat" & committed$page %in% c("star", "signal")], c("PASS", "PASS"))
+  expect_false(retime_rule_allows("repeat", "sector", first_build[, c("kind", "page", "interval_verdict")])$allowed)
+  expect_identical(first_build$interval_verdict[first_build$kind == "repeat" & first_build$page %in% c("star", "signal")], c("PASS", "PASS"))
+  # the second build (2026-12-25, 22:57 local): one first batch, all three pages PASS, so no repeat was due or taken
+  expect_identical(second_build$kind, rep("first", 3L))
+  expect_identical(second_build$page, c("sector", "star", "signal"))
+  expect_identical(second_build$interval_verdict, rep("PASS", 3L))
   # make it fail once: a changed committed value is caught
   if (nrow(committed) > 0L) {
     tampered <- committed
