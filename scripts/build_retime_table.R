@@ -1,5 +1,7 @@
 # Write plans/dashboard_retime_0052.csv: the result table of the plan 0052 re-time, recomputed by code from the committed
-# page:* rows of plans/run_log.csv and the committed plans/dashboard_retime_0052_attempts.csv. Never typed.
+# page:* rows of plans/run_log.csv and the committed plans/dashboard_retime_0052_attempts.csv, with the owner's dated allowance in
+# plans/dashboard_retime_0052_allowances.csv (an absent file allows nothing): the one owner-allowed batch of kind `further` is marked
+# "yes: owner-allowed further attempt" in the counts column, a further batch without a row "no: ...". Never typed.
 #   Rscript --vanilla scripts/build_retime_table.R           write the table
 #   Rscript --vanilla scripts/build_retime_table.R --check   compare the committed table with the recomputation
 # Exit codes: 0 written, or (with --check) identical; 1 --check found a difference; 2 usage or setup;
@@ -29,7 +31,8 @@ main <- function() {
     cat("INDETERMINATE: missing input ", paste(needed[!file.exists(needed)], collapse = ", "), "\n", sep = "")
     quit(status = 3)
   }
-  fresh <- retime_table(read_run_log(CONFIG$run_log_csv), retime_read_attempts(attempts_csv), retime_limits(root))
+  fresh <- retime_table(read_run_log(CONFIG$run_log_csv), retime_read_attempts(attempts_csv), retime_limits(root),
+                        retime_read_allowances(file.path("plans", "dashboard_retime_0052_allowances.csv")))
   if ("--check" %in% args) {
     if (!file.exists(table_csv)) {
       cat("INDETERMINATE: no committed table at ", table_csv, "\n", sep = "")

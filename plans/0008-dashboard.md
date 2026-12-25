@@ -254,3 +254,9 @@ that matches the code, so the verdict-table word "use" does not mean the compone
 | Quality-bit badges | Not in the code. Stays deferred; revive with a Cadence page. | The badges "above cutoff" and "not searched" exist; none for quality bits, and the hosted `quality_bits` table is not read by the dashboard. |
 
 Whether the dropped and deferred items stay on a list is the owner's decision (plan 0052, section 5).
+
+## Note 2026-12-25 (owner decision, plan 0052)
+
+The owner decided on 2026-12-25 ("accept dashboard", in reply to the recommendations of plan 0052): Mermaid diagrams and Tippy tooltips
+are dropped from this plan, and the other seven deferred items (Transit page, Cadence page, Schema page, Exceptions page, hosting on a
+Pages site, the nomenclature check, quality-bit badges) are kept on a list, each with its revive condition in plan 0052, section 4.
