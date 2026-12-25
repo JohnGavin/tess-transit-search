@@ -1,6 +1,7 @@
 # Plan 0049 (GitHub #85): the text of the card (README.md) of the sector's Hugging Face dataset. The sector run writes the shards and no
 # card, so the dataset has none. This file builds the card's lines from the settings and from the stage records (R/sector_record.R:
-# sector_card_records()); it uploads nothing and the workflow does not call it. The licence and citation wording is the prototype's
+# sector_card_records()); it uploads nothing. The one route to the Hub is R/sector_card_upload.R (the dataset_card choice of the
+# workflow's stage input, a manual upload tied to the SHA-256 of this text). The licence and citation wording is the prototype's
 # (R/shard_stream.R, shard_card_lines()): public MAST source data, no restriction of its own on what is derived from it, and the QLP
 # citation. Every number comes from a setting or a record: the shard size, the sector, the stages (CONFIG_SECTOR$sector_stage_keys), the
 # folders (SHARD_LAYERS), the prefix (sector_prefix()), the repositories. No function here reads CONFIG.
@@ -19,7 +20,7 @@ SECTOR_CARD_LAYER_TEXT <- c(
 
 # The card as lines. `cfg` holds sector_hf_repo, sector_prefix_root, sector_stage_keys and sector_gh_repo; `layers` is SHARD_LAYERS;
 # `records` has the columns of SECTOR_CARD_RECORD_FIELDS, one row per stage in order (sector_card_records()); a stage with no hosted job
-# reads "not yet run".
+# reads "not yet recorded" (it may be running: its results are not in the committed tables yet).
 sector_card_lines <- function(cfg, sector, shard_size, layers, records) {
   absent <- setdiff(SECTOR_CARD_RECORD_FIELDS, names(records))
   if (length(absent) > 0L) {
@@ -32,7 +33,7 @@ sector_card_lines <- function(cfg, sector, shard_size, layers, records) {
     r <- records[i, ]
     name <- gsub("_", "-", r$stage, fixed = TRUE)
     if (is.na(r$jobs_hosted)) {
-      return(sprintf("| %s | not yet run | - | - | - |", name))
+      return(sprintf("| %s | not yet recorded | - | - | - |", name))
     }
     sprintf("| %s | %s of %s | %s | %s | %s |", name, n(r$jobs_hosted), n(r$jobs_planned), if (is.na(r$stars)) "-" else n(r$stars),
             if (is.na(r$bytes)) "-" else n(r$bytes), if (is.na(r$gate)) "-" else r$gate)
@@ -48,7 +49,7 @@ sector_card_lines <- function(cfg, sector, shard_size, layers, records) {
     paste0("TESS (the Transiting Exoplanet Survey Satellite) watched the sky in strips called sectors. This dataset holds the light curves of ",
            "Sector ", sec, " from the Quick-Look Pipeline (QLP, the MIT team whose light curves these are), fetched from MAST (the Mikulski ",
            "Archive for Space Telescopes), reduced and cut into shards. It is filling stage by stage: a stage is run only after the gate ",
-           "before it has passed, so the table below says what is hosted today."),
+           "before it has passed. The table below shows the stages whose results have been recorded so far; files of a stage in progress may already be hosted."),
     "",
     paste0("This dataset makes no claim of detections. The same run also searches the light curves for transits. No transit candidate is ",
            "published here, and nothing here is a vetted signal."),
