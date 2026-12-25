@@ -1,18 +1,24 @@
 # 0052: what is left of GitHub #9 (output hierarchy and dashboard): re-time the Star page, a star-across-sectors page, the deferred pages and components, and how to close the issue
 
-Written 2026-12-25, before any code. A plan only: nothing was built, run, fetched, uploaded or published to write it. Files
-were read at origin/main 65f9752 (`VERSION` 0.1.31). Plan 0049 (sector scale) and plan 0050 (FAQ) are on main; plan 0051 is on
-another open branch, so this is 0052. Predictions and decision rules below are not edited afterwards; results go in a
-separate commit under "Results".
+Written 2026-12-25, before any code, and revised the same day after a review (section "Review round 1 and decisions
+(2026-12-25)"), still before any code and before any timing run. A plan only: nothing was built, run, fetched, uploaded or
+published to write it. Files were read at origin/main 65f9752 (`VERSION` 0.1.31). Plan 0049 (sector scale) and plan 0050 (FAQ)
+are on main; plan 0051 is on another open branch, so this is 0052. Predictions and decision rules below are not edited after the
+revision commit that fixes them; results go in a separate commit under "Results".
 
 Terms used. A sector is one pointing of the TESS space telescope (Transiting Exoplanet Survey Satellite), about 27 days. A
 cadence is one time sample of a light curve (a star's brightness against time). A TIC number names a star in the TESS Input
-Catalog. HF is Hugging Face, where the derived tables are hosted. Parquet is a column-oriented file format and DuckDB is the
-engine that queries it; `duckdb-wasm` is DuckDB compiled to run inside a browser. A cold load is a page load with an empty
-browser cache. SNR is signal-to-noise ratio. The noise cutoff is the SNR that noise alone reaches in 1 of 100 flipped light
-curves (plan 0021). An interval for a median here is the range between two ordered runs that holds the true median with a
-stated probability, with no assumption about the shape of the times. Each technical term on a dashboard page links to its
-entry in `dashboard/glossary.json`.
+Catalog. MAST (the Mikulski Archive for Space Telescopes) is the public archive that serves the TESS data. HF is Hugging Face,
+where the derived tables are hosted. Parquet is a column-oriented file format and DuckDB is the engine that queries it;
+`duckdb-wasm` is DuckDB compiled to run inside a browser. jsDelivr is the public content-delivery host that serves the
+browser libraries the pages load. A cold load is a page load with an empty browser cache. SNR is signal-to-noise ratio. BLS
+(box least squares) is the transit search statistic; its power is the strength of the best period and its false-alarm
+probability is the chance that noise alone gives a power that high. The noise cutoff is the SNR that noise alone reaches in 1
+of 100 flipped light curves (plan 0021). CI (continuous integration) is the automatic test run on GitHub. Tippy is a tooltip
+library bundled with Quarto and Mermaid is a text-to-diagram library; both appear in plan 0008 as template components. An
+interval for a median here is the range between two ordered runs that holds the true median with a stated probability, with no
+assumption about the shape of the times. Each technical term on a dashboard page links to its entry in
+`dashboard/glossary.json`.
 
 ## Question
 
@@ -26,7 +32,7 @@ which of the deferred pages and components are built, and what closes the issue.
 - `git log --all --oneline --grep "#9"`, `git ls-tree` of every remote branch for `plans/005*`: no plan for the remaining
   items; plan 0051 (Models, slice 4) is unrelated. Verdict: **OPEN**.
 - The read-only review of 2026-12-24 was re-checked item by item below. One of its claims differs from what the code shows
-  (the Sector page; see the status table), and plan 0008 has three contradictions, not two.
+  (the Sector page; see the status table), and plan 0008 has four contradictions.
 
 ## 1. Status of issue 9
 
@@ -35,7 +41,7 @@ which of the deferred pages and components are built, and what closes the issue.
 | Item | Status | What shows it |
 |---|---|---|
 | (1) One-star read under 2 s in the browser | PARTLY | The data read passes: one-star blob read 0.49 to 0.61 s cold (plan 0041, Step 1, row "duckdb `hf://` query time"; `plans/browser_read_timing.csv`). The page passes on one build only: 2026-12-13, 3 cold loads each, medians Sector 1414, Star 1900, Signal 1431 ms against limits 5000, 2000, 2000 (`plans/run_log.csv`, stage `dashboard`, steps `page:*`, rows 1187 to 1195; plan 0041 "Results"). Star runs were 2154, 1900 and 1480 ms: one over the limit, 100 ms of margin at the median. Nine commits touched `dashboard/` after that run (`git log --since=2026-12-13 -- dashboard`: a2ef90b, 0a75f33, 3f174e2, d64253f, de7a75f, cf8f3a3, dfabd23, f2adc02, af7c4b7), so the recorded source hash `c6d2b71adc2c...` (last column of those rows) should no longer equal the hash of the sources now: the freshness check `scripts/check_dashboard_timing_fresh.R` is expected to say STALE (exit 1). That is TO BE CONFIRMED by running it; it was not run for this plan. No decision closing the item is recorded in `CHANGELOG.md` (2026-12-13 entry) or in plan 0041. |
-| (2) Audit every template component | DONE, with contradictions | `plans/0008-dashboard.md`, lines 19 to 54 (status of every component) and 84 to 121 (verdict of every component). Three rows disagree between those two tables; see "Plan 0008 contradictions" below. |
+| (2) Audit every template component | DONE, with contradictions | `plans/0008-dashboard.md`, lines 19 to 54 (status of every component) and 84 to 121 (verdict of every component). Four rows disagree between those two tables; see "Plan 0008 contradictions" below. |
 | (3) Build | PARTLY | See the hierarchy table. |
 
 ### The hierarchy (issue 9, five levels)
@@ -44,10 +50,10 @@ which of the deferred pages and components are built, and what closes the issue.
 |---|---|---|
 | Cadence (one flux measurement) | PARTLY: a chart, no page | Chart `star_lightcurve` (`dashboard/catalogue.csv`, line 4) on the Star page. It draws detrended flux only; flagged cadences are already removed (`dashboard/lib/charts-star.js`, caption, line 33). The hosted cadence table holds only rows with quality flag 0 (`R/hf_stage.R`, column text at line 306). Raw flux and quality flags, which the issue lists for this level, are not hosted. |
 | Transit event (one dip) | PARTLY: charts, no page | `signal_events` (`catalogue.csv`, line 10) and `control_events` (line 15): time, depth, points in transit, per-event SNR. Duration and odd/even depths sit on the Signal page (lines 7 to 9). Dip shape (U against V) is shown nowhere and no hosted table holds it. |
-| Signal (events sharing a period) | DONE | `dashboard/signal.qmd`; charts `signal_folded`, `signal_odd_even`, `signal_snr`, `signal_events` (`catalogue.csv`, lines 7 to 10). |
+| Signal (events sharing a period) | DONE, without BLS power and false-alarm probability | `dashboard/signal.qmd`; charts `signal_folded`, `signal_odd_even`, `signal_snr`, `signal_events` (`catalogue.csv`, lines 7 to 10). Issue 9 lists BLS power and false-alarm probability for this level; `catalogue.csv` has no chart for either (a search for "power", "bls" and "false alarm" in it finds nothing). The page shows the SNR against the noise cutoff instead (`signal_snr`), which is how this project judges a signal (plan 0021). Whether the two missing quantities are wanted is an owner question; they are not planned here. |
 | Star x sector (one light curve) | DONE | `dashboard/star.qmd`; charts `star_lightcurve`, `star_folded`, `star_signals` (lines 4 to 6). |
-| Star across sectors | NOT DONE | No page, no chart, no catalogue row. The hosted dataset is one sector: `HF_REPO` is `JohnGavin/tess-qlp-s0098-prototype` (`dashboard/lib/dash.js`, line 22) and `config.R` line 6 sets `sector = 98L`. Plan 0041 (line 43) says the same. |
-| Sector across stars | PARTLY | The Sector page (`dashboard/index.qmd`; charts `sector_stars_table`, `sector_snr_dots`, `catalogue.csv`, lines 2 and 3). It reads the hosted 1,000-star sample (`plans/control_isolation.csv`, row `stars`, 1,000 rows), not a detector and not the sector. The 2026-12-24 review said "one detector only"; the dashboard code reads no detector or shard table (a search of `dashboard/lib` and the pages for `ccd`, `detector`, `shard`, `star_index` finds only prose on the Models page). The whole-sector view waits on the run of plan 0049 (its "Done when", item 4). |
+| Star across sectors | NOT DONE as a page; the sectors of the control star are listed on the FAQ page | No page, no chart, no catalogue row. The hosted dataset is one sector: `HF_REPO` is `JohnGavin/tess-qlp-s0098-prototype` (`dashboard/lib/dash.js`, line 22) and `config.R` line 6 sets `sector = 98L`. Plan 0041 (line 43) says the same. The FAQ page already lists the control star's three sectors (6, 32 and 98, with year and cadence; `dashboard/_faq.md`, lines 224 to 226, item "faq-star-sectors") and the Models page already states its sector 6 search result (`dashboard/_models.md`, lines 363 to 368). Both are written at build time by `scripts/build_dashboard.R` (lines 25 to 34) from committed files, with no upload. |
+| Sector across stars | PARTLY | The Sector page (`dashboard/index.qmd`; charts `sector_stars_table`, `sector_snr_dots`, `catalogue.csv`, lines 2 and 3). It shows the hosted 1,000-star sample (`dashboard/lib/charts-sector.js`, lines 54 and 103; `dashboard/lib/dash.js`, `TABLES`, lines 31 to 37; `plans/control_isolation.csv`, row `stars`, 1,000 rows), not a detector and not the sector. The 2026-12-24 review said "one detector only"; the dashboard code reads no detector or shard table (a search of `dashboard/lib` and the pages for `ccd`, `detector`, `shard`, `star_index` finds only prose on the Models page). The whole-sector view waits on the run of plan 0049 (its "Done when", item 4). |
 
 Pages that exist beyond the five levels: Positive control, Predictions, Calibration, FAQ, Models, Quiz, Glossary, Details
 (`dashboard/_nav.html`). They are not part of the issue's hierarchy and are not touched by this plan.
@@ -72,7 +78,8 @@ of plan 0008 that says so; it does not rewrite the two tables.
   from a local copy of the rendered site (`dashboard/_site`), while the data and libraries come from the real HF and
   jsDelivr hosts. The page sets `<body data-ready-ms>` when its first chart or table is on screen (`dashboard/lib/dash.js`,
   `markReady`); that number is the time. Pages: `sector` (`index.html`), `star` (`star.html?tic=<id>`) and `signal`
-  (`signal.html?tic=<id>&rank=1`); the default star is 436639526 (a test subject, line 35).
+  (`signal.html?tic=<id>&rank=1`); the default star is 436639526 (a test subject, line 35). The runs of one page are made back to
+  back, then the next page (lines 257 to 259).
 - Judge `scripts/dashboard_timing_judge.mjs`: the one home of the limits (Sector 5000 with an aim of 2500; Star 2000; Signal
   2000). The page time is the median of the runs; a run with no time is bounded below by 0 and above by infinity, and the page
   is PASS or FAIL only if both bounds agree, else INDETERMINATE. Exit codes 0 PASS, 1 FAIL, 3 INDETERMINATE.
@@ -91,36 +98,92 @@ Three runs cannot separate a median of 1900 ms from the limit of 2000 ms (plan 0
 nothing about how far the true median may be from the one measured. The 2026-12-13 run also had a busy laptop (load average
 about 17, plan 0041 "What this does not say"), which was not controlled.
 
-### The rule (fixed now, before any run)
+### The rule (fixed now, before any run; no choice is left to the run)
 
-- **Runs:** 11 cold loads for each of the three pages, in one invocation of the unchanged harness (`--runs 11`). The number
-  is odd so the median is a measured run. Estimated cost: 33 loads at about 2.3 s each (21 s for 9 loads) is about 80 s, plus
-  one site render (8.8 s for `dashboard:render`, 2.8 s for `dashboard:checks`, `plans/run_log.csv`, lines 1184 and 1186):
-  a few minutes. TO BE MEASURED, recorded in `plans/run_log.csv`.
-- **Page time:** the median of the 11 runs, as the judge computes it. The slowest run and the number of runs over the limit
-  are reported.
-- **Interval:** order the 11 times x(1) to x(11). The range from x(3) to x(9) holds the true median with probability
-  1 - 2 x P(Binomial(11, 0.5) at most 2) = 1 - 2 x 67/2048 = 0.9346, about 93 %, whatever the distribution of the times.
-- **Verdict per page (exclusive, in this order):**
-  - FAIL if x(3) is above the limit (the whole interval is over it).
-  - PASS if x(9) is at or under the limit (the whole interval is under it).
-  - INDETERMINATE otherwise: the interval holds the limit, so the run cannot say which side the true median is on.
-  A run with no time is handled as the judge does (bounded by 0 and by infinity); the verdict is called only if both bounds
-  give the same one. Fewer than 11 loads attempted is INDETERMINATE.
-- **Load guard (judgement, chosen now):** the 1-minute load average and the number of processor cores are recorded just
-  before and just after the run. If the load average before the run exceeds the number of cores, every page is INDETERMINATE
-  and the run is repeated later; the value of that rule is a choice, not a measurement, and the data that would settle a
-  better one is the spread of runs under load, which this run also records.
-- **Overall:** FAIL if any page is FAIL; else INDETERMINATE if any page is; else PASS. Both the old judge's median verdict and
-  this interval verdict are printed side by side; the interval verdict decides, the median verdict is kept for continuity
-  with plan 0041.
-- **One batch only.** The first complete batch is the result. If it is INDETERMINATE, one repeat with 21 runs is allowed,
-  decided by the same rule with the interval x(6) to x(16) (probability 1 - 2 x P(Binomial(21, 0.5) at most 5) = 1 - 2 x
-  27,896/2,097,152 = 0.9734, about 97 %), and that repeat is final. A batch is never repeated until it passes.
-- **Make it fail once:** (a) `--limit star=1` must give FAIL and `--limit star=999999` must give PASS on the same data, as the
-  existing test does for 1 ms; (b) the interval function is tested on planted arrays (an array wholly over the limit, one
-  wholly under, one straddling it, one with a missing run) and each must give its own verdict; (c) before the run, the
-  freshness check must say STALE, after recording it must say FRESH.
+The harness `scripts/time_dashboard.mjs` and the median judge `scripts/dashboard_timing_judge.mjs` are not changed. A new
+wrapper (`scripts/retime_dashboard.R`) applies the guards below around the harness, then records the runs through the existing
+recorder. The interval judge is a pure R function (`R/dashboard_retime.R`) with a thin script
+(`scripts/judge_retime_interval.R`). Every number of the rule lives in `R/dashboard_retime.R` and nowhere else.
+
+**Batches and what each fixes**
+
+| Batch | Pages | Cold loads per page | Interval | Probability the interval holds the true median |
+|---|---|---|---|---|
+| First | `sector`, `star`, `signal`, one invocation of the harness | 11 | x(3) to x(9) | 1 - 2 x P(Binomial(11, 0.5) at most 2) = 1 - 2 x 67/2048 = 0.9346 |
+| Repeat | one page, its own invocation | 21 | x(6) to x(16) | 1 - 2 x P(Binomial(21, 0.5) at most 5) = 1 - 2 x 27,896/2,097,152 = 0.9734 |
+
+x(k) is the k-th smallest of a page's load times in milliseconds, as the harness reports them (the run log holds them as
+seconds divided by 1000 and the judge multiplies back and rounds to a whole millisecond). The number of runs is exactly 11 or
+exactly 21: the wrapper has no `--runs` option. Estimated cost: 33 loads at about 2.3 s each (21 s for 9 loads) is about 80 s,
+plus one site render (8.8 s for `dashboard:render`, 2.8 s for `dashboard:checks`, `plans/run_log.csv`, lines 1184 and 1186):
+a few minutes. TO BE MEASURED, recorded in `plans/run_log.csv`.
+
+**Verdict per page (exclusive, in this order), with the page's limit from `dashboard_timing_judge.mjs` (Sector 5000, Star 2000,
+Signal 2000)**
+
+1. INDETERMINATE, with a reason, if the number of times is not the batch size (11 or 21), or any time is missing, not a number
+   or not finite, or the indices need more runs than there are. Never PASS or FAIL in that case, even if the present times
+   would decide it.
+2. FAIL if x(lo) is above the limit (3 for the first batch, 6 for the repeat): the whole interval is over the limit.
+3. PASS if x(hi) is at or under the limit (9 for the first batch, 16 for the repeat): the whole interval is under it.
+   A time exactly equal to the limit is under it: x(3) = 2000 is not FAIL and x(9) = 2000 is PASS.
+4. INDETERMINATE otherwise: the interval holds the limit.
+
+**Repeat**
+
+- Allowed once, and only for a page whose first-batch verdict is INDETERMINATE (for any reason: the interval holds the limit,
+  a run had no time, the tree changed, the machine was busy). 21 FRESH cold loads of that page alone, never pooled with the
+  11; the verdict comes from x(6) and x(16) by the same four steps. The repeat's verdict is final for that page (PASS, FAIL or
+  INDETERMINATE); there is no second repeat.
+- A first-batch PASS or FAIL stands and is never re-run. A page is never repeated until it passes.
+- The repeat is subject to the same load guard and clean-tree guard as a first batch, with its own count of attempts.
+
+**Error bound, and what it assumes.** For one page and one side, a wrong decisive verdict has probability at most
+67/2048 + 27,896/2,097,152 = 0.0327 + 0.0133 = 0.0460 (about 4.6 %): the first batch can be wrong at most 0.0327 of the time
+(0.0327 alone, about 3.3 %, if there were one stage), and the repeat is reached only when the first batch is INDETERMINATE,
+so adding its 0.0133 over-counts. The assumptions: the runs of one batch are independent draws from one distribution, and the
+true median is the same in the repeat as in the first batch. Neither is established. The harness makes a page's loads back to
+back, so a slow minute on the network touches neighbouring runs together; the interval is therefore a statement about the
+median load in that minute on that network, from this laptop, and the bound is not a promise about other times.
+
+**Load guard (the threshold is a judgement, chosen now)**
+
+- Before any load, the wrapper reads the 1-minute load average and the number of processor cores. If the load average divided
+  by the cores is above 1.0 (the earlier version of this plan said "load average above the number of cores"; the value is kept
+  so no new number is invented), it REFUSES to start: nothing is timed. A reading that cannot be read as a number is also a
+  refusal. The data that would settle a better threshold is the spread of runs under load, which the attempts file records.
+- A refused attempt is not a batch. At most 3 attempts per batch, at least 60 s apart (the wrapper waits). If all three are
+  refused, the outcome for every page of that batch is INDETERMINATE with the reason "machine busy"; nothing was timed.
+- The load average is read again after the batch and recorded (not a gate).
+- The guard lives in the wrapper. Its test passes the load reading in as a function argument. The real script has no flag and
+  no environment variable that skips or loosens it.
+
+**Clean tree.** `git status --porcelain -- dashboard` must print nothing before the render, and the wrapper checks it again
+before the first load and after the last. If it prints anything after the timing, the batch's verdict for every page is
+INDETERMINATE with the reason "source changed during timing"; the times are still recorded, never discarded. The build changes
+nothing in the hashed source set (every file under `dashboard/` except `dashboard/tests/`, `.quarto/`, `_artifact/`, `_site/`
+and `*.quarto_ipynb`, `R/dashboard_staleness.R` line 30); the clean-tree check is stricter than the hash (it also sees
+`dashboard/tests/`), which is accepted. FRESH lasts only until the next dashboard change merges.
+
+**Overall:** FAIL if any page's final verdict is FAIL; else INDETERMINATE if any is; else PASS. The old median verdict (the
+median at or under the limit is PASS, over is FAIL) is computed from the same times and printed beside the interval verdict;
+the interval verdict decides, the median verdict is kept for continuity with plan 0041.
+
+**Outcomes and what the build does**
+
+| Final outcome | What happens |
+|---|---|
+| Every page PASS | Item (1) of issue 9 is RESOLVED for this build; recorded as "target met; re-time when `dashboard/` changes (`check_dashboard_timing_fresh.R`)". |
+| Any page FAIL or INDETERMINATE (after its one allowed repeat) | The build records it and STOPS there. The target stays 2 s: nothing is restated and nothing is accepted in advance. The three options are listed as an owner decision with their costs and a recommendation labelled as judgement (next section). |
+
+**Make it fail once.** (a) The interval function is tested on planted arrays: an array wholly over the limit gives FAIL, one
+wholly under gives PASS, one straddling it gives INDETERMINATE, one with a missing run and one with the wrong length give
+INDETERMINATE, and the boundary values (x(3) exactly 2000, x(9) exactly 2000) give INDETERMINATE-not-FAIL and PASS. Each test
+is seen red against a stand-in that returns one fixed verdict, so it is red for the stated reason, not because the function
+does not exist. (b) The wrapper's guards are tested with planted readings: a load above the threshold is refused, three
+refusals give INDETERMINATE "machine busy", an unreadable reading is refused, a non-empty `git status` output after the
+timing gives "source changed during timing". (c) `--limit star=1` must give FAIL and `--limit star=999999` PASS on the same
+data (the existing test covers 1 ms). (d) Before the run the freshness check must say STALE, after recording it must say FRESH.
 
 ### Prediction (judgement; settled by the run)
 
@@ -129,12 +192,17 @@ would settle it is the 33 runs.
 
 ### Where the result is recorded
 
-- `plans/run_log.csv`: the `page:*` rows (11 per page, run labels as the recorder writes them), one `plan0052`, step
-  `retime` row with the wall seconds and the run count in the run label (the log has no column for it), and the load average
-  and core count in a committed table below.
-- `plans/dashboard_retime_0052.csv` (new, committed, written by code from the harness's JSON file, never typed): one row per
-  page with `n`, `x3_ms`, `median_ms`, `x9_ms`, `slowest_ms`, `n_over_limit`, `limit_ms`, `median_verdict`,
-  `interval_verdict`, `source_hash`, `chrome`, `load_before`, `load_after`, `cores`, `utc`.
+- `plans/run_log.csv`: the `page:*` rows (one per cold load, run labels as the recorder writes them), recorded through
+  `scripts/record_dashboard_timing.R`, and one `plan0052` step `retime` row per timing invocation with the wall seconds and the
+  run count in the run label (the log has no column for it).
+- `plans/dashboard_retime_0052_attempts.csv` (new, committed, written by the wrapper, never typed): one row per attempt, refused
+  ones included: UTC time, batch kind (first or repeat), pages, attempt number, load average and cores before, decision (START or
+  REFUSED) and reason, the batch label for a started one, load average after, and the clean-tree result after.
+- `plans/dashboard_retime_0052.csv` (new, committed): one row per page and batch, **recomputed by code** (`scripts/build_retime_table.R`)
+  from the committed `page:*` rows of `plans/run_log.csv` for the batches the attempts file lists, and from the attempts file:
+  `n`, the sorted times, `x_lo_ms`, `median_ms`, `x_hi_ms`, `slowest_ms`, `n_over_limit`, `limit_ms`, the interval and its
+  probability, `interval_verdict`, `median_verdict`, `source_hash`, load before and after, cores. A test recomputes it and fails
+  if the committed file differs.
 - A "Results" section of this plan, with the predictions against the outcomes and what the run does not show: it is one
   laptop, one network, the site build only. The single-file artifact (the second build) reads a snapshot beside the page and
   makes no HF request, so it is not covered by this timing and is not claimed to be.
@@ -148,31 +216,25 @@ different question from a reader's, and adding a render step is a workflow chang
 
 ### What the build must not do
 
-The build commit changes nothing under `dashboard/` (not even a comment), because every such change makes the new timing
-STALE the moment it lands. The order inside the build PR: tests and judge change first, then render, then time, then record,
-and the PR's last dashboard-touching commit is the one before the timing.
+The build changes nothing in the hashed source set (not even a comment), because every such change makes the new timing STALE
+the moment it lands. The order inside the build PR: this plan revision first (its commit time shows the rule preceded the run),
+then tests and the judge and wrapper, then render, then time, then record, and the PR's last dashboard-touching commit is
+none. The site is rendered to `dashboard/_site`, which git ignores; if the render changes a tracked file under `dashboard/`,
+the build stops and reports which, and nothing is timed.
 
-### If a page is FAIL: the options plan 0008 left open
+### If a page is a final FAIL or INDETERMINATE: the options plan 0008 left open
 
 Plan 0008 ("What would get one star under 2 s", lines 226 to 241) names three. All three are TO BE MEASURED before they are
-chosen; none is built by this plan.
+chosen; none is built by this plan, and none is accepted in advance.
 
 | Option | What it changes | Cost |
 |---|---|---|
 | A. A small pure-JavaScript Parquet reader, so the stars row and the light curve load without waiting for `duckdb-wasm` | `dashboard/lib/` and one new pinned library (a read-for-ideas, re-implemented-in-our-style rule applies to any outside code; a pinned, reviewed library is the alternative) | Plan 0008 estimates the page ready near 1.5 s (a projection, not a measurement). Touches both builds. |
 | B. Host the one-star light curve as a browser-native binary file plus a small offsets file | The hosted data (an HF upload, which is the owner's), the staging code, both builds | Largest change; reversible only by another upload. |
-| C. Accept about 2.4 s cold and restate the target | Nothing built; the owner restates the number in issue 9 | Zero. The 2 s target is the owner's; only the owner changes it. |
+| C. Accept a slower cold load | Nothing built | Zero. The 2 s target is the owner's; only the owner changes it, and issue 9 would need to say so. |
 
-Recommendation if the Star page is FAIL: **C when the measured median is at or under 2500 ms, A (as its own plan, with its
-own timing) when it is above 2500 ms; B only if A is shown not to reach the target.** Judgement: the 2500 ms band is a
-choice (it is the Sector page's aim in `dashboard_timing_judge.mjs`, line 20, reused so no new number is invented); the data
-that would settle it is the new run and a measured trial of A. Option A before B because A leaves the hosted data alone, so
-nothing already published is touched.
-
-If INDETERMINATE after the one allowed repeat: the page has no margin, which is itself the finding. Recommendation: treat it
-as C (accept, and record that the median is within noise of 2 s), and do not build A or B on a result that could not decide.
-If PASS: item (1) is RESOLVED for this build and the recorded decision is "target met; re-time when `dashboard/` changes
-(`check_dashboard_timing_fresh.R`)".
+The recommendation, with the numbers, is written in "Results" once they exist and is labelled judgement there. The plan
+commits to no band and no restatement of the target in advance.
 
 ## 3. A star-across-sectors page
 
@@ -184,6 +246,7 @@ If PASS: item (1) is RESOLVED for this build and the recorded decision is "targe
 | `plans/control_other_years.csv` (4 rows) | per sector and per variant ("rule", "post hoc variant"): verdict, period, SNR, cutoff, depth, events with data | 6, 32 | yes | no |
 | `plans/fold_sector6.csv` (2 rows), `plans/transit_times.csv` (91 rows), `plans/transit_epoch_stacks.csv`, `plans/transit_epoch_matches.csv` | fold depth and SNR; timed transits; stacked transit times, per sector and variant (real, flipped, shifted) | 6, 32, 98 | yes | no |
 | `plans/claims_check.csv` (rows "other years") | the article's claim about 2018 and 2020 against our result | 6, 32 | yes | no |
+| FAQ item "faq-star-sectors" (`dashboard/_faq.md`, lines 224 to 226) and the Models page list (`dashboard/_models.md`, lines 363 to 368) | the control star's three sectors with year and cadence; its sector 6 search result | 6, 32, 98 and 6 | written at build time from committed files | already on the pages, without an upload |
 | Hosted tables `controls`, `control_signals`, `control_events`, `control_cadences` (`R/hf_stage.R`, line 10; `dash.js`, `TABLES`) | the control star's signals, events and light curve | 98 only | no (hosted) | yes |
 | Light curves, signals and events of sectors 6 and 32 | not kept: no committed file holds them (the targets store is not in git) | | no | no |
 
@@ -209,13 +272,14 @@ showing the forecasts). (R3) It needs no write to HF.
 
 | Option | R1 | R2 | R3 | Result |
 |---|---|---|---|---|
-| Display-only page for the control star, from the committed tables above | holds: it only draws existing rows | fails: other sectors are named as needing a decision, and showing sector 6 and 32 results is not showing the forecasts | fails: the dashboard reads HF tables (and the artifact reads a snapshot of them); these tables are in neither, so a new hosted table is needed | not allowed now |
-| Shell page that fills when "the sector run provides multi-sector data" | holds | fails (as above) | fails (it needs a table to fill) | not allowed now, and it would never fill: the sector run is one sector |
-| Page for any star across sectors | fails: no second sector exists; it needs a new fetch and search | fails | fails | out |
+| Display-only page for the control star, from the committed tables above | holds: it only draws existing rows | fails: other sectors are named as needing a decision, and showing sector 6 and 32 results is not showing the forecasts | holds: a page written at build time from committed files, as the FAQ and Models pages already are, needs no HF table and no upload | not allowed now, on R2 alone |
+| Shell page that fills when "the sector run provides multi-sector data" | holds | fails (as above) | holds | not allowed now on R2, and it would never fill: the sector run is one sector |
+| Page for any star across sectors | fails: no second sector exists; it needs a new fetch and search | fails | holds only if built from nothing | out |
 
-**Verdict: defer.** Not display-only now, not a shell now. The reason by the rule: the only existing data is the control
-star's, it is in the area the charter fences ("other sectors"), and showing it needs a hosted table. It is not lost: the
-committed tables stay as the single home of the values.
+**Verdict: defer.** Not display-only now, not a shell now. The reason by the rule is R2 alone: the only existing data is the
+control star's, and it is in the area the charter fences ("other sectors"). R3 holds, because the FAQ and Models pages already
+show these sectors from committed files at build time. Nothing is lost: the committed tables stay as the single home of the
+values.
 
 What would change the verdict (owner decisions, not mine): (1) a new charter line allowing the control star's other-sector
 results to be shown, which turns the display-only option into allowed work; (2) a decision to run a second sector, which is
@@ -223,20 +287,21 @@ what a page for stars in general needs.
 
 ### If the owner decides (1): the smallest design, so it can be costed (not planned for build)
 
-This is a conditional outline, not a commitment. It adds no fetch, search or statistic.
+This is a conditional outline, not a commitment. It adds no fetch, search or statistic, and no hosted table.
 
 | Part | Design |
 |---|---|
-| Charts (control page, new tabs, level "star"; no new page) | (a) `control_sectors_verdict`: one row per sector (6, 32, 98) and variant with verdict, period, SNR against the cutoff (table). (b) `control_sectors_snr`: a dot chart, SNR per sector against the noise cutoff, one dot per sector and variant. No pie or bar chart (plan 0008, "Charts"). |
-| Tables read | `plans/control_other_years.csv`, `plans/other_years_sectors.csv`, and sector 98's row from the hosted `controls` table. Staged by code (a new hosted table `control_sectors`, written by `R/hf_stage.R` from those CSVs, never typed); the single-file artifact gets the same table in its snapshot. |
+| Page | One tab group on the control page (no new page), written at build time from the committed tables, like the FAQ and Models bodies, so both dashboard builds read the same file and no HF upload is needed. |
+| Charts | (a) a table, one row per sector (6, 32, 98) and variant with verdict, period, SNR against the cutoff. (b) a dot chart of SNR per sector against the noise cutoff, one dot per sector and variant. No pie or bar chart (plan 0008, "Charts"). |
+| Tables read | `plans/control_other_years.csv` and `plans/other_years_sectors.csv` (and the existing FAQ values for sector 98). Never typed: a test compares what the page shows with the CSVs. |
 | Captions | Each caption states n (rows drawn), the method (the same pipeline, unchanged settings, and which variant was pre-stated), caveats, and what the figure does not show: that matching a period is not vetting a signal (the wording of `charts-control.js`, line 70), that sector 6 was not searched under the stated rule (`control_other_years.csv` row 1: `too_few_points`), that two variants are shown and one was decided after the fact (the "post hoc variant" label stays on the chart), and that nothing here is a detection claim. |
 | Catalogue | Two rows in `dashboard/catalogue.csv`: `chart_name`, `page` control, `hierarchy_level` star, `viz_type` table and dot, `variables`, a question title, a short tab label, a `tab_term`; `test-dashboard-catalogue.R` must still pass. |
 | Glossary | New entry "other years" (`glossary/terms.yml`); existing: `positive-control`, `noise-cutoff`, `snr`, `sector`, `period`, `phase-fold` (all present). The existing `controlLimits()` sentence "only sector N is searched here" (`dashboard/lib/astro.js`, line 227) would need to change to point at the new tab. |
-| Both builds | The site reads the new hosted table; the artifact snapshot includes it (`scripts/build_dashboard_artifact.R`); both are built and the artifact's browser check is extended. Owner step: the HF upload of the one new table. |
-| Tests, red first | A test that the control page's catalogue rows exist (red before they do); a test that the staged table equals the CSVs row for row (red when one value is changed); the browser check opens the new tabs and reads the table (red against a build without it). |
-| Files the build would touch | `R/hf_stage.R`, `dashboard/catalogue.csv`, `dashboard/lib/charts-control.js`, `dashboard/lib/charts.js` (registry), `dashboard/lib/dash.js` (`TABLES`), `dashboard/lib/backend-snapshot.js` only if the table list is not read from `TABLES`, `glossary/terms.yml`, the glossary build outputs, the tests above, `scripts/check_artifact_browser.mjs`. Size: TO BE MEASURED; the source CSV is 4 rows. |
+| Both builds | The site and the single-file artifact both read the build-time body; the artifact's browser check is extended. No owner upload step. |
+| Tests, red first | A test that the control page's catalogue rows exist (red before they do); a test that the page's values equal the CSVs row for row (red when one value is changed); the browser check opens the new tabs and reads the table (red against a build without it). |
+| Files the build would touch | `dashboard/catalogue.csv`, `dashboard/lib/charts-control.js`, `dashboard/lib/charts.js` (registry), a build step for the body, `glossary/terms.yml`, the glossary build outputs, the tests above, `scripts/check_artifact_browser.mjs`. Size: TO BE MEASURED; the source CSV is 4 rows. |
 
-## 4. Separate Transit and Cadence pages, and the four deferred components
+## 4. Separate Transit and Cadence pages, the Schema and Exceptions pages, the hosting line, and the four deferred components
 
 ### Rule
 
@@ -249,6 +314,9 @@ when an existing mechanism already serves the purpose (the plan 0008 row is then
 |---|---|---|---|---|
 | Transit page (one dip: depth, duration, shape, per-event SNR) | partly: depth, per-event SNR and duration are on the Signal page (`signal_events`, `signal_odd_even`); dip shape (U or V) is shown nowhere | no for shape: no hosted table holds per-event flux or shape, and computing a shape is a new statistic | n/a | **Keep deferred.** Revive if the owner wants shape; that needs its own plan (a new statistic). |
 | Cadence page (raw and detrended flux, quality flags) | partly: detrended flux is on the Star page; raw flux and quality flags are not | no: hosted cadences hold detrended flux with quality 0 only (`R/hf_stage.R`, lines 301 to 306); raw flux would need an ingest change (`R/fetch.R` is protected) and a hosted-data change | n/a | **Keep deferred.** Revive with a plan for hosting raw flux and flags. |
+| Schema page (plan 0008 line 7; plan 0041 question 2, line 148) | no reader task for it is named in issue 9 or plan 0008; the Details page already lists the hosted tables and their sources | yes (the hosted tables exist) | no: a column listing would be a second home for what `R/hf_stage.R` and the Details page already state | **Keep deferred.** Revive when the owner names a reader task a column listing would serve. |
+| Exceptions page (same references) | no reader task named; the exclusions of stars are already stated where they apply (the Models page lists which stars a setting excluded, `dashboard/_models.md`, lines 361 to 368) | yes | no: it would be a second list of the same exclusions | **Keep deferred.** Revive when exclusions grow beyond what those pages hold. |
+| Hosting (issue 9: "later, when this repo goes public, or alongside a public API and R package") | the repository is public now (checked: `gh repo view`) and has no GitHub Pages site (the Pages API answers 404); the dashboard is reachable only as the published artifact linked from the README | n/a | n/a | **Keep deferred, owner decision.** A Pages site is a workflow and a publication change; the owner decides if and when. Revive on the owner's ask. |
 | Mermaid diagrams | no reader task in issue 9 needs them | n/a | no: the Models page already links each model to its code and settings, and the Details key-value list names the sources | **Drop.** A diagram would be a second description of the pipeline. |
 | Tippy tooltips | the need (definitions on hover) is met | n/a | no: `glossary-popups.js` is the one popup mechanism (plan 0050 reused it); Tippy would be a second | **Drop.** |
 | Nomenclature check (one word per concept) | yes, in principle: nothing checks it | n/a (no data) | partly: link and unit checks cover neighbours, not synonyms | **Keep deferred**, low priority. Revive when a review finds two words for one concept a second time; the build then adds a list of concept words and one test. |
@@ -258,82 +326,118 @@ Do I agree with the working assumption "keep deferred, do not build" for Transit
 from "their charts already sit on other pages": the charts that exist cover most of the Transit page's tasks, but shape is a
 real gap, and the Cadence page's raw flux and flags are a real gap; both are blocked by hosted data and by "no new analysis"
 (shape), not by being already served. So they stay on a list with their conditions, not closed. For Mermaid and Tippy the
-answer is "drop", because an existing mechanism serves each.
+answer is "drop", because an existing mechanism serves each. This plan edits no plan other than 0008 (a dated note at its
+end) and its own.
 
 ## 5. What closes issue 9
 
 Checklist, in three groups.
 
-**Delivered by the build PR that follows this plan** (one PR, separate commits):
-- [ ] The interval judge and its tests (written first, each seen red), added beside the unchanged median judge.
-- [ ] The re-time of the three pages, 11 loads each, recorded in `plans/run_log.csv` and `plans/dashboard_retime_0052.csv`,
-      with a verdict per page and the recorded decision (PASS, or the owner's choice of A, B or C on a FAIL or INDETERMINATE).
-- [ ] A dated revision at the end of `plans/0008-dashboard.md` resolving the four contradictions above, and closing the Mermaid
-      and Tippy rows as dropped. The two original tables are not rewritten.
-- [ ] A dated note at the end of `plans/0049-sector-scale.md` ("Done when", item 4) saying the dashboard hierarchy view of the
-      sector moves to #85 if the owner accepts the close-out below.
-- [ ] `README.md` re-rendered from `README.qmd`: this plan adds a file to `plans/`, which changes the project-structure count
-      (the tree line `plans/  (337 files)`, `README.md` line 199; `tests/testthat/test-readme-structure.R` fails against a
-      stale count, CHANGELOG entry of 2026-12-12). The commit that adds this plan alone does NOT fix it; the build commit does.
-- [ ] `VERSION` raised by the repository's rule (patch for tests and docs); `CHANGELOG.md` entry.
+**Delivered by the build PR that follows this plan** (one PR, separate commits; the review's scope, nothing more):
+- [ ] The interval judge, the wrapper and the table builder, with their tests (written first, each seen red on planted arrays),
+      added beside the unchanged median judge and harness.
+- [ ] The re-time of the three pages by the rule above, recorded in `plans/run_log.csv`, `plans/dashboard_retime_0052_attempts.csv`
+      and `plans/dashboard_retime_0052.csv`, with a verdict per page; on a final FAIL or INDETERMINATE the options are listed as
+      an owner decision and the build stops there.
+- [ ] A dated revision at the end of `plans/0008-dashboard.md` saying the four components marked both "use" and "deferred" are
+      not in the code, and which verdict stands for each. The two original tables are not rewritten.
+- [ ] The "Results" section of this plan.
+- [ ] `VERSION` raised by the repository's rule (patch for tests and docs); `CHANGELOG.md` entry; `README.md` version line and
+      project-structure counts edited by hand to match `git ls-files` (the README render currently fails on a missing package),
+      because `tests/testthat/test-readme-structure.R` fails against a stale count.
 
-**Waits on the whole-sector run (plan 0049, issue 85):**
+**Waits on the whole-sector run (plan 0049, issue 85)** (nothing is written into plan 0049 or issue 85 by this build):
 - [ ] The sector index read inside the 2 s one-star target (plan 0049, item 3, readings at gates B and C).
 - [ ] The sector-across-stars view over the whole sector (today the Sector page shows the 1,000-star sample).
 
 **Only the owner can decide:**
-- [ ] The 2 s decision if the Star page is FAIL or INDETERMINATE (options A, B, C).
+- [ ] The 2 s decision if the Star page ends as FAIL or INDETERMINATE (options A, B, C).
 - [ ] A charter line for the control star's other sectors, or for a second sector run (section 3), else star-across-sectors
       stays deferred.
-- [ ] Whether Transit, Cadence, the nomenclature check and the quality-bit badges stay on a list, or are dropped.
-- [ ] The explicit "close" verb on issue 9.
-
-**Proposal.** Close issue 9 after the build PR is merged and the timing decision is recorded, moving the sector-dependent
-part to issue 85 and opening one new issue, "Star across sectors and the deferred pages", that holds the star-across-sectors
-page (blocked on an owner decision), Transit, Cadence, the nomenclature check and the quality-bit badges, each with its revive
-condition. Judgement: the issue's own order of work ends at "build", every remaining item either waits on a run that is
-already planned elsewhere or needs a decision that is not the dashboard's, and a long-open issue that waits on a run of tens
-of hours hides finished work; the data that would settle it is the owner's preference for one issue or two. If the owner
-prefers to keep it open, the alternative is to keep issue 9 open as the home of the sector-dependent view only, and say so
-in its first line.
+- [ ] Whether Transit, Cadence, Schema, Exceptions, hosting, the nomenclature check and the quality-bit badges stay on a list,
+      or are dropped.
+- [ ] Whether the Signal level should gain BLS power and false-alarm probability.
+- [ ] What happens to issue 9 after the build is merged, including any move of its sector-dependent part to issue 85, and the
+      explicit "close" verb. This plan proposes no edit to issue 85 and no note in plan 0049.
 
 ## Open questions for the owner, with recommended answers
 
 1. Run the re-time now, before anything else? Recommended: yes; it is a few minutes on the laptop and it decides whether
-   anything on the Star page must change.
-2. Is the 2 s target a hard limit or a goal? Recommended: restate it as "median at or under 2 s, and the 93 % interval of the
-   median at or under 2.5 s" only if the first result is INDETERMINATE or a narrow FAIL; keep 2 s while it passes.
-3. If the Star page fails, A, B or C? Recommended: C within 2500 ms, A above it (section 2).
-4. Allow the control star's other-sector results to be shown? Recommended: no for now, because it adds no scoring value and
-   needs an HF upload; revisit when the Sector 110 scoring is recorded and the charter returns to the pipeline.
-5. Run a second sector? Recommended: not now; it is the precondition for any star-across-sectors page and is larger than
+   anything on the Star page must change. (It is the build that follows this plan.)
+2. If the Star page ends FAIL or INDETERMINATE, A, B or C? The target stays 2 s and nothing is accepted in advance; the
+   recommendation, labelled judgement, is written next to the numbers in "Results".
+3. Allow the control star's other-sector results to be shown (a build-time page from committed files, no upload)?
+   Recommended: no for now, because it adds no scoring value; revisit when the Sector 110 scoring is recorded and the charter
+   returns to the pipeline.
+4. Run a second sector? Recommended: not now; it is the precondition for any star-across-sectors page and is larger than
    plan 0049 by a factor the owner can ask for once stage A of plan 0049 has measured its cost.
-6. Drop Mermaid and Tippy from plan 0008, and keep Transit, Cadence, the nomenclature check and the quality-bit badges on a
-   list? Recommended: yes.
-7. Close issue 9 after the build, moving the sector view to issue 85 and the rest to one new issue? Recommended: yes
-   (section 5).
+5. Drop Mermaid and Tippy from plan 0008, and keep Transit, Cadence, Schema, Exceptions, hosting, the nomenclature check and
+   the quality-bit badges on a list? Recommended: yes.
+6. What to do with issue 9 afterwards (keep it open, split it, or close it)? That is yours; no recommendation is built into this
+   plan, and no issue is touched by it.
 
 ## Out of scope
 
 - Any change under `dashboard/`, any hosted file, any HF upload or write, any MAST fetch, any new search or statistic, any
-  workflow dispatch, publishing the dashboard, closing any issue.
+  workflow dispatch, publishing the dashboard, closing, commenting on or editing any issue, any edit to plan 0049, any new
+  dashboard page.
 - Protected files, which the build must not edit: `R/fetch.R`, `R/bin.R`, `R/confirm*.R`, `R/forecast*.R`, `R/signal_b.R`
   (its hash is held in `tests/testthat/helper-protected-files.R`), and the frozen records (`plans/forecast_s110*.csv` and the
   matching `.sha256` files, and the other frozen tables their tests guard).
 - The known gaps of the artifact's layout check (plan 0050, "Out of scope").
 
-## Tests the build must write first (each seen red before the code)
+## Tests the build must write first (each seen red for the stated reason, on planted arrays)
 
 | Test | Red because |
 |---|---|
-| `judgeInterval()` gives FAIL, PASS, INDETERMINATE on planted arrays, INDETERMINATE for a missing run that could change the side, and INDETERMINATE for fewer than 11 runs | the function does not exist |
-| the interval is the order statistics x(3) and x(9) for 11 runs, and x(6) and x(16) for 21, and their stated probabilities are computed by code (0.9346, 0.9734) | not written |
-| the harness writes the load average and core count, and an overloaded fixture gives INDETERMINATE | not written |
-| `plans/dashboard_retime_0052.csv` equals the harness JSON row for row | the table does not exist |
+| `judge_retime_interval()` gives FAIL, PASS and INDETERMINATE on planted arrays; INDETERMINATE (with a reason) for a missing, non-finite or non-numeric time, for the wrong number of times and for indices that need more runs than exist; the boundaries x(3) = 2000 (not FAIL) and x(9) = 2000 (PASS) | a stand-in returning one fixed verdict fails every test that expects another |
+| the interval is x(3), x(9) for 11 runs and x(6), x(16) for 21, and the stated probabilities 0.9346 and 0.9734 are computed by code | a stand-in with the wrong indices or probability |
+| the load guard refuses above 1.0 per core, accepts at 1.0, refuses an unreadable reading; three refusals give INDETERMINATE "machine busy"; the reading is a function argument and the real script has no bypass | a stand-in that always starts |
+| a non-empty `git status --porcelain -- dashboard` after the timing gives INDETERMINATE "source changed during timing" and the same output before the start refuses it | a stand-in that ignores it |
+| `plans/dashboard_retime_0052.csv` equals the recomputation from the committed `page:*` rows of `plans/run_log.csv` and the attempts file | a stand-in that returns a different table, and a planted changed row |
 | the existing `test-dashboard-timing.R` and `timing.test.mjs` still pass; `check_dashboard_timing_fresh.R` is STALE before the run and FRESH after | n/a (controls) |
 
 ## Cost and time tracking (repo rule)
 
-Every stage appends to `plans/run_log.csv`: the build and checks rows, the 33 `page:*` rows and the `plan0052,retime` row.
-The size of the rendered site is already recorded by the render step (`dashboard:site`); this plan adds no new file size to
-record beyond `plans/dashboard_retime_0052.csv`.
+Every stage appends to `plans/run_log.csv`: the build and checks rows, the `page:*` rows of every batch and the `plan0052`
+`retime` row of every invocation. The size of the rendered site is already recorded by the render step (`dashboard:site`); this
+plan adds no new file size to record beyond the two small tables above.
+
+## Review round 1 and decisions (2026-12-25)
+
+A reviewer read the first version of this plan (head 7072ac0) and returned "revise". Each finding was checked against the
+files before it was applied; all twelve held. One line per finding.
+
+- **F1 (changed).** Confirmed: `dashboard/_faq.md` lines 224 to 226 list sectors 6, 32 and 98 for the example star and
+  `dashboard/_models.md` lines 363 to 368 state its sector 6 search; both are written at build time (`scripts/build_dashboard.R`
+  lines 25 to 34) with no upload. R3 now holds ("a build-time page"); the deferral rests on R2 only; "needs an upload" is gone
+  from the question and from the design; the FAQ item is in the status and data tables.
+- **F2 (changed).** The rule of section 2 now fixes batch sizes (11 first, 21 repeat), the order statistics, the verdict per page,
+  the repeat's scope and precedence, the two-stage error bound with its assumptions (F9), the load guard (threshold 1.0 per core,
+  at most 3 attempts, 60 s apart, "machine busy"), the clean-tree guard and every outcome. No free choice is left to the run.
+- **F3 (changed).** The harness stays unchanged; the load reading and the guards are in a wrapper (`scripts/retime_dashboard.R`).
+  The text no longer says the harness writes the load average.
+- **F4 (changed).** The outcome-conditional restatement of the target is removed (old open question 2 and the "only if
+  INDETERMINATE or a narrow FAIL" band). The target stays 2 s. On a final FAIL or INDETERMINATE the build records it and stops;
+  the three options are an owner decision, the recommendation is written with the numbers and labelled judgement.
+- **F5 (changed).** Added to the deferred list with a verdict each: the Schema page, the Exceptions page (plan 0008 line 7; plan
+  0041 line 148) and issue 9's hosting line (the repository is public, the Pages API answers 404, so there is no Pages site).
+- **F6 (changed).** The clean-tree rule is in section 2: `git status --porcelain -- dashboard` empty before the render and checked
+  by the wrapper before the first load and after the last, else INDETERMINATE "source changed during timing"; "changes nothing
+  under `dashboard/`" is reworded "nothing in the hashed source set" (`dashboard/tests/` is outside it, `R/dashboard_staleness.R`
+  line 30); FRESH lasts only until the next dashboard change merges.
+- **F7 (changed).** The committed result table is recomputed by code from the committed `page:*` rows of `plans/run_log.csv`
+  (and the committed attempts file); the old test against a temporary JSON file is gone.
+- **F8 (changed).** "Four contradictions" everywhere (it said three in two places; the table has four rows).
+- **F9 (changed).** The runs of a page are back to back (`scripts/time_dashboard.mjs` lines 257 to 259), so independence is an
+  assumption; stated beside the bound, with "the interval is for the median load in that minute on that network".
+- **F10 (changed).** Tests are red on planted arrays against a fixed-verdict stand-in, not because a function is missing; the
+  interval script's exit codes are 0 PASS, 1 FAIL, 3 INDETERMINATE, 2 usage.
+- **F11 (changed).** No note in plan 0049 and no proposal to edit issue 85; closing issue 9 and moving anything is the owner's
+  decision afterwards and is listed as an owner step only.
+- **F12 (changed).** The Signal level reads "DONE, without BLS power and false-alarm probability" (`dashboard/catalogue.csv` has
+  no chart for either); MAST, CI, jsDelivr, Tippy, Mermaid and BLS are defined on first use.
+
+Scope of the build that follows (the reviewer's and the orchestrator's): the interval judge, the wrapper and their tests; the
+re-time and its recorded result; the dated revision at the end of plan 0008; this plan's own results section. No new dashboard
+page, no change to plan 0049.
