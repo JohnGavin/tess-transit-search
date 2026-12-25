@@ -848,8 +848,10 @@ without the untracked file computes INDETERMINATE with the reason class `private
 The first recording of this step, made before the number was read, was INDETERMINATE with the reason classes
 `limit_not_read` and `not_read` (commit f9310c9 in the history of this file).
 
-**What the owner still owes.** (1) A written GO or NO-GO for gate 0. (2) The dataset for the sector, created by the owner
-when stage A is to start. The Hugging Face plan is no longer owed: it is recorded above.
+**What the owner still owes.** (1) An explicit written GO or NO-GO for stage A, in the owner's own words. The owner has not
+written the words "GO for gate 0": the session took the gate 0 GO from the owner's message of 2026-12-24 ("keep going to clear all
+issues"), for step 1 only (see "Go for step 1" below); that message is not a GO for stage A. (2) The dataset for the sector,
+created by the owner when stage A is to start, and its name. The Hugging Face plan is no longer owed: it is recorded above.
 
 **Notes.** The lower scenario computed by code from the tables is 1,005.007 s a job; the plan's 1,005.03 s used the
 production detector's usable share rounded to 4 places. The difference is 0.02 s and the test allows 0.05 s. The pilot's
