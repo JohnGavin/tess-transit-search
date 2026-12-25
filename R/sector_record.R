@@ -53,20 +53,21 @@ sector_merge_job_pages <- function(texts) {
 }
 
 # Why a finished job's record says it left no log, from the record alone (no fetch): NA when it may have one. A job that is completed
-# with conclusion cancelled or skipped, or whose record lists steps and none of them ran (every step skipped or cancelled; no steps at
-# all is an empty list), is one a runner never ran: the log endpoint may answer with an error on every attempt, so it is not fetched.
-# A record without a `steps` field at all is unknown, not "no step ran".
+# with conclusion skipped, or whose record lists steps and none of them ran (empty list, or every step skipped or cancelled), is one a
+# runner never ran: the log endpoint may answer with an error on every attempt, so it is not fetched. The steps decide, not the
+# conclusion alone: a job cancelled after at least one step ran (a hand-cancelled run, a timeout) has a log and IS fetched. A record
+# without a `steps` field at all is unknown, not "no step ran", and is fetched.
 sector_no_log_reason <- function(j) {
   if (!identical(j$status, "completed")) {
     return(NA_character_)
   }
-  if ((j$conclusion %||% "") %in% c("cancelled", "skipped")) {
-    return(sprintf("the job record says it was %s, so it produced no log", j$conclusion))
+  if (identical(j$conclusion %||% "", "skipped")) {
+    return("the job record says it was skipped, so it produced no log")
   }
   if (is.list(j$steps)) {
     ran <- vapply(j$steps, function(s) !is.null(s$conclusion) && !s$conclusion %in% c("skipped", "cancelled"), logical(1))
     if (!any(ran)) {
-      return("the job record lists no step that ran, so it produced no log")
+      return(sprintf("the job record lists no step that ran (conclusion %s), so it produced no log", j$conclusion %||% "unknown"))
     }
   }
   NA_character_

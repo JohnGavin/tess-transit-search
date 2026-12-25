@@ -19,8 +19,8 @@
 # --out the default plans/ folder is used. A log is saved under a temporary name and renamed when complete, so a killed run leaves no
 # truncated log (a leftover *.part file is ignored and overwritten). A --save folder that already holds another run's id (run_id.txt) is
 # refused (exit 2, both ids named, nothing fetched or written). A finished shard job whose record says it produced no log (conclusion
-# cancelled or skipped, or no step that ran) is not fetched and is recorded as log_missing, its reason printed as a "log note" line; the
-# gate then cannot decide that job (INDETERMINATE, exit 3, unless a measured FAIL elsewhere outranks it).
+# skipped, or a steps list in which no step ran) is not fetched and is recorded as log_missing, its reason printed as a "log note" line;
+# a job cancelled after at least one step ran, or a record with no steps field, is fetched and read like any log. The gate then cannot decide that job (INDETERMINATE, exit 3, unless a measured FAIL elsewhere outranks it).
 # Exit codes: 0 PASS, 1 FAIL, 2 usage (or a table already exists, or a --save folder of another run), 3 INDETERMINATE (a job still running,
 # a log missing or rejected, a lost network past its cap, a log that could not be fetched and may be fetched later (a gh error other than
 # HTTP 410: the job and the error are named and nothing is written, so the stage can still be recorded; only an expired log, HTTP 410, or a
