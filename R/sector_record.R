@@ -12,6 +12,7 @@ SECTOR_RECORD_LOG_STAGE <- "sector-gate" # the `stage` column of the run-log row
 SECTOR_GATE_FIELDS <- c("stage", "part", "kind", "outcome", "reason_class", "value")
 SECTOR_JOBS_PER_PAGE <- 100L # the most jobs one page of the Actions API lists (its documented maximum)
 SECTOR_MAX_JOB_PAGES <- 20L # a run lists far fewer pages than this; more means the page argument was ignored
+SECTOR_RUN_ID_FILE <- "run_id.txt" # the file a saved run keeps its run id in (written by sector_fetch_run())
 # the committed tables the baseline, the hosted floor and the size projection are derived from (one home for these three paths)
 SECTOR_COMMITTED_TABLES <- c(pilot_verdict = "plans/actions_pilot_verdict.csv", pilot_shards = "plans/actions_pilot_shards.csv",
                              full_run = "plans/ccd_full_run.csv")
@@ -116,6 +117,7 @@ sector_gh_call <- function(args, gh_fn, tries, wait_s, sleep_fn = Sys.sleep) {
 sector_fetch_run <- function(run_id, repo, gh_fn, tries, wait_s, save_dir, sleep_fn = Sys.sleep) {
   dir.create(save_dir, recursive = TRUE, showWarnings = FALSE)
   unlink(list.files(save_dir, pattern = "^jobs_page[0-9]+[.]json$", full.names = TRUE))
+  writeLines(as.character(run_id), file.path(save_dir, SECTOR_RUN_ID_FILE)) # the id stays with the saved run (read by sector_run_read())
   fail <- function(r, failed = integer()) list(ok = FALSE, reason_class = r$reason_class, detail = r$detail, failed = failed)
   pages <- character()
   page <- 1L
@@ -157,10 +159,13 @@ sector_fetch_run <- function(run_id, repo, gh_fn, tries, wait_s, save_dir, sleep
                         gh_fn, tries, wait_s, sleep_fn)
     if (r$ok) {
       writeLines(r$out, f)
-    } else if (identical(r$reason_class, "network_cap")) {
-      return(fail(r, failed))
+    } else if (identical(r$reason_class, "log_gone")) {
+      failed <- c(failed, done$job[i]) # a log that is really gone (HTTP 410): recorded as missing
     } else {
-      failed <- c(failed, done$job[i])
+      # a lost network past the cap, an HTTP 500, a 404 just after completion, an auth error: a later run may still fetch it, so the
+      # fetch ends here (the caller exits 3 and writes nothing) and names the job and the gh error
+      r$detail <- sprintf("the log of job %d: %s", done$job[i], r$detail)
+      return(fail(r, failed))
     }
   }
   list(ok = TRUE, reason_class = "ok", detail = "", failed = failed)
@@ -171,7 +176,8 @@ sector_fetch_run <- function(run_id, repo, gh_fn, tries, wait_s, save_dir, sleep
 # A saved run (its job pages and logs) as the job table of R/sector_logs.R: one row per shard job of the run, with the job records
 # joined and a `read_state` per job: ok, job_running (not finished), log_missing (finished, no saved log) or log_rejected (the parser
 # refused the log: the other jobs are still read). Returns list(outcome = "OK" or "INDETERMINATE", reason_class, tab, running,
-# missing, rejected, detail); a run that cannot be read at all has no `tab`.
+# missing, rejected, detail); a run that cannot be read at all has no `tab`. `run_id` is the run's id; when it is NA the id the fetch saved
+# beside the logs (SECTOR_RUN_ID_FILE) is used, and NA when there is none. A run that lists no shard job is INDETERMINATE "no_shard_job".
 sector_run_read <- function(dir, label, job_list, run_id = NA_character_) {
   stop_with <- function(why) list(outcome = "INDETERMINATE", reason_class = why, tab = NULL, running = integer(), missing = integer(),
                                   rejected = integer(), detail = character())
@@ -187,6 +193,14 @@ sector_run_read <- function(dir, label, job_list, run_id = NA_character_) {
   }
   states <- sector_job_states(merged)
   shard <- states[!is.na(states$job), , drop = FALSE]
+  if (nrow(shard) == 0L) {
+    return(stop_with("no_shard_job")) # a preflight that failed, a matrix that never expanded: nothing to record
+  }
+  if (is.na(run_id)) {
+    id_file <- file.path(dir, SECTOR_RUN_ID_FILE)
+    run_id <- if (file.exists(id_file)) trimws(paste(readLines(id_file, warn = FALSE), collapse = " ")) else NA_character_
+    if (!nzchar(run_id %||% "")) run_id <- NA_character_
+  }
   records <- sector_job_records(merged)
   detail <- character()
   state <- stats::setNames(rep("ok", nrow(shard)), shard$job)
@@ -386,6 +400,9 @@ sector_record_args <- function(args, stages) {
   if (nrow(runs) > 0L && nrow(dirs) > 0L) {
     return(bad("--run and --from-dir cannot be mixed"))
   }
+  if (check && length(val("max-parallel")) > 0L) {
+    return(bad("--max-parallel is not allowed with --check: the check reads the cap from the committed gate table"))
+  }
   if (check && nrow(runs) > 0L) {
     return(bad("--check reads the committed tables and, with --from-dir, saved logs; it fetches nothing, so --run is not allowed"))
   }
@@ -458,8 +475,8 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
   job_list <- sector_job_list(inputs$selection, ctx$shard_size, ctx$cfg$sector_matrix_max_jobs, ctx$stages)
   stage_jobs <- job_list[job_list$stage == stage, , drop = FALSE]
   paths <- sector_record_paths(stage, ctx$out_dir, ctx$stages)
-  gate_of <- function(tab) {
-    sector_gate_record(stage, tab, job_list, inputs$selection, inputs$baseline, ctx$cfg, inputs$hosted, opts$max_parallel)
+  gate_of <- function(tab, max_parallel = opts$max_parallel) {
+    sector_gate_record(stage, tab, job_list, inputs$selection, inputs$baseline, ctx$cfg, inputs$hosted, max_parallel)
   }
   show <- function(g) {
     j <- g$table[g$table$kind == "judged", c("part", "outcome", "reason_class")]
@@ -482,8 +499,9 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
       } else {
         reads[[i]] <- sector_run_read(r$dir, r$label, stage_jobs)
       }
-      if (identical(reads[[i]]$reason_class, "jobs_missing") || identical(reads[[i]]$reason_class, "jobs_unreadable")) {
-        return(list(stop = done(3L, "INDETERMINATE", reads[[i]]$reason_class, paste0("the run of label ", r$label, " has no readable job page"))))
+      if (reads[[i]]$reason_class %in% c("jobs_missing", "jobs_unreadable", "no_shard_job")) {
+        why <- if (identical(reads[[i]]$reason_class, "no_shard_job")) " lists no shard job" else " has no readable job page"
+        return(list(stop = done(3L, "INDETERMINATE", reads[[i]]$reason_class, paste0("the run of label ", r$label, why, " (", reads[[i]]$reason_class, ")"))))
       }
     }
     list(reads = reads)
@@ -495,7 +513,11 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
     }
     committed <- utils::read.csv(paths[["jobs"]], stringsAsFactors = FALSE)
     tab <- committed[, setdiff(names(committed), "stage"), drop = FALSE]
-    g <- gate_of(tab)
+    # the cap that was typed as the dispatch's input is the committed gate table's own row (none: NA), never retyped here
+    committed_gate <- utils::read.csv(paths[["gate"]], stringsAsFactors = FALSE, colClasses = "character")
+    cap_text <- committed_gate$value[committed_gate$part %in% "max_parallel_input"]
+    cap <- if (length(cap_text) == 1L) pilot_whole_number(cap_text) else NA_integer_
+    g <- gate_of(tab, cap)
     show(g)
     same_gate <- identical(sector_csv_lines(g$table), readLines(paths[["gate"]], warn = FALSE))
     same_jobs <- TRUE
@@ -547,4 +569,14 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
     cat("wrote ", paste(basename(paths), collapse = " and "), " and the run log rows\n", sep = "")
   }
   list(exit = sector_exit_code(g$outcome), outcome = g$outcome, reason_class = g$reason_class, message = "")
+}
+
+# sector_record_main() with an unexpected error turned into exit 3 (INDETERMINATE, as scripts/record_sector_step0.R does) and never the
+# gate-FAIL code 1: the error text is printed, not swallowed.
+sector_record_run <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys.time()) {
+  tryCatch(sector_record_main(opts, ctx, gh_fn, sleep_fn, now), error = function(e) {
+    msg <- gsub("\\s+", " ", conditionMessage(e))
+    message("record_sector_gate.R: unexpected error, nothing is judged: ", msg)
+    list(exit = 3L, outcome = "INDETERMINATE", reason_class = "unexpected_error", message = msg)
+  })
 }

@@ -81,13 +81,18 @@ sector_card_lines <- function(cfg, sector, shard_size, layers, records) {
 }
 
 # Write the card to `path` after the same check the other cards pass (no local path, user name or email). Nothing is written when the
-# check fails. Returns the path.
+# check fails, and an error when the folder cannot be made or the file cannot be written. Returns the path.
 sector_card_write <- function(path, lines) {
   tmp <- tempfile(fileext = ".md")
   on.exit(unlink(tmp), add = TRUE)
   writeLines(lines, tmp)
   assert_clean_text_file(tmp)
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  file.copy(tmp, path, overwrite = TRUE)
+  if (!dir.exists(dirname(path))) {
+    cli::cli_abort(c("x" = "The folder {.path {dirname(path)}} for the card cannot be created.", "i" = "No card was written."))
+  }
+  if (!isTRUE(file.copy(tmp, path, overwrite = TRUE))) {
+    cli::cli_abort(c("x" = "The card {.file {basename(path)}} cannot be written to {.path {dirname(path)}}.", "i" = "No card was written."))
+  }
   path
 }
