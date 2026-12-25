@@ -803,6 +803,25 @@ test_that("a job record with no steps field at all is not taken for a job withou
   expect_true(file.exists(file.path(dir, "shard-7.log")))
 })
 
+test_that("a job cancelled after its steps ran is fetched and read like any fetched log; only a job with no step that ran is not", {
+  jobs <- rec_edit_job(rec_run_jobs(), 7L, function(j) { # a hand-cancelled run or a timeout: the earlier steps ran, the last was cancelled
+    j$conclusion <- "cancelled"
+    n <- length(j$steps)
+    j$steps <- lapply(seq_len(n), function(i) { j$steps[[i]]$conclusion <- if (i == n) "cancelled" else "success"; j$steps[[i]] })
+    j
+  })
+  calls <- new.env()
+  gh <- rec_fake_gh(jobs, function(j) rec_log_lines(j), calls)
+  dir <- file.path(withr::local_tempdir(), "run")
+  expect_true(sector_fetch_run("123", "o/r", gh, tries = 1L, wait_s = 0, save_dir = dir, sleep_fn = function(s) NULL)$ok)
+  expect_true(any(grepl("jobs/5007/logs", calls$n)))
+  expect_true(file.exists(file.path(dir, "shard-7.log")))
+  read <- rec_read(dir)
+  expect_false(7L %in% read$missing)
+  expect_identical(read$tab$read_state[read$tab$job == 7L], read$tab$read_state[read$tab$job == 6L])
+  expect_false(grepl("job 7:", paste(read$detail, collapse = " "), fixed = TRUE))
+})
+
 test_that("a dispatch with jobs that never produced a log is recorded with exit 3 and the gate INDETERMINATE", {
   s <- rec_main_setup()
   gh <- rec_fake_gh(rec_no_log_jobs(), function(j) rec_log_lines(j))
