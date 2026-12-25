@@ -393,6 +393,51 @@ rec_main <- function(s, extra = character(), ...) {
   sector_record_main(opts, rec_ctx(s$out), gh_fn = function(args) stop("no network in a test"), now = as.POSIXct("2026-12-25 20:00:00", tz = "UTC"), ...)
 }
 
+test_that("a label or a run id given twice is a usage error naming it; distinct labels stay accepted", {
+  st <- CONFIG_SECTOR$sector_stage_keys
+  same_label <- sector_record_args(c("--stage=one_detector", "--run=1:one-detector-1", "--run=2:one-detector-1"), st)
+  expect_match(same_label$usage_error, "one-detector-1", fixed = TRUE)
+  same_dir_label <- sector_record_args(c("--stage=one_detector", "--from-dir=/x:a-1", "--from-dir=/y:a-1"), st)
+  expect_match(same_dir_label$usage_error, "a-1", fixed = TRUE)
+  same_id <- sector_record_args(c("--stage=one_detector", "--run=7:a-1", "--run=7:a-2"), st)
+  expect_match(same_id$usage_error, "7", fixed = TRUE)
+  expect_null(sector_record_args(c("--stage=one_detector", "--run=1:a-1", "--run=2:a-1-r1"), st)$usage_error)
+  s <- rec_main_setup()
+  opts <- sector_record_args(c("--stage=one_detector", "--from-dir=/x:a-1", "--from-dir=/y:a-1"), st)
+  expect_identical(sector_record_main(opts, rec_ctx(s$out), gh_fn = function(args) stop("no network in a test"))$exit, 2L)
+})
+
+test_that("a label the run log already holds refuses the whole recording: no row, no table, and the message is true", {
+  s <- rec_main_setup()
+  d1 <- file.path(s$out, "d1")
+  d2 <- file.path(s$out, "d2")
+  rec_make_dir(d1)
+  rec_make_dir(d2)
+  ctx <- rec_ctx(s$out)
+  # the run log already holds the label "a-1"
+  append_run_log(run_log_row(SECTOR_RECORD_LOG_STAGE, "a-1", "setup", 10L, 5L, 1, timestamp_utc = "2026-12-24T00:00:00Z", git_sha = "old"),
+                 ctx$run_log_csv, ctx$data_dir)
+  before <- unname(tools::md5sum(ctx$run_log_csv))
+  opts <- sector_record_args(c("--stage=one_detector", paste0("--from-dir=", d1, ":one-detector-1"), paste0("--from-dir=", d2, ":a-1")),
+                             CONFIG_SECTOR$sector_stage_keys)
+  res <- sector_record_main(opts, ctx, gh_fn = function(args) stop("no network in a test"), now = as.POSIXct("2026-12-25 20:00:00", tz = "UTC"))
+  expect_identical(res$exit, 2L)
+  expect_identical(res$reason_class, "run_log_refused")
+  expect_identical(unname(tools::md5sum(ctx$run_log_csv)), before)
+  expect_false(any(file.exists(sector_record_paths("one_detector", ctx$out_dir, ctx$stages))))
+  expect_match(res$message, "nothing was written", fixed = TRUE)
+  # a recording of two new labels writes one set of rows per label
+  s2 <- rec_main_setup()
+  ctx2 <- rec_ctx(s2$out)
+  opts2 <- sector_record_args(c("--stage=one_detector", paste0("--from-dir=", d1, ":one-detector-1"), paste0("--from-dir=", d2, ":one-detector-2")),
+                              CONFIG_SECTOR$sector_stage_keys)
+  sector_record_main(opts2, ctx2, gh_fn = function(args) stop("no network in a test"), now = as.POSIXct("2026-12-25 20:00:00", tz = "UTC"))
+  rl <- utils::read.csv(ctx2$run_log_csv)
+  expect_identical(sort(unique(rl$run)), c("one-detector-1", "one-detector-2"))
+  expect_identical(as.vector(table(rl$run)), rep(7L, 2L))
+})
+
+
 test_that("a finished stage is recorded: two tables, the run log rows, the gate outcome and its exit code", {
   s <- rec_main_setup()
   rec_make_dir(s$dir)
