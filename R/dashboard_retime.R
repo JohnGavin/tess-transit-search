@@ -23,7 +23,7 @@ RETIME_ATTEMPT_COLUMNS <- c("utc", "kind", "pages", "attempt", "load1", "cores",
                             "load_after", "tree_after")
 RETIME_TABLE_COLUMNS <- c("utc", "kind", "batch", "page", "n", "limit_ms", "lo_index", "hi_index", "interval_probability",
                           "times_ms", "x_lo_ms", "median_ms", "x_hi_ms", "slowest_ms", "n_over_limit", "interval_verdict",
-                          "reason", "median_verdict", "source_hash", "load_before", "load_after", "cores", "tree_after")
+                          "reason", "median_verdict", "source_hash", "load_before", "load_after", "cores", "tree_after", "counts")
 
 # P(the interval x(lo) to x(hi) of n runs holds the true median) = 1 - 2 * P(Binomial(n, 0.5) <= lo - 1), with hi = n + 1 - lo.
 retime_interval_probability <- function(n, lo) {
@@ -199,9 +199,42 @@ retime_limits <- function(root = getwd()) {
   vapply(lim, function(p) as.numeric(p$limitMs), numeric(1))
 }
 
+# ---- the rule: one first batch per page, one repeat, and the repeat only after an INDETERMINATE first verdict -----------------------
+# `prior` holds the batches that already count (columns kind, page, interval_verdict). A batch is BEGUN when it started or when its
+# attempts gave up (a refused start is spent too: the rule counts three refusals as the page's INDETERMINATE verdict). This is the one
+# home of the rule: the wrapper asks it before any guard and retime_table() asks it to mark each batch as counting or not.
+retime_rule_allows <- function(kind, page, prior) {
+  if (!is.character(kind) || length(kind) != 1L || !kind %in% names(RETIME_BATCHES)) {
+    cli::cli_abort(c("x" = "The batch {.arg kind} must be one of {.val {names(RETIME_BATCHES)}}."))
+  }
+  no <- function(why) list(allowed = FALSE, reason = why)
+  mine <- prior[prior$page %in% page, , drop = FALSE]
+  if (identical(kind, "first")) {
+    if (any(mine$kind == "first")) {
+      return(no("a first batch of this page was already begun"))
+    }
+    return(list(allowed = TRUE, reason = ""))
+  }
+  first <- mine[mine$kind == "first", , drop = FALSE]
+  if (nrow(first) == 0L) {
+    return(no("there is no first batch of this page yet"))
+  }
+  if (!identical(as.character(first$interval_verdict[[1L]]), "INDETERMINATE")) {
+    return(no(sprintf("the first verdict of this page was %s, which is never re-run", first$interval_verdict[[1L]])))
+  }
+  if (any(mine$kind == "repeat")) {
+    return(no("the one repeat of this page was already used"))
+  }
+  list(allowed = TRUE, reason = "")
+}
+
 # ---- the attempts file and the result table ------------------------------------------------------------------------------------
 retime_read_attempts <- function(path) {
   utils::read.csv(path, colClasses = "character", na.strings = character())
+}
+
+retime_empty_attempts <- function() {
+  as.data.frame(stats::setNames(rep(list(character()), length(RETIME_ATTEMPT_COLUMNS)), RETIME_ATTEMPT_COLUMNS), stringsAsFactors = FALSE)
 }
 
 # One row per attempt for the committed attempts file (all text, so it reads back exactly). `attempts` is the data frame
@@ -224,7 +257,8 @@ retime_batch_label <- function(run) sub("-r[0-9]+$", "", run)
 # The committed result table, recomputed. One row per page and batch of the attempts file: from the page:* rows of the run log
 # for a started batch, or an INDETERMINATE row with its reason for a start that never happened (machine busy after the last
 # attempt, a dirty tree before the start, or a harness that wrote no timing). Older batches of the run log are not listed in the
-# attempts file and never enter.
+# attempts file and never enter. A DISALLOWED row (a request the rule refused) is not a batch and gives no row. The last column,
+# counts, says whether the batch is one the rule allows ("yes") or one beyond it ("no: <why>", still listed with its own times).
 retime_table <- function(run_log, attempts, limits) {
   fmt <- function(x) ifelse(is.na(x), "", format(x, trim = TRUE, scientific = FALSE))
   empty <- function(utc, kind, batch, page, reason, tree_after = "", load_before = "", cores = "", load_after = "") {
@@ -245,6 +279,9 @@ retime_table <- function(run_log, attempts, limits) {
   for (i in seq_len(nrow(attempts))) {
     a <- attempts[i, ]
     pages <- strsplit(a$pages, ";", fixed = TRUE)[[1]]
+    if (a$decision == "DISALLOWED") {   # the rule refused the request: logged, but not a batch and not a result
+      next
+    }
     if (a$decision == "REFUSED") {
       final <- a$attempt %in% c("0", as.character(RETIME_MAX_ATTEMPTS))
       if (final) {
@@ -263,9 +300,13 @@ retime_table <- function(run_log, attempts, limits) {
       next
     }
     in_batch <- rows_log[rows_log$batch == a$batch, , drop = FALSE]
-    found <- sub("^page:", "", unique(as.character(in_batch$step)))
-    for (p in RETIME_PAGES[RETIME_PAGES %in% found]) {
+    for (p in RETIME_PAGES[RETIME_PAGES %in% pages]) {
       d <- in_batch[in_batch$step == paste0("page:", p), , drop = FALSE]
+      if (nrow(d) == 0L) {
+        rows[[length(rows) + 1L]] <- empty(a$utc, a$kind, a$batch, p, "the batch is listed but its runs are not in the run log",
+                                           tree_after = a$tree_after, load_before = a$load1, cores = a$cores, load_after = a$load_after)
+        next
+      }
       d <- d[order(as.integer(sub("^.*-r", "", d$run))), , drop = FALSE]
       times <- round(as.numeric(d$seconds_sum) * 1000)
       lim <- limit_of(p)
@@ -294,5 +335,18 @@ retime_table <- function(run_log, attempts, limits) {
   }
   out <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
   rownames(out) <- NULL
+  # In file order, each batch is asked of the rule against the batches that already count: one beyond what the rule allows stays in
+  # the table with its own times, marked "no: <why>", so the table cannot be improved by an extra run.
+  keys <- c("kind", "page", "interval_verdict")
+  counting <- out[0L, keys]
+  out$counts <- vapply(seq_len(nrow(out)), function(i) {
+    r <- retime_rule_allows(out$kind[i], out$page[i], counting)
+    if (r$allowed) {
+      counting <<- rbind(counting, out[i, keys])
+      "yes"
+    } else {
+      paste0("no: ", r$reason)
+    }
+  }, character(1))
   out[, RETIME_TABLE_COLUMNS]
 }
