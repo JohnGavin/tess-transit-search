@@ -4,6 +4,9 @@
 #   Rscript --vanilla scripts/retime_dashboard.R --kind first               11 cold loads of sector, star and signal (once)
 #   Rscript --vanilla scripts/retime_dashboard.R --kind repeat --page star  21 fresh cold loads of that one page (allowed once,
 #                                                                           only for a page whose first verdict is INDETERMINATE)
+#   Rscript --vanilla scripts/retime_dashboard.R --kind further --page sector   the ONE owner-allowed further batch (21 cold loads),
+#                                                                           allowed only while plans/dashboard_retime_0052_allowances.csv
+#                                                                           holds the dated row for that page (plan 0052, 2026-12-25)
 # Run inside the project's nix shell, after `Rscript --vanilla scripts/build_dashboard.R` rendered dashboard/_site, and in the
 # foreground. The batch size, the order statistics, the load threshold (1.0 per core), the 3 attempts and the 60 s wait are
 # fixed in R/dashboard_retime.R: there is no option and no environment variable that changes or skips a guard.
@@ -19,7 +22,7 @@
 args <- commandArgs(trailingOnly = TRUE)
 usage <- function(msg) {
   message("retime_dashboard.R: ", msg)
-  message("usage: retime_dashboard.R --kind first | --kind repeat --page <sector|star|signal>")
+  message("usage: retime_dashboard.R --kind first | --kind repeat --page <sector|star|signal> | --kind further --page <page>")
   quit(status = 2)
 }
 kind <- NA_character_
@@ -33,9 +36,11 @@ while (i <= length(args)) {
     usage(paste("unknown or incomplete argument", args[[i]]))
   }
 }
-if (is.na(kind) || !kind %in% c("first", "repeat")) usage("--kind must be first or repeat")
+if (is.na(kind) || !kind %in% c("first", "repeat", "further")) usage("--kind must be first, repeat or further")
 if (kind == "first" && !is.na(page)) usage("a first batch times all three pages; --page belongs to a repeat")
-if (kind == "repeat" && (is.na(page) || !page %in% c("sector", "star", "signal"))) usage("a repeat names its page: sector, star or signal")
+if (kind %in% c("repeat", "further") && (is.na(page) || !page %in% c("sector", "star", "signal"))) {
+  usage("a repeat or a further batch names its page: sector, star or signal")
+}
 
 # Everything after the arguments runs in main(): an error nobody expected exits 3 with its message, never the 1 that means "a page FAIL".
 main <- function() {
@@ -50,6 +55,8 @@ main <- function() {
   for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 
   attempts_csv <- file.path("plans", "dashboard_retime_0052_attempts.csv")
+  # The owner's allowance for one further batch is a committed, dated row, read here and nowhere else (an absent file allows nothing).
+  allowances <- retime_read_allowances(file.path("plans", "dashboard_retime_0052_allowances.csv"))
   now_utc <- function() format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   append_attempts <- function(rows) {
     utils::write.table(rows, attempts_csv, sep = ",", row.names = FALSE, col.names = !file.exists(attempts_csv), append = file.exists(attempts_csv),
@@ -60,8 +67,8 @@ main <- function() {
   limits <- retime_limits(root)
   utc <- now_utc()
   finish <- function() {
-    tab <- retime_table(read_run_log(CONFIG$run_log_csv), retime_read_attempts(attempts_csv), limits)
-    mine <- tab[tab$utc == utc & tab$kind == kind & tab$page %in% pages, , drop = FALSE]
+    tab <- retime_table(read_run_log(CONFIG$run_log_csv), retime_read_attempts(attempts_csv), limits, allowances)
+    mine <-tab[tab$utc == utc & tab$kind == kind & tab$page %in% pages, , drop = FALSE]
     for (k in seq_len(nrow(mine))) {
       cat(sprintf("%-7s %-13s %s (n %s, x_lo %s, median %s, x_hi %s, limit %s; median rule %s)\n", mine$page[k], mine$interval_verdict[k],
                   mine$reason[k], mine$n[k], mine$x_lo_ms[k], mine$median_ms[k], mine$x_hi_ms[k], mine$limit_ms[k], mine$median_verdict[k]))
@@ -74,9 +81,9 @@ main <- function() {
 
   # (0) the rule, asked before any guard: the batches that already count come from the committed files, recomputed
   prior <- if (file.exists(attempts_csv)) retime_read_attempts(attempts_csv) else retime_empty_attempts()
-  before_table <- retime_table(read_run_log(CONFIG$run_log_csv), prior, limits)
-  counting <- before_table[before_table$counts == "yes", , drop = FALSE]
-  asked <- lapply(pages, function(p) retime_rule_allows(kind, p, counting))
+  before_table <- retime_table(read_run_log(CONFIG$run_log_csv), prior, limits, allowances)
+  counting <- before_table[startsWith(before_table$counts, "yes"), , drop = FALSE]
+  asked <- lapply(pages, function(p) retime_rule_allows(kind, p, counting, allowances))
   not_allowed <- !vapply(asked, function(r) r$allowed, logical(1))
   if (any(not_allowed)) {
     why <- paste(sprintf("%s: %s", pages[not_allowed], vapply(asked[not_allowed], function(r) r$reason, character(1))), collapse = "; ")

@@ -14,8 +14,13 @@
 RETIME_PAGES <- c("sector", "star", "signal")
 RETIME_BATCHES <- list(
   first = list(n = 11L, lo = 3L, hi = 9L),         # 11 cold loads per page, all three pages
-  `repeat` = list(n = 21L, lo = 6L, hi = 16L)      # 21 fresh cold loads of one page, allowed once
+  `repeat` = list(n = 21L, lo = 6L, hi = 16L),     # 21 fresh cold loads of one page, allowed once
+  # One owner-allowed further batch of one page (plan 0052, "Owner decisions and one further Sector timing", 2026-12-25): the size and
+  # order statistics of the repeat. It runs only when a committed allowance row names its page (retime_rule_allows()).
+  further = list(n = 21L, lo = 6L, hi = 16L)
 )
+RETIME_ALLOWANCE_COLUMNS <- c("page", "kind", "date", "authority")
+RETIME_FURTHER_COUNTS <- "yes: owner-allowed further attempt"
 RETIME_LOAD_MAX_PER_CORE <- 1.0   # judgement (plan 0052): refuse to start when the 1-minute load average per core is above this
 RETIME_MAX_ATTEMPTS <- 3L         # attempts to start one batch
 RETIME_WAIT_SECONDS <- 60         # between attempts
@@ -203,12 +208,24 @@ retime_limits <- function(root = getwd()) {
 # `prior` holds the batches that already count (columns kind, page, interval_verdict). A batch is BEGUN when it started or when its
 # attempts gave up (a refused start is spent too: the rule counts three refusals as the page's INDETERMINATE verdict). This is the one
 # home of the rule: the wrapper asks it before any guard and retime_table() asks it to mark each batch as counting or not.
-retime_rule_allows <- function(kind, page, prior) {
+retime_rule_allows <- function(kind, page, prior, allowances = NULL) {
   if (!is.character(kind) || length(kind) != 1L || !kind %in% names(RETIME_BATCHES)) {
     cli::cli_abort(c("x" = "The batch {.arg kind} must be one of {.val {names(RETIME_BATCHES)}}."))
   }
   no <- function(why) list(allowed = FALSE, reason = why)
   mine <- prior[prior$page %in% page, , drop = FALSE]
+  if (identical(kind, "further")) {
+    # The owner's allowance is data: one committed row per page. A row for another page or kind allows nothing here, and the same row
+    # twice is still one allowance, so the batch is allowed once however many rows say so.
+    a <- retime_check_allowances(allowances)
+    if (!any(a$page %in% page & a$kind == "further")) {
+      return(no("there is no owner allowance in the committed allowance file for a further batch of this page"))
+    }
+    if (any(mine$kind == "further")) {
+      return(no("the one further batch of this page was already begun"))
+    }
+    return(list(allowed = TRUE, reason = ""))
+  }
   if (identical(kind, "first")) {
     if (any(mine$kind == "first")) {
       return(no("a first batch of this page was already begun"))
@@ -226,6 +243,30 @@ retime_rule_allows <- function(kind, page, prior) {
     return(no("the one repeat of this page was already used"))
   }
   list(allowed = TRUE, reason = "")
+}
+
+# ---- the owner's allowance: a committed, dated row -----------------------------------------------------------------------------------
+retime_empty_allowances <- function() {
+  as.data.frame(stats::setNames(rep(list(character()), length(RETIME_ALLOWANCE_COLUMNS)), RETIME_ALLOWANCE_COLUMNS), stringsAsFactors = FALSE)
+}
+
+# An absent file is no allowance. NULL is no allowance. Anything else must have the four columns, or it is an error: a malformed
+# allowance never quietly allows or quietly refuses.
+retime_check_allowances <- function(allowances) {
+  if (is.null(allowances)) {
+    return(retime_empty_allowances())
+  }
+  if (!is.data.frame(allowances) || !all(RETIME_ALLOWANCE_COLUMNS %in% names(allowances))) {
+    cli::cli_abort(c("x" = "An allowance table needs the columns {.val {RETIME_ALLOWANCE_COLUMNS}}."))
+  }
+  allowances
+}
+
+retime_read_allowances <- function(path) {
+  if (!file.exists(path)) {
+    return(retime_empty_allowances())
+  }
+  utils::read.csv(path, colClasses = "character", na.strings = character())
 }
 
 # ---- the attempts file and the result table ------------------------------------------------------------------------------------
@@ -258,8 +299,10 @@ retime_batch_label <- function(run) sub("-r[0-9]+$", "", run)
 # for a started batch, or an INDETERMINATE row with its reason for a start that never happened (machine busy after the last
 # attempt, a dirty tree before the start, or a harness that wrote no timing). Older batches of the run log are not listed in the
 # attempts file and never enter. A DISALLOWED row (a request the rule refused) is not a batch and gives no row. The last column,
-# counts, says whether the batch is one the rule allows ("yes") or one beyond it ("no: <why>", still listed with its own times).
-retime_table <- function(run_log, attempts, limits) {
+# counts, says whether the batch is one the rule allows ("yes"; "yes: owner-allowed further attempt" for the one further batch a
+# committed allowance row permits) or one beyond it ("no: <why>", still listed with its own times).
+retime_table <- function(run_log, attempts, limits, allowances = NULL) {
+  allowances <- retime_check_allowances(allowances)
   fmt <- function(x) ifelse(is.na(x), "", format(x, trim = TRUE, scientific = FALSE))
   empty <- function(utc, kind, batch, page, reason, tree_after = "", load_before = "", cores = "", load_after = "") {
     c(utc = utc, kind = kind, batch = batch, page = page, n = "0", limit_ms = "", lo_index = "", hi_index = "",
@@ -340,13 +383,32 @@ retime_table <- function(run_log, attempts, limits) {
   keys <- c("kind", "page", "interval_verdict")
   counting <- out[0L, keys]
   out$counts <- vapply(seq_len(nrow(out)), function(i) {
-    r <- retime_rule_allows(out$kind[i], out$page[i], counting)
+    r <- retime_rule_allows(out$kind[i], out$page[i], counting, allowances)
     if (r$allowed) {
       counting <<- rbind(counting, out[i, keys])
-      "yes"
+      if (identical(out$kind[i], "further")) RETIME_FURTHER_COUNTS else "yes"
     } else {
       paste0("no: ", r$reason)
     }
   }, character(1))
   out[, RETIME_TABLE_COLUMNS]
+}
+
+# The final verdict of each page: the interval verdict of the LAST batch that counts (counts starts with "yes"), so the owner-allowed
+# further batch, once begun, decides its page, and a batch that does not count never improves a page. A page with no counting batch
+# is INDETERMINATE (kind "").
+retime_final_verdicts <- function(table) {
+  pages <- RETIME_PAGES[RETIME_PAGES %in% table$page]
+  rows <- lapply(pages, function(p) {
+    d <- table[table$page == p & startsWith(table$counts, "yes"), , drop = FALSE]
+    if (nrow(d) == 0L) {
+      data.frame(page = p, kind = "", verdict = "INDETERMINATE", stringsAsFactors = FALSE)
+    } else {
+      data.frame(page = p, kind = d$kind[nrow(d)], verdict = d$interval_verdict[nrow(d)], stringsAsFactors = FALSE)
+    }
+  })
+  if (length(rows) == 0L) {
+    return(data.frame(page = character(), kind = character(), verdict = character(), stringsAsFactors = FALSE))
+  }
+  do.call(rbind, rows)
 }

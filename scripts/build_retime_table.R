@@ -29,7 +29,8 @@ main <- function() {
     cat("INDETERMINATE: missing input ", paste(needed[!file.exists(needed)], collapse = ", "), "\n", sep = "")
     quit(status = 3)
   }
-  fresh <- retime_table(read_run_log(CONFIG$run_log_csv), retime_read_attempts(attempts_csv), retime_limits(root))
+  fresh <- retime_table(read_run_log(CONFIG$run_log_csv), retime_read_attempts(attempts_csv), retime_limits(root),
+                        retime_read_allowances(file.path("plans", "dashboard_retime_0052_allowances.csv")))
   if ("--check" %in% args) {
     if (!file.exists(table_csv)) {
       cat("INDETERMINATE: no committed table at ", table_csv, "\n", sep = "")

@@ -196,7 +196,7 @@ tracked files below each folder.
     issues/  (6 files)
     models/  (1 file)
     nix/  (2 files)
-    plans/  (340 files)
+    plans/  (341 files)
     quiz/  (3 files)
     scripts/  (106 files)
     tests/  (259 files)
