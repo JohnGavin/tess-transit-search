@@ -107,3 +107,13 @@ test_that("a card that cannot be written is an error, not a printed success", {
   out <- file.path(withr::local_tempdir(), "dir", "README.md")
   expect_identical(sector_card_write(out, card()), out)
 })
+
+test_that("a card that cannot be copied to its place is an error naming the file, and nothing is left under the final name", {
+  skip_if(identical(Sys.info()[["effective_user"]], "root"), "root can write into a read-only folder")
+  dir <- withr::local_tempdir()
+  Sys.chmod(dir, "555")
+  withr::defer(Sys.chmod(dir, "755"))
+  out <- file.path(dir, "README.md")
+  expect_error(suppressWarnings(sector_card_write(out, card())), "cannot be written")
+  expect_false(file.exists(out))
+})
