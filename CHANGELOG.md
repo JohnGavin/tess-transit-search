@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-25 (a recorder for the sector gates and the dataset card text; refs GitHub #85)
+
+### Completed
+- `scripts/record_sector_gate.R` with `R/sector_record.R`: records the one-detector gate of the whole-sector run (plan 0049) from a dispatch's job records and job logs. It fetches read-only with `gh` (a lost network is waited out and retried, past `CONFIG_SECTOR$sector_gate_gh_tries` it exits 3) or reads a saved folder, parses with `R/sector_logs.R`, judges with `R/sector_verdict.R` and writes `plans/sector_one_detector_jobs.csv` and `plans/sector_one_detector_gate.csv` plus run-log rows. Exit codes 0 PASS, 1 FAIL, 2 usage, 3 INDETERMINATE (a job still running, a log missing or rejected, a lost network, a committed table unreadable). `--check` recomputes and compares. It refuses to overwrite a table and writes nothing while a job runs.
+- `sector_chunk_reading()` now combines `sector_chunk_results()`, which returns its seven parts for the recorder (same result).
+- The gate table also reports, not judged, the start-up without the wait for the cap on jobs at once (item 7 counts that wait as the plan words it) and the cap typed as the dispatch input.
+- `R/sector_card.R` and `scripts/write_sector_card.R`: the text of the dataset card (licence and citation wording of the prototype card, stage table from the recorded tables, no detection claim). Writes a local file only; nothing is uploaded and the workflow is unchanged.
+- Tests first, seen red for the stated reason (error=39, missing functions), then green (`sector-record|sector-card`). A planted test covers a page argument that was ignored (every page full): found on the live run, where an unquoted `&` in the `gh` call ran in a shell.
+- Read-only look at run 51820618795: the parser took the real logs of the 10 finished shard jobs without a change; the preflight passed; no private number is in the logs read.
+- `plans/0049-sector-scale.md`: one dated section appended (run started, the three owner decisions, the cap of 10 which supersedes "cap still open").
+- `VERSION` 0.1.34 to 0.1.36 (patch; 0.1.35 is claimed by another open PR). `README.md` version line and project-structure counts edited by hand (the README render fails on a missing package).
+
 ## 2026-12-25 (the sector run's dataset is named; refs GitHub #85)
 
 ### Completed

@@ -894,3 +894,34 @@ above asked for. Nothing was started by this change: no workflow was dispatched,
 written on Hugging Face, and no token was used. "Not yet run" above still holds for all three stages. The sector run writes no dataset card
 (`README.md`) to the new dataset: the card writer, `shard_write_top_level()`, is called only by `scripts/finalise_shards.R`, and neither the
 workflow nor `scripts/sector_shard.R` calls it; whether and how the dataset gets a card, and a licence, is open.
+
+## Run started: the one-detector stage (2026-12-25)
+
+The one-detector stage was started on 2026-12-25 as GitHub Actions run 51820618795 of the workflow `sector-run`, from `main` at commit
+eef3769 (`VERSION` 0.1.34): stage `one_detector`, chunk 1, label `one-detector-1`, the 110 shard jobs of the smallest detector, with the cap
+on the jobs at once typed as the run input `max_parallel`: 10. Its preflight job passed (the guard PASS, the Nix cache key a hit) and the
+shard jobs followed. Nothing in the plan above is changed by this section; where it differs from an earlier section, this one supersedes it.
+
+**Owner decisions of 2026-12-25**, in his words, recorded here before any result of the run is read:
+
+- All three stages are approved. Asked whether his earlier message was the go-ahead for the one-detector stage only, the owner wrote "go ahead
+  with all stages." Each stage still ends in its gate, and the next stage starts only on a gate PASS. The storage decision is unchanged: free
+  public storage is accepted for the one-detector and the one-camera stages, and the storage for the rest-of-sector stage is decided at the
+  one-camera gate from the measured bytes per star against the ceiling in `CONFIG_SECTOR`.
+- The cap on the jobs at once, which "Dataset created and named" above left open: the owner chose "A round number unrelated to your limit, 10."
+  It is typed as the run input for every dispatch of this run, and it is a public number. The account's own limit, the reserve and the usable
+  count stay out of this repository, as decided on 2026-12-24 (item 10).
+- The start command was refused once by a local safety check (a false positive) and was run with the owner's permission on 2026-12-25.
+
+**What is written before the results.** The results are recorded by `scripts/record_sector_gate.R` (`R/sector_record.R`) in a later commit: it
+reads the dispatch's job records and job logs with read-only `gh` calls, parses them with `R/sector_logs.R`, judges them with
+`R/sector_verdict.R` and writes `plans/sector_one_detector_jobs.csv` and `plans/sector_one_detector_gate.csv`, plus the run log rows. Nothing in
+those tables is typed. One consequence of the cap is stated now, so it is not found after the fact: a job that waits for the cap counts that wait
+as "wait for a runner" in item 7, because the plan defines the start-up as the time from the job's creation to the end of the shell build. With 110
+jobs and a cap of 10 the later jobs wait for the earlier ones, so item 7 may read FAIL for a reason that is the cap and not the Nix start. The
+rule is applied as written. The recorder also reports, not judged, the median of the restore and shell build steps alone and its share of the
+median job, so the owner can see the Nix start without the wait for the cap.
+
+**The dataset card.** The sector run still writes no `README.md`. The text of a card (the prototype's licence and citation wording, what the
+folders are, the stage table read from the recorded tables) is built by `R/sector_card.R` and written to a local folder by
+`scripts/write_sector_card.R`; it uploads nothing. Whether and when the one file is uploaded is the owner's decision.
