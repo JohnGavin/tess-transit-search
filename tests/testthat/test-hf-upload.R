@@ -105,6 +105,20 @@ test_that("whoami runs even when HF_TOKEN is set; an invalid credential is exit 
   expect_gte(sum(calls(fake) == "auth whoami"), 2L)
 })
 
+test_that("a failed whoami with a prefix and append mode exits 3 before any Hub request or upload", {
+  fake <- fake_hf()
+  stage <- new_stage()
+  # the failed whoami exits 3 before the Hub is asked and before any upload
+  env <- c(FAKE_WHOAMI_RC = "1", APPLY = "1",
+           ASTRO_HF_PREFIX = "sector/s0098/a1/cam1-ccd1", ASTRO_HF_APPEND = "1", ASTRO_HF_EXCLUDE_MANIFEST = "1")
+  r <- run_upload(stage, fake, env = env)
+  expect_identical(r$status, 3L)
+  expect_match(r$stderr, "INDETERMINATE")
+  expect_identical(calls(fake), "auth whoami")
+  expect_false(any(grepl("^upload", calls(fake))))
+  expect_false(file.exists(paste0(fake$log, ".curl"))) # not even the Hub listing was asked
+})
+
 test_that("no hf CLI is exit 3 (never 0)", {
   fake <- fake_hf()
   r <- run_upload(new_stage(), fake, with_hf = FALSE)

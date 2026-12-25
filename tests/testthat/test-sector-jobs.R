@@ -223,11 +223,35 @@ guard <- function(cfg = s1_cfg_with_repo(), label = "a1", used = character(), mo
   sector_guard_check(cfg, 98L, label, used, s1_all_configs(), file.path(project_root, c("R", "scripts")), mode = mode, hub_fn = hub_fn)
 }
 
-test_that("the sector dataset name is one config value, empty now", {
+test_that("the sector dataset name is one config value: one owner/name string, set on 2026-12-25 by the owner", {
   expect_true("sector_hf_repo" %in% names(CONFIG_SECTOR))
-  expect_identical(CONFIG_SECTOR$sector_hf_repo, "")
+  repo <- CONFIG_SECTOR$sector_hf_repo
+  expect_true(is.character(repo) && length(repo) == 1L && !is.na(repo))
+  expect_match(repo, "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+  expect_identical(repo, "JohnGavin/tess-sector98-search") # the dataset the owner created and named
   src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
-  expect_length(grep("sector_hf_repo", src), 1L) # one line holds it, so there is one place to fill in
+  expect_length(grep("sector_hf_repo", src), 1L) # one line holds it, so there is one place to change
+  # the name appears in no other tracked R, script or workflow file: config.R is its one home
+  files <- c(list.files(file.path(project_root, c("R", "scripts", ".github/workflows")), full.names = TRUE, recursive = TRUE))
+  hits <- files[vapply(files, function(f) any(grepl(repo, readLines(f, warn = FALSE), fixed = TRUE)), logical(1))]
+  expect_identical(hits, character())
+})
+
+test_that("the sector dataset differs from every other dataset name in the configs, so a sector write cannot land in the production or pilot dataset", {
+  repo <- CONFIG_SECTOR$sector_hf_repo
+  others <- sector_production_repos(s1_all_configs())
+  expect_gt(length(others), 0L) # the production and pilot names are really collected
+  expect_true(all(c(CONFIG$hf_repo, CONFIG_PILOT$pilot_hf_repo) %in% others))
+  expect_false(repo %in% others)
+  expect_false(identical(repo, CONFIG$hf_repo))
+  expect_false(identical(repo, CONFIG_PILOT$pilot_hf_repo))
+  # the live configuration passes the guard for a new label, and the same guard refuses each existing dataset in its place
+  expect_identical(guard(CONFIG_SECTOR)$state, "PASS")
+  expect_identical(guard(CONFIG_SECTOR, mode = "preflight", hub_fn = s1_hub())$state, "PASS")
+  for (other in others) {
+    r <- guard(s1_cfg_with_repo(other))
+    expect_identical(r$reason_class, "production_dataset", info = other)
+  }
 })
 
 test_that("an empty dataset name is refused with its own reason class, not a crash and not a pass", {
@@ -241,7 +265,8 @@ test_that("an empty dataset name is refused with its own reason class, not a cra
   cfg <- CONFIG_SECTOR
   cfg$sector_hf_repo <- NULL
   expect_identical(guard(cfg)$reason_class, "dataset_not_set")
-  expect_identical(guard(CONFIG_SECTOR, mode = "preflight", hub_fn = s1_hub())$state, "REFUSE") # the Hub being up does not help
+  empty_cfg <- utils::modifyList(CONFIG_SECTOR, list(sector_hf_repo = ""))
+  expect_identical(guard(empty_cfg, mode = "preflight", hub_fn = s1_hub())$state, "REFUSE") # the Hub being up does not help
   # distinguishable from another refusal
   expect_false(identical(guard(s1_cfg_with_repo(CONFIG_PILOT$pilot_hf_repo))$reason_class, "dataset_not_set"))
 })
@@ -307,7 +332,7 @@ write_plan <- function(cfg, label = "a1", jobs = sector_chunk_jobs(s1_jobs(), "o
 }
 
 test_that("the write plan refuses while the dataset name is empty: no paths, its own class", {
-  r <- write_plan(CONFIG_SECTOR)
+  r <- write_plan(utils::modifyList(CONFIG_SECTOR, list(sector_hf_repo = "")))
   expect_identical(r$state, "REFUSE")
   expect_identical(r$reason_class, "dataset_not_set")
   expect_null(r$paths)
