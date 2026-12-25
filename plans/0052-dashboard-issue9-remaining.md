@@ -700,3 +700,37 @@ repeat only where the first was INDETERMINATE), from one laptop and one network,
 not covered. Any later change to a hashed source makes it stale again. That includes a rebuild of the Models page after a line is added
 to or removed from `config.R`, because that page cites `config.R` by line number.
 
+### Not yet timed: the re-time of all three pages (2026-12-25, after the rule and code above were pushed)
+
+The round was NOT started. After the rule and code of this section were committed and the tests passed, the machine was left alone for
+3 minutes and the load was read with `Rscript --vanilla scripts/retime_dashboard.R --precheck`; it was read four more times, 5 minutes
+apart, which is all the rule above allows. Every reading was above the guard's own per-core limit (`RETIME_LOAD_MAX_PER_CORE`; the
+`--precheck` line states it). Readings, local clock, 1-minute load average on 12 cores (load per core in brackets):
+
+| Time | Load | Per core |
+|---|---|---|
+| 17:44 | 217.02 | 18.09 |
+| 17:50 | 141.17 | 11.76 |
+| 17:56 | 142.46 | 11.87 |
+| 18:01 | 35.59 | 2.97 |
+| 18:06 | 52.65 | 4.39 |
+
+The load came from other sessions on the same machine, not from this build. A round started on any of these readings would only have used
+its one attempt on refusals (a started round is final), so none was started. Consequences, each checked:
+
+- The site was not rendered (the render is the step that follows the first quiet reading) and `git status --porcelain -- dashboard` prints
+  nothing.
+- Nothing was written to `plans/run_log.csv`, and the attempts file has no new row: `--precheck` writes nothing, so the round and every
+  batch of it are unspent.
+- The freshness check still says STALE (exit 1): recorded `6b9f644b7f61...`, current `fc819b5836d7...`. No page is timed on the current
+  build, so item (1) of issue 9 is not recorded as met and issue 9 is not closed.
+- The result table was rebuilt by its script and `--check` says it matches. Its six rows of 2026-12-25 still read "yes": under the rule
+  they read "no: earlier build" only once a batch of another build is listed in the attempts file, and none is. Their `source_hash` column
+  now shows the build (`6b9f644b7f61...`) for all six, including the four rows that timed nothing, derived by the migration rule of item 5.
+- The allowance of the further Sector batch names that same build, so on the current build it grants nothing; the wrapper refuses a
+  `further` request there, and nothing is spent.
+
+To run the round later: render the site with `Rscript --vanilla scripts/build_dashboard.R`, take one `--precheck` reading at or under
+the limit (another after the render settles), then run `scripts/retime_dashboard.R --kind first` and, for each page left INDETERMINATE,
+`--kind repeat --page <page>`, in the foreground. Its results then go in a later commit under their own dated heading.
+
