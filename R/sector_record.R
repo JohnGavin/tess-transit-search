@@ -135,7 +135,7 @@ sector_gh_call <- function(args, gh_fn, tries, wait_s, sleep_fn = Sys.sleep) {
 # Save a run in `save_dir`: its job pages (read again every time, since their states change) and the log of every shard job that has
 # finished (a saved log is not fetched again: a run resumes where it stopped; a log is written under a temporary name and renamed when
 # complete, so a killed run never leaves a truncated log under the final name). A finished job whose record says it produced no log
-# (cancelled or skipped, or no step ran) is not fetched; sector_run_read() reads it as log_missing. Read-only calls only. Returns
+# (the rule is sector_no_log_reason()) is not fetched; sector_run_read() reads it as log_missing. Read-only calls only. Returns
 # list(ok, reason_class, detail, failed): `failed` are the shard jobs whose log is gone (HTTP 410), recorded as missing; any other log
 # error, a lost network past the cap included, ends the fetch with ok = FALSE, its reason class and a detail naming the job, and what
 # was saved stays.
