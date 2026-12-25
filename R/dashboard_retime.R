@@ -1,0 +1,279 @@
+# Plan 0052 (revised 2026-12-25, "Review round 1 and decisions"): re-time the dashboard pages under a rule fixed before the run.
+# This file is the one home of every number of that rule: the batch sizes, the order statistics, the load threshold, the number
+# of attempts and the wait. The harness (scripts/time_dashboard.mjs) and the median judge (scripts/dashboard_timing_judge.mjs)
+# are unchanged; the page limits stay in the judge and are read from it (retime_limits()).
+#
+# Three outcomes, never two: PASS, FAIL, INDETERMINATE. A page's verdict comes from two order statistics of its cold-load times
+# x(lo) and x(hi) (the k-th smallest): the interval from x(lo) to x(hi) holds the true median with a probability that is
+# computed, not typed (retime_interval_probability()), whatever the shape of the times.
+#   FAIL            x(lo) is above the limit (the whole interval is over it)
+#   PASS            x(hi) is at or under the limit (the whole interval is under it)
+#   INDETERMINATE   the interval holds the limit, or the times cannot be used (a missing or non-finite time, or not exactly the
+#                   batch size): never PASS or FAIL then, even when the times present would decide it.
+
+RETIME_PAGES <- c("sector", "star", "signal")
+RETIME_BATCHES <- list(
+  first = list(n = 11L, lo = 3L, hi = 9L),         # 11 cold loads per page, all three pages
+  `repeat` = list(n = 21L, lo = 6L, hi = 16L)      # 21 fresh cold loads of one page, allowed once
+)
+RETIME_LOAD_MAX_PER_CORE <- 1.0   # judgement (plan 0052): refuse to start when the 1-minute load average per core is above this
+RETIME_MAX_ATTEMPTS <- 3L         # attempts to start one batch
+RETIME_WAIT_SECONDS <- 60         # between attempts
+RETIME_ATTEMPT_COLUMNS <- c("utc", "kind", "pages", "attempt", "load1", "cores", "per_core", "decision", "reason", "batch",
+                            "load_after", "tree_after")
+RETIME_TABLE_COLUMNS <- c("utc", "kind", "batch", "page", "n", "limit_ms", "lo_index", "hi_index", "interval_probability",
+                          "times_ms", "x_lo_ms", "median_ms", "x_hi_ms", "slowest_ms", "n_over_limit", "interval_verdict",
+                          "reason", "median_verdict", "source_hash", "load_before", "load_after", "cores", "tree_after")
+
+# P(the interval x(lo) to x(hi) of n runs holds the true median) = 1 - 2 * P(Binomial(n, 0.5) <= lo - 1), with hi = n + 1 - lo.
+retime_interval_probability <- function(n, lo) {
+  1 - 2 * stats::pbinom(lo - 1L, n, 0.5)
+}
+
+retime_whole <- function(x) is.numeric(x) && length(x) == 1L && is.finite(x) && x >= 1 && x == round(x)
+
+judge_retime_interval <- function(times, limit, n, lo, hi) {
+  if (!is.numeric(limit) || length(limit) != 1L || !is.finite(limit)) {
+    cli::cli_abort(c("x" = "The {.arg limit} must be one finite number of milliseconds."))
+  }
+  if (!retime_whole(n) || !retime_whole(lo) || !retime_whole(hi) || !(lo < hi)) {
+    cli::cli_abort(c("x" = "Need whole numbers with 1 <= {.arg lo} < {.arg hi}, and a whole {.arg n}.",
+                     "i" = "Got n = {n}, lo = {lo}, hi = {hi}."))
+  }
+  unusable <- function(why) list(verdict = "INDETERMINATE", reason = why, x_lo = NA_real_, x_hi = NA_real_)
+  if (!is.numeric(times)) {
+    return(unusable("the times are not numbers"))
+  }
+  if (length(times) < hi) {
+    return(unusable(sprintf("the interval needs %d runs and there are %d", hi, length(times))))
+  }
+  if (length(times) != n) {
+    return(unusable(sprintf("the batch is %d runs and there are %d", n, length(times))))
+  }
+  bad <- which(!is.finite(times))
+  if (length(bad) > 0L) {
+    return(unusable(sprintf("%d of %d runs had no usable time (run %s), so no verdict is called", length(bad), n,
+                            paste(bad, collapse = ", "))))
+  }
+  s <- sort(times)
+  x_lo <- s[[lo]]
+  x_hi <- s[[hi]]
+  if (x_lo > limit) {
+    list(verdict = "FAIL", reason = sprintf("x(%d) = %s ms is over the limit of %s ms", lo, format(x_lo), format(limit)),
+         x_lo = x_lo, x_hi = x_hi)
+  } else if (x_hi <= limit) {
+    list(verdict = "PASS", reason = sprintf("x(%d) = %s ms is within the limit of %s ms", hi, format(x_hi), format(limit)),
+         x_lo = x_lo, x_hi = x_hi)
+  } else {
+    list(verdict = "INDETERMINATE",
+         reason = sprintf("the interval %s to %s ms holds the limit of %s ms", format(x_lo), format(x_hi), format(limit)),
+         x_lo = x_lo, x_hi = x_hi)
+  }
+}
+
+# The median rule of plan 0041 (kept beside the interval rule): the page time is the median of all runs; a run with no time is
+# bounded below by 0 and above by infinity, and the page is PASS or FAIL only if both bounds agree.
+retime_median_verdict <- function(times, limit) {
+  if (length(times) == 0L) {
+    return("INDETERMINATE")
+  }
+  good <- times[is.finite(times)]
+  n_missing <- length(times) - length(good)
+  lo <- stats::median(c(good, rep(0, n_missing)))
+  hi <- stats::median(c(good, rep(Inf, n_missing)))
+  if (hi <= limit) "PASS" else if (lo > limit) "FAIL" else "INDETERMINATE"
+}
+
+# ---- the guards ---------------------------------------------------------------------------------------------------------------
+# One reading of the machine: REFUSED unless the 1-minute load average per core is at or under the threshold. A reading that is
+# not one finite non-negative number, or a core count that is not a positive whole number, is a refusal too.
+retime_load_guard <- function(load1, cores, max_per_core = RETIME_LOAD_MAX_PER_CORE) {
+  refused <- function(why, per_core = NA_real_) list(decision = "REFUSED", per_core = per_core, reason = why)
+  if (!is.numeric(load1) || length(load1) != 1L || !is.finite(load1) || load1 < 0) {
+    return(refused("the load average could not be read"))
+  }
+  if (!is.numeric(cores) || length(cores) != 1L || !is.finite(cores) || cores < 1) {
+    return(refused("the number of cores could not be read"))
+  }
+  per_core <- load1 / cores
+  if (per_core > max_per_core) {
+    return(refused(sprintf("load per core %.2f is above %.2f", per_core, max_per_core), per_core))
+  }
+  list(decision = "START", per_core = per_core, reason = "")
+}
+
+# Up to RETIME_MAX_ATTEMPTS attempts to start, RETIME_WAIT_SECONDS apart. read_load and read_cores are functions, so a test
+# plants the readings; the real script passes the machine's. A reader that fails is a refusal with its message kept.
+retime_start_decision <- function(read_load, read_cores, sleep = Sys.sleep, max_attempts = RETIME_MAX_ATTEMPTS,
+                                  wait_seconds = RETIME_WAIT_SECONDS) {
+  read <- function(f) {
+    tryCatch(list(value = f(), why = ""), error = function(e) list(value = NA_real_, why = conditionMessage(e)))
+  }
+  rows <- list()
+  for (k in seq_len(max_attempts)) {
+    l <- read(read_load)
+    cr <- read(read_cores)
+    g <- retime_load_guard(l$value, cr$value)
+    why <- paste(c(g$reason, l$why, cr$why)[nzchar(c(g$reason, l$why, cr$why))], collapse = "; ")
+    rows[[k]] <- data.frame(attempt = k, load1 = if (length(l$value) == 1L) as.numeric(l$value) else NA_real_,
+                            cores = if (length(cr$value) == 1L) as.numeric(cr$value) else NA_real_,
+                            per_core = g$per_core, decision = g$decision, reason = why, stringsAsFactors = FALSE)
+    if (identical(g$decision, "START")) {
+      return(list(start = TRUE, attempts = do.call(rbind, rows), outcome = ""))
+    }
+    if (k < max_attempts) {
+      sleep(wait_seconds)
+    }
+  }
+  list(start = FALSE, attempts = do.call(rbind, rows), outcome = "machine busy")
+}
+
+# Lines printed by `git status --porcelain -- dashboard`: none is a clean tree; NULL or NA means git could not answer.
+retime_tree_state <- function(porcelain) {
+  if (is.null(porcelain) || anyNA(porcelain)) {
+    return("unknown")
+  }
+  if (any(nzchar(trimws(porcelain)))) "dirty" else "clean"
+}
+
+retime_read_tree <- function(root) {
+  out <- tryCatch(
+    system2("git", c("-C", shQuote(root), "status", "--porcelain", "--", "dashboard"), stdout = TRUE, stderr = FALSE),
+    warning = function(w) NULL
+  )
+  if (!is.null(attr(out, "status")) && !identical(attr(out, "status"), 0L)) {
+    return("unknown")
+  }
+  retime_tree_state(out)
+}
+
+# The verdict of one page of one batch: the interval verdict, then the tree check on top (a changed tree voids it).
+retime_page_verdict <- function(kind, times, limit, tree_after) {
+  if (!is.character(kind) || length(kind) != 1L || !kind %in% names(RETIME_BATCHES)) {
+    cli::cli_abort(c("x" = "The batch {.arg kind} must be one of {.val {names(RETIME_BATCHES)}}."))
+  }
+  spec <- RETIME_BATCHES[[kind]]
+  j <- judge_retime_interval(times, limit, spec$n, spec$lo, spec$hi)
+  if (identical(tree_after, "dirty")) {
+    j$verdict <- "INDETERMINATE"
+    j$reason <- "source changed during timing"
+  } else if (!identical(tree_after, "clean")) {
+    j$verdict <- "INDETERMINATE"
+    j$reason <- "the state of the dashboard tree after timing could not be read"
+  }
+  j
+}
+
+# ---- the page limits: read from their one home --------------------------------------------------------------------------------
+retime_limits <- function(root = getwd()) {
+  judge <- normalizePath(file.path(root, "scripts", "dashboard_timing_judge.mjs"), mustWork = FALSE)
+  if (!file.exists(judge)) {
+    cli::cli_abort(c("x" = "No judge at {.path {judge}}."))
+  }
+  code <- sprintf("import { LIMITS } from %s; console.log(JSON.stringify(LIMITS));", jsonlite::toJSON(paste0("file://", judge), auto_unbox = TRUE))
+  out <- system2("node", c("--input-type=module", "-e", shQuote(code)), stdout = TRUE, stderr = TRUE)
+  if (!is.null(attr(out, "status"))) {
+    why <- paste(out, collapse = " ")
+    cli::cli_abort(c("x" = "node could not read the page limits.", "i" = "{why}"))
+  }
+  lim <- jsonlite::fromJSON(paste(out, collapse = ""), simplifyVector = FALSE)
+  vapply(lim, function(p) as.numeric(p$limitMs), numeric(1))
+}
+
+# ---- the attempts file and the result table ------------------------------------------------------------------------------------
+retime_read_attempts <- function(path) {
+  utils::read.csv(path, colClasses = "character", na.strings = character())
+}
+
+# One row per attempt for the committed attempts file (all text, so it reads back exactly). `attempts` is the data frame
+# retime_start_decision() returns (or one row built for a refusal before any attempt); `batch`, `load_after` and `tree_after` are
+# filled on the START row only.
+retime_attempt_rows <- function(kind, pages, attempts, utc, batch = "", load_after = NA_real_, tree_after = "") {
+  num <- function(x) ifelse(is.na(x), "", as.character(round(x, 2)))
+  start <- attempts$decision == "START"
+  data.frame(
+    utc = utc, kind = kind, pages = paste(pages, collapse = ";"), attempt = as.character(attempts$attempt),
+    load1 = num(attempts$load1), cores = num(attempts$cores), per_core = num(attempts$per_core),
+    decision = attempts$decision, reason = attempts$reason,
+    batch = ifelse(start, batch, ""), load_after = ifelse(start, num(load_after), ""),
+    tree_after = ifelse(start, tree_after, ""), stringsAsFactors = FALSE
+  )[, RETIME_ATTEMPT_COLUMNS]
+}
+
+retime_batch_label <- function(run) sub("-r[0-9]+$", "", run)
+
+# The committed result table, recomputed. One row per page and batch of the attempts file: from the page:* rows of the run log
+# for a started batch, or an INDETERMINATE row with its reason for a start that never happened (machine busy after the last
+# attempt, a dirty tree before the start, or a harness that wrote no timing). Older batches of the run log are not listed in the
+# attempts file and never enter.
+retime_table <- function(run_log, attempts, limits) {
+  fmt <- function(x) ifelse(is.na(x), "", format(x, trim = TRUE, scientific = FALSE))
+  empty <- function(utc, kind, batch, page, reason, tree_after = "", load_before = "", cores = "", load_after = "") {
+    c(utc = utc, kind = kind, batch = batch, page = page, n = "0", limit_ms = "", lo_index = "", hi_index = "",
+      interval_probability = "", times_ms = "", x_lo_ms = "", median_ms = "", x_hi_ms = "", slowest_ms = "",
+      n_over_limit = "", interval_verdict = "INDETERMINATE", reason = reason, median_verdict = "INDETERMINATE",
+      source_hash = "", load_before = load_before, load_after = load_after, cores = cores, tree_after = tree_after)
+  }
+  limit_of <- function(page) {
+    if (!page %in% names(limits) || !is.finite(limits[[page]])) {
+      cli::cli_abort(c("x" = "There is no limit for page {.val {page}}."))
+    }
+    limits[[page]]
+  }
+  rows <- list()
+  rows_log <- run_log[run_log$stage %in% "dashboard" & startsWith(as.character(run_log$step), "page:"), , drop = FALSE]
+  rows_log$batch <- retime_batch_label(as.character(rows_log$run))
+  for (i in seq_len(nrow(attempts))) {
+    a <- attempts[i, ]
+    pages <- strsplit(a$pages, ";", fixed = TRUE)[[1]]
+    if (a$decision == "REFUSED") {
+      final <- a$attempt %in% c("0", as.character(RETIME_MAX_ATTEMPTS))
+      if (final) {
+        why <- if (a$attempt == "0") "source changed before timing" else "machine busy"
+        for (p in pages) {
+          rows[[length(rows) + 1L]] <- empty(a$utc, a$kind, "", p, why, load_before = a$load1, cores = a$cores)
+        }
+      }
+      next
+    }
+    if (!nzchar(a$batch)) {
+      for (p in pages) {
+        rows[[length(rows) + 1L]] <- empty(a$utc, a$kind, "", p, "no timing was produced by the harness",
+                                           tree_after = a$tree_after, load_before = a$load1, cores = a$cores, load_after = a$load_after)
+      }
+      next
+    }
+    in_batch <- rows_log[rows_log$batch == a$batch, , drop = FALSE]
+    found <- sub("^page:", "", unique(as.character(in_batch$step)))
+    for (p in RETIME_PAGES[RETIME_PAGES %in% found]) {
+      d <- in_batch[in_batch$step == paste0("page:", p), , drop = FALSE]
+      d <- d[order(as.integer(sub("^.*-r", "", d$run))), , drop = FALSE]
+      times <- round(as.numeric(d$seconds_sum) * 1000)
+      lim <- limit_of(p)
+      spec <- RETIME_BATCHES[[a$kind]]
+      v <- retime_page_verdict(a$kind, times, lim, a$tree_after)
+      good <- times[is.finite(times)]
+      shown <- sort(times, na.last = TRUE)
+      rows[[length(rows) + 1L]] <- c(
+        utc = a$utc, kind = a$kind, batch = a$batch, page = p, n = as.character(length(times)), limit_ms = fmt(lim),
+        lo_index = as.character(spec$lo), hi_index = as.character(spec$hi),
+        interval_probability = sprintf("%.4f", retime_interval_probability(spec$n, spec$lo)),
+        times_ms = paste(ifelse(is.na(shown), "none", fmt(shown)), collapse = ";"),
+        x_lo_ms = fmt(v$x_lo), median_ms = if (length(good) == length(times) && length(times) > 0L) fmt(stats::median(times)) else "",
+        x_hi_ms = fmt(v$x_hi), slowest_ms = if (length(good) > 0L) fmt(max(good)) else "",
+        n_over_limit = as.character(sum(good > lim)), interval_verdict = v$verdict, reason = v$reason,
+        median_verdict = retime_median_verdict(times, lim),
+        source_hash = paste(unique(stats::na.omit(as.character(d$source_hash))), collapse = ";"),
+        load_before = a$load1, load_after = a$load_after, cores = a$cores, tree_after = a$tree_after
+      )
+    }
+  }
+  if (length(rows) == 0L) {
+    out <- as.data.frame(stats::setNames(rep(list(character()), length(RETIME_TABLE_COLUMNS)), RETIME_TABLE_COLUMNS),
+                         stringsAsFactors = FALSE)
+    return(out)
+  }
+  out <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
+  rownames(out) <- NULL
+  out[, RETIME_TABLE_COLUMNS]
+}
