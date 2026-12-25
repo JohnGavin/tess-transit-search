@@ -283,7 +283,7 @@ retime_empty_allowances <- function() {
   as.data.frame(stats::setNames(rep(list(character()), length(RETIME_ALLOWANCE_COLUMNS)), RETIME_ALLOWANCE_COLUMNS), stringsAsFactors = FALSE)
 }
 
-# An absent file is no allowance. NULL is no allowance. Anything else must have the four columns, or it is an error: a malformed
+# An absent file is no allowance. NULL is no allowance. Anything else must have the columns RETIME_ALLOWANCE_COLUMNS names, or it is an error: a malformed
 # allowance never quietly allows or quietly refuses.
 retime_check_allowances <- function(allowances) {
   if (is.null(allowances)) {

@@ -886,7 +886,10 @@ test_that("the wrapper's precheck starts nothing and writes nothing, and takes n
   o <- timed_others(hash_a)
   r <- run_retime_script("retime_dashboard.R", "--precheck", attempts = o$attempts, run_log = o$log, allowances = planted_allowance())
   expect_true(r$status %in% c(0L, 1L, 3L), info = r$out)   # the machine decides which; the reading itself is tested above
-  expect_match(r$out, "per core|could not")
+  # a working precheck is told from a crash: a crash exits 3 too, but prints the wrapper's "unexpected error" line, not the load line
+  expect_false(grepl("unexpected error", r$out, fixed = TRUE), info = r$out)
+  expect_match(r$out, "(^|\n)load ([0-9.]+ on [0-9]+ cores = [0-9.]+ per core, (at or under|above) the guard's limit of [0-9.]+ per core|could not be judged: )", info = r$out)
+  if (r$status == 3L) expect_match(r$out, "load could not be judged", info = r$out)
   expect_identical(nrow(r$attempts), nrow(o$attempts))      # no attempt row
   expect_true(r$log_unchanged)
   expect_null(r$table)
@@ -916,6 +919,12 @@ test_that("the rule counts only the current build's batches: a first batch at a 
   expect_true(retime_rule_allows("repeat", "star", new_first, build = hash_b)$allowed)
   # a PASS at the old build never blocks the new one, and a PASS at the new one is never re-run
   expect_false(retime_rule_allows("repeat", "star", rbind(old, hash_row("first", "star", "PASS", hash_b)), build = hash_b)$allowed)
+  # the named case: an older build's PASS first verdict, the current build's first INDETERMINATE: a repeat at the current build is allowed
+  pass_then_ind <- rbind(hash_row("first", "star", "PASS", hash_a), hash_row("first", "star", "INDETERMINATE", hash_b))
+  expect_true(retime_rule_allows("repeat", "star", pass_then_ind, build = hash_b)$allowed)
+  # the mirror: an older build's INDETERMINATE, the current build's first PASS: a repeat at the current build is refused
+  ind_then_pass <- rbind(hash_row("first", "star", "INDETERMINATE", hash_a), hash_row("first", "star", "PASS", hash_b))
+  expect_false(retime_rule_allows("repeat", "star", ind_then_pass, build = hash_b)$allowed)
   # a batch whose build is unknown counts at every build (it can only spend, never grant)
   expect_false(retime_rule_allows("first", "star", hash_row("first", "star", "PASS", ""), build = hash_b)$allowed)
   # no build given: no scoping (the rule as before)
@@ -1076,6 +1085,13 @@ test_that("a request is judged against the current build's batches: the round's 
   expect_match(moved$reason, "another build")
   # nothing was spent: after that refusal the allowance still works at its own build
   expect_true(retime_rule_allows("further", "sector", counting_of(o$attempts, al), al, build = hash_a)$allowed)
+  # and a refused (DISALLOWED, n = 0) row carrying another build's hash, once it is in the attempts file, changes none of that
+  refusal <- planted_attempt("further", "sector", 0, "DISALLOWED", reason = moved$reason, source_hash = hash_b)
+  tab_after <- retime_table(o$log, rbind(o$attempts, refusal), planted_limits, al)
+  expect_identical(tab_after[, names(tab)], tab)   # the counting rows and the final verdicts are the table as it was
+  expect_identical(counting_of(rbind(o$attempts, refusal), al), counting_of(o$attempts, al))
+  expect_true(retime_rule_allows("further", "sector", counting_of(rbind(o$attempts, refusal), al), al, build = hash_a)$allowed)
+  expect_identical(retime_request_check("further", "sector", tab_after, al, hash_a)$code, 0L)
   # a current hash that cannot be read cannot be shown to be the other pages' build: refused with exit 5, as before
   unreadable <- retime_request_check("further", "sector", tab, al, NA_character_)
   expect_identical(unreadable$code, 5L)
