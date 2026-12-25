@@ -395,7 +395,8 @@ test_that("the committed result table equals the recomputation from the committe
   expect_true(file.exists(attempts_file))
   committed <- utils::read.csv(table_file, colClasses = "character", na.strings = character())
   fresh <- retime_table(read_run_log(file.path(project_root, "plans", "run_log.csv")),
-                        retime_read_attempts(attempts_file), retime_limits(project_root))
+                        retime_read_attempts(attempts_file), retime_limits(project_root),
+                        retime_read_allowances(file.path(project_root, "plans", "dashboard_retime_0052_allowances.csv")))   # as the builder does
   expect_identical(committed, fresh)
   # the recorded 2026-12-25 run is within the rule: no batch is marked as not counting, Sector's first verdict is INDETERMINATE
   # and its one repeat is spent, Star and Signal are PASS from their repeat
@@ -467,7 +468,7 @@ run_retime_script <- function(script, args = character(), attempts = NULL, run_l
   if (!is.null(allowances)) {
     utils::write.csv(allowances, file.path(root, "plans", "dashboard_retime_0052_allowances.csv"), row.names = FALSE, na = "")
   }
-  before <-unname(tools::md5sum(log_file))
+  before <- unname(tools::md5sum(log_file))
   out <- suppressWarnings(system2(retime_rscript, c("--vanilla", shQuote(file.path(root, "scripts", script)), args),
                                   stdout = TRUE, stderr = TRUE, env = paste0("GIT_CEILING_DIRECTORIES=", dirname(root)),
                                   timeout = RETIME_TEST_TIMEOUT_S))
@@ -695,6 +696,183 @@ test_that("the wrapper refuses a further batch without the committed row (exit 4
   # a further batch names its page, and has no way to be a first batch of all pages
   usage <- run_retime_script("retime_dashboard.R", c("--kind", "further"), allowances = planted_allowance())
   expect_identical(usage$status, 2L, info = usage$out)
+})
+
+# ---- code-review fixes on the further batch: one build for the three pages, every page judged, the builder, the precheck -----------
+hash_a <- strrep("a", 64)
+hash_b <- strrep("b", 64)
+# Star and Signal timed at `hash` (both PASS), Sector's first batch INDETERMINATE and its one repeat refused at every attempt (spent), as on 2026-12-25
+timed_others <- function(hash = hash_a) {
+  b1 <- "dashboard-timing-20261225T010000Z"
+  list(
+    log = rbind(planted_log(b1, "sector", c(rep(1000, 5), rep(6000, 6)), hash), planted_log(b1, "star", rep(1500, 11), hash),
+                planted_log(b1, "signal", rep(1500, 11), hash)),
+    attempts = rbind(planted_attempt("first", "sector;star;signal", 1, "START", batch = b1, tree_after = "clean"),
+                     do.call(rbind, lapply(1:3, function(k) planted_attempt("repeat", "sector", k, "REFUSED", reason = "load per core 1.27 is above 1.00"))))
+  )
+}
+further_at <- function(hash, times = rep(1500, 21)) {
+  bf <- "dashboard-timing-20261225T120000Z"
+  list(log = planted_log(bf, "sector", times, hash),
+       attempts = planted_attempt("further", "sector", 1, "START", batch = bf, tree_after = "clean"))
+}
+table_with_further <- function(hash) {
+  o <- timed_others(hash_a)
+  f <- further_at(hash)
+  retime_table(rbind(o$log, f$log), rbind(o$attempts, f$attempts), planted_limits, planted_allowance())
+}
+
+test_that("the three pages' verdicts are combined only at one source hash: the final verdicts carry it, the overall outcome checks it", {
+  fv <- retime_final_verdicts(table_with_further(hash_a))
+  expect_identical(fv$page, RETIME_PAGES)
+  expect_identical(fv$verdict, rep("PASS", 3))
+  expect_identical(fv$source_hash, rep(hash_a, 3))
+  expect_identical(retime_overall_outcome(fv), "met for this build")
+  # every verdict is PASS, but Sector was timed on other sources than Star and Signal
+  fm <- retime_final_verdicts(table_with_further(hash_b))
+  expect_identical(fm$verdict, rep("PASS", 3))
+  expect_identical(fm$source_hash, c(hash_b, hash_a, hash_a))
+  expect_identical(retime_overall_outcome(fm), "not met for this build: verdicts come from different builds")
+  # one batch that recorded two hashes is two builds too (the table joins them with ";")
+  two <- fv
+  two$source_hash[2] <- paste(hash_a, hash_b, sep = ";")
+  expect_match(retime_overall_outcome(two), "different builds")
+  # the other outcomes, each at one hash
+  fail <- fv
+  fail$verdict[1] <- "FAIL"
+  expect_identical(retime_overall_outcome(fail), "not met for this build: a page is FAIL")
+  indet <- fv
+  indet$verdict[1] <- "INDETERMINATE"
+  expect_identical(retime_overall_outcome(indet), "not met for this build: a page is INDETERMINATE")
+  unknown <- fv
+  unknown$source_hash[2] <- ""
+  expect_match(retime_overall_outcome(unknown), "^not met for this build: no source hash")
+})
+
+test_that("a page with no row in the table has the final verdict INDETERMINATE; an empty table gives one for each page", {
+  empty <- retime_table(planted_log("x", "star", 1)[0, ], planted_attempt("first", "sector", 1, "START")[0, ], planted_limits)
+  fe <- retime_final_verdicts(empty)
+  expect_identical(fe$page, RETIME_PAGES)
+  expect_identical(fe$verdict, rep("INDETERMINATE", 3))
+  expect_identical(fe$kind, rep("", 3))
+  # only Sector has a counting PASS: Star and Signal have no row, so an all-PASS test must not hold
+  f <- further_at(hash_a)
+  fs <- retime_final_verdicts(retime_table(f$log, f$attempts, planted_limits, planted_allowance()))
+  expect_identical(fs$verdict, c("PASS", "INDETERMINATE", "INDETERMINATE"))
+  expect_false(identical(retime_overall_outcome(fs), "met for this build"))
+})
+
+test_that("a second further batch that is fast cannot improve a first further batch that was INDETERMINATE", {
+  b1 <- "dashboard-timing-20261225T120000Z"
+  b2 <- "dashboard-timing-20261225T121000Z"
+  straddle <- c(rep(1000, 10), rep(6000, 11))   # x(6) = 1000 is under the limit of 5000, x(16) = 6000 is over it
+  log <- rbind(planted_log(b1, "sector", straddle), planted_log(b2, "sector", rep(1000, 21)))
+  att <- rbind(spent_sector(), planted_attempt("further", "sector", 1, "START", batch = b1, tree_after = "clean"),
+               planted_attempt("further", "sector", 1, "START", batch = b2, tree_after = "clean"))
+  tab <- retime_table(log, att, planted_limits, planted_allowance())
+  expect_identical(tab$interval_verdict[5:6], c("INDETERMINATE", "PASS"))
+  expect_match(tab$counts[6], "^no: .*already begun")
+  fv <- retime_final_verdicts(tab)
+  expect_identical(fv$verdict[fv$page == "sector"], "INDETERMINATE")   # the extra batch's PASS does not replace the counting one
+  expect_identical(fv$kind[fv$page == "sector"], "further")
+})
+
+test_that("the table builder reads the allowance file: with the row the further batch is an owner-allowed attempt, without it it does not count", {
+  skip_if(!retime_node_ok(), "node is not available")
+  bf <- "dashboard-timing-20261225T120000Z"
+  att <- rbind(spent_sector(), planted_attempt("further", "sector", 1, "START", batch = bf, tree_after = "clean"))
+  sector21 <- planted_log(bf, "sector", seq(1100, by = 50, length.out = 21))
+  with <- run_retime_script("build_retime_table.R", attempts = att, run_log = sector21, allowances = planted_allowance())
+  expect_identical(with$status, 0L, info = with$out)
+  expect_identical(nrow(with$table), 5L)
+  expect_identical(with$table$counts[5], "yes: owner-allowed further attempt")
+  without <- run_retime_script("build_retime_table.R", attempts = att, run_log = sector21)
+  expect_identical(without$status, 0L, info = without$out)
+  expect_match(without$table$counts[5], "^no: .*no owner allowance")
+})
+
+test_that("a further batch is timed only on the build the other pages were timed on", {
+  o <- timed_others(hash_a)
+  tab <- retime_table(o$log, o$attempts, planted_limits, planted_allowance())
+  expect_true(retime_same_build("sector", tab, hash_a)$same)
+  moved <- retime_same_build("sector", tab, hash_b)
+  expect_false(moved$same)
+  expect_match(moved$reason, "not the sources")
+  for (bad in list(NA_character_, "", NULL, 5)) {
+    r <- retime_same_build("sector", tab, bad)
+    expect_false(r$same, info = deparse(bad))
+    expect_match(r$reason, "could not be read", info = deparse(bad))
+  }
+  # Star and Signal are already on two builds: no hash of the sources matches both
+  split <- o$log
+  split$source_hash[split$step == "page:signal"] <- hash_b
+  tab_split <- retime_table(split, o$attempts, planted_limits, planted_allowance())
+  expect_false(retime_same_build("sector", tab_split, hash_a)$same)
+  expect_false(retime_same_build("sector", tab_split, hash_b)$same)
+  # nothing was ever timed for the other pages (only refusals): there is no build to mix with
+  none <- retime_table(planted_log("x", "star", 1)[0, ], spent_sector(), planted_limits, planted_allowance())
+  expect_true(retime_same_build("sector", none, NA_character_)$same)
+})
+
+test_that("a request refused because the sources moved is listed in the attempts file but is no batch, spends nothing and is in no result", {
+  o <- timed_others(hash_a)
+  moved <- planted_attempt("further", "sector", 0, "SOURCE_MOVED", reason = "the dashboard sources are not the sources the other pages were timed on")
+  tab <- retime_table(o$log, rbind(o$attempts, moved), planted_limits, planted_allowance())
+  expect_identical(nrow(tab), 4L)
+  expect_identical(tab$counts, rep("yes", 4))
+  counting <- tab[startsWith(tab$counts, "yes"), c("kind", "page", "interval_verdict")]
+  expect_true(retime_rule_allows("further", "sector", counting, planted_allowance())$allowed)   # the one attempt is still unspent
+})
+
+test_that("the wrapper refuses a further batch on other sources than the other pages' (exit 5, one labelled row, nothing timed, the attempt unspent)", {
+  skip_if(!retime_node_ok(), "node is not available")
+  o <- timed_others(hash_a)
+  args <- c("--kind", "further", "--page", "sector")
+  # the throwaway copy has no dashboard sources, so their hash cannot be read: it cannot be shown to match the recorded one
+  r <- run_retime_script("retime_dashboard.R", args, attempts = o$attempts, run_log = o$log, allowances = planted_allowance())
+  expect_identical(r$status, 5L, info = r$out)
+  expect_match(r$out, "unspent")
+  expect_identical(nrow(r$attempts), nrow(o$attempts) + 1L)
+  expect_identical(tail(r$attempts$decision, 1), "SOURCE_MOVED")
+  expect_true(r$log_unchanged)
+  # nothing was spent: a second request is refused for the same reason, not as "already begun" (exit 4)
+  again <- run_retime_script("retime_dashboard.R", args, attempts = r$attempts, run_log = o$log, allowances = planted_allowance())
+  expect_identical(again$status, 5L, info = again$out)
+  # a repeat is not a further batch: the rule's own answer (exit 4) is unchanged by the build check
+  rep_req <- run_retime_script("retime_dashboard.R", c("--kind", "repeat", "--page", "sector"), attempts = o$attempts, run_log = o$log)
+  expect_identical(rep_req$status, 4L, info = rep_req$out)
+})
+
+test_that("the precheck reads the load once and says whether it is at or under the guard's limit: exit 0 quiet, 1 busy, 3 could not read", {
+  limit <- RETIME_LOAD_MAX_PER_CORE
+  quiet <- retime_precheck(function() 0.5 * limit * 12, function() 12L)
+  expect_identical(quiet$status, 0L)
+  expect_match(quiet$line, "at or under")
+  edge <- retime_precheck(function() limit * 12, function() 12L)   # exactly at the limit starts, as the guard does
+  expect_identical(edge$status, 0L)
+  busy <- retime_precheck(function() 1.5 * limit * 12, function() 12L)
+  expect_identical(busy$status, 1L)
+  expect_match(busy$line, "above")
+  for (bad in list(function() NA_real_, function() cli::cli_abort("no uptime here"), function() "9")) {
+    r <- retime_precheck(bad, function() 12L)
+    expect_identical(r$status, 3L)
+    expect_match(r$line, "could not")
+  }
+  expect_identical(retime_precheck(function() 1, function() NA_integer_)$status, 3L)
+})
+
+test_that("the wrapper's precheck starts nothing and writes nothing, and takes no other option", {
+  skip_if(!retime_node_ok(), "node is not available")
+  o <- timed_others(hash_a)
+  r <- run_retime_script("retime_dashboard.R", "--precheck", attempts = o$attempts, run_log = o$log, allowances = planted_allowance())
+  expect_true(r$status %in% c(0L, 1L, 3L), info = r$out)   # the machine decides which; the reading itself is tested above
+  expect_match(r$out, "per core|could not")
+  expect_identical(nrow(r$attempts), nrow(o$attempts))      # no attempt row
+  expect_true(r$log_unchanged)
+  expect_null(r$table)
+  mixed <- run_retime_script("retime_dashboard.R", c("--precheck", "--kind", "first"))
+  expect_identical(mixed$status, 2L, info = mixed$out)
+  expect_null(mixed$attempts)
 })
 
 # ---- an unexpected error is exit 3, never the 1 that means "a page FAIL" or "the table differs" ---------------------------------
