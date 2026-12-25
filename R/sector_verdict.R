@@ -1,0 +1,548 @@
+# Step 1 of plan 0049 (GitHub #85): the verdict functions of the plan's item rules and its gates, as code, so a gate is read from a
+# job table and never from memory. Every rule has three outcomes, PASS, FAIL and INDETERMINATE (the rule could not be decided: a job
+# did not report, a value is not recorded), and FAIL outranks INDETERMINATE, so a measured failure is never hidden by a missing
+# input. An error path and a negative result never share an outcome: the exit codes are 0, 1 and 3 (2 is usage).
+# No function here reads CONFIG: the thresholds arrive in `cfg`, the combination of CONFIG_PILOT (plan 0038: the 429, non-ok,
+# search-error and memory bounds, the fetch ratios, the upload tries) and CONFIG_SECTOR (plan 0049: the start-up share, the job
+# seconds ratios, the storage budget and what it counts, the wall time W). A value the plan marks TO BE MEASURED is an input: without
+# it the rule answers INDETERMINATE.
+# Items 5 (compaction) and 9 (a filter) are not built in step 1: the plan decides them at a later gate.
+
+# ---- outcomes -------------------------------------------------------------------------------------------------------------------
+
+# The exit code of an outcome: 0 PASS, 1 FAIL, 3 INDETERMINATE (2 is usage). Stops on any other word.
+sector_exit_code <- function(outcome) {
+  code <- c(PASS = 0L, FAIL = 1L, INDETERMINATE = 3L)[outcome]
+  if (length(outcome) != 1L || is.na(code)) {
+    cli::cli_abort("The outcome {.val {outcome}} is not PASS, FAIL or INDETERMINATE.")
+  }
+  unname(code)
+}
+
+# Parts (a named list, each with `outcome` and `reason_class`) into one verdict: FAIL if any part FAILs, else INDETERMINATE if any is,
+# else PASS. `reason_class` names the parts that decided it ("part:reason", joined with "+"). An outcome in `allow` (a reading that
+# is neither a pass nor a block, such as PARTIAL) is left out of the decision. Stops on no part or an unknown outcome.
+sector_combine <- function(parts, allow = NULL) {
+  if (length(parts) == 0L) {
+    cli::cli_abort("There is no part to combine.")
+  }
+  outs <- vapply(parts, function(p) as.character(p$outcome)[1L], character(1))
+  bad <- setdiff(outs, c(SECTOR_OUTCOMES, allow))
+  if (length(bad) > 0L) {
+    cli::cli_abort("A part has an unknown outcome: {.val {bad}}.")
+  }
+  names_ <- if (is.null(names(parts))) paste0("part", seq_along(parts)) else names(parts)
+  why <- vapply(parts, function(p) paste(p$reason_class, collapse = "+"), character(1))
+  judged <- !outs %in% allow
+  named <- paste0(names_, ":", why)
+  outcome <- if (any(judged & outs == "FAIL")) "FAIL" else if (any(judged & outs == "INDETERMINATE")) "INDETERMINATE" else "PASS"
+  reason <- if (outcome == "PASS") "ok" else paste(named[judged & outs == outcome], collapse = "+")
+  list(outcome = outcome, reason_class = reason,
+       parts = data.frame(part = names_, outcome = unname(outs), reason_class = unname(why), stringsAsFactors = FALSE))
+}
+
+# ---- small readers of a job table ------------------------------------------------------------------------------------------------
+
+sector_comp <- function(tab) tab[!is.na(tab$n_stars), , drop = FALSE]
+
+# The median of known values; NA when there is none or any is unknown (a partial set would read low).
+sector_median <- function(x) if (length(x) == 0L || anyNA(x)) NA_real_ else stats::median(x)
+
+# TRUE when fewer distinct jobs reported a compute line than were expected.
+sector_jobs_missing <- function(tab, n_expected) {
+  length(unique(tab$job[!is.na(tab$n_stars)])) < n_expected
+}
+
+# A recorded text: one non-empty string that does not say "not recorded".
+sector_recorded <- function(x) {
+  is.character(x) && length(x) == 1L && !is.na(x) && nzchar(trimws(x)) && !tolower(trimws(x)) %in% c("not recorded", "unknown")
+}
+
+# ---- item 6: MAST under many clients ---------------------------------------------------------------------------------------------
+
+# The share of the stars of the jobs run (every attempt counts, a re-run does not wipe out the failures of the first try) that failed
+# with HTTP 429 and that were not ok, and the median fetch seconds against the laptop's (`baseline_fetch_seconds`).
+sector_item6 <- function(tab, n_expected, baseline_fetch_seconds, cfg) {
+  comp <- sector_comp(tab)
+  fail <- character()
+  unsure <- character()
+  reported <- list(failed_429_share = NA_real_, nonok_share = NA_real_, fetch_ratio = NA_real_)
+  if (nrow(comp) == 0L) {
+    unsure <- c(unsure, "no_compute_line")
+  } else {
+    stars <- sum(pilot_num(comp$n_stars))
+    f429 <- sum(pilot_num(comp$n_failed_429)) / stars
+    nonok <- (stars - sum(pilot_num(comp$n_ok))) / stars
+    reported$failed_429_share <- f429
+    reported$nonok_share <- nonok
+    if (is.na(f429)) unsure <- c(unsure, "failed_429_missing") else if (!f429 < cfg$pilot_429_max_share) fail <- c(fail, "failed_429_share")
+    if (is.na(nonok)) unsure <- c(unsure, "nonok_missing") else if (!nonok < cfg$pilot_nonok_max_share) fail <- c(fail, "nonok_share")
+    secs <- pilot_num(comp$fetch_seconds) + pilot_num(comp$write_seconds)
+    if (all(is.na(secs))) {
+      unsure <- c(unsure, "fetch_time_missing")
+    } else if (!is.numeric(baseline_fetch_seconds) || length(baseline_fetch_seconds) != 1L || is.na(baseline_fetch_seconds) ||
+                 baseline_fetch_seconds <= 0) {
+      unsure <- c(unsure, "baseline_missing")
+    } else {
+      ratio <- stats::median(secs, na.rm = TRUE) / baseline_fetch_seconds
+      reported$fetch_ratio <- ratio
+      if (ratio > cfg$pilot_fetch_ratio_nogo) {
+        fail <- c(fail, "fetch_ratio")
+      } else if (ratio > cfg$pilot_fetch_ratio_go) {
+        unsure <- c(unsure, "fetch_ratio")
+      }
+    }
+  }
+  if (sector_jobs_missing(tab, n_expected)) unsure <- c(unsure, "jobs_missing")
+  sector_result(fail, unsure, reported = reported)
+}
+
+# The non-ok share alone (gate C), with the same bound as item 6.
+sector_nonok_share <- function(tab, n_expected, cfg) {
+  comp <- sector_comp(tab)
+  fail <- character()
+  unsure <- character()
+  share <- NA_real_
+  if (nrow(comp) == 0L) {
+    unsure <- "no_compute_line"
+  } else {
+    stars <- sum(pilot_num(comp$n_stars))
+    share <- (stars - sum(pilot_num(comp$n_ok))) / stars
+    if (is.na(share)) unsure <- c(unsure, "nonok_missing") else if (!share < cfg$pilot_nonok_max_share) fail <- c(fail, "nonok_share")
+  }
+  if (sector_jobs_missing(tab, n_expected)) unsure <- c(unsure, "jobs_missing")
+  sector_result(fail, unsure, share = share)
+}
+
+# ---- item 4: commits and size ----------------------------------------------------------------------------------------------------
+
+# Every job uploaded within the pilot's tries and its listing confirmed. A job counts as uploaded when any of its attempts was (a
+# re-run that was accepted cures the first attempt's failure, which stays in the table); FAIL when an upload failed or its listing
+# did not match, or an attempt needed more tries than allowed; INDETERMINATE when a job did not report, the Hub could not be read or
+# a shard had nothing to upload.
+sector_item4_commits <- function(tab, n_expected, cfg) {
+  fail <- character()
+  unsure <- character()
+  jobs <- unique(tab$job)
+  if (length(jobs) == 0L) {
+    return(sector_result(unsure = "no_jobs"))
+  }
+  class_of <- function(st) {
+    ifelse(st %in% c("uploaded", "already_on_hub"), "ok", ifelse(st %in% c("upload_failed", "listing_mismatch"), "fail", "unsure"))
+  }
+  per_job <- vapply(jobs, function(j) {
+    cls <- class_of(tab$upload_status[tab$job == j])
+    if (any(cls == "ok")) "ok" else if (any(cls == "fail")) "fail" else "unsure"
+  }, character(1))
+  if (any(per_job == "fail")) fail <- c(fail, "upload_failed")
+  if (any(per_job == "unsure")) unsure <- c(unsure, "upload_not_decided")
+  tries <- pilot_num(tab$upload_attempts)
+  if (any(tries > cfg$pilot_upload_tries, na.rm = TRUE)) fail <- c(fail, "too_many_tries")
+  if (length(jobs) < n_expected) unsure <- c(unsure, "jobs_missing")
+  sector_result(fail, unsure)
+}
+
+# The running projection of the storage after a chunk, against the budget B (item 4; plan 0049). In bytes:
+#   total = accepted bytes + (bytes per accepted star x stars left) + repeat share x (bytes per accepted shard x shards left)
+#           + orphan bytes (copies that stay hosted, never deleted) + the bytes already hosted by the account (when B counts the
+#           whole account; cfg$sector_storage_counts says which).
+# B comes from the one recorded figure (sector_budget_bytes()). PASS when the total is at most B. FAIL when the part of the total that
+# is known is already over B, even if another term is not known. INDETERMINATE when a term, B, what B counts or the plan is not
+# recorded and no known part is over B. At gate C nothing is left, so the per-star rate and the repeat share play no part.
+sector_item4_size <- function(accepted_bytes, accepted_stars, accepted_shards, stars_left, shards_left, orphan_bytes, repeat_share,
+                              hosted_before, cfg) {
+  unsure <- character()
+  known <- function(x) is.numeric(x) && length(x) == 1L && !is.na(x)
+  gb <- cfg$sector_hf_free_private_gb
+  budget <- if (known(gb) && gb > 0) gb * PILOT_BYTES_PER_GB else NA_real_
+  if (is.na(budget)) unsure <- c(unsure, "budget_not_recorded")
+  counts <- cfg$sector_storage_counts
+  if (!(is.character(counts) && length(counts) == 1L && counts %in% c("whole_account", "sector_only"))) {
+    unsure <- c(unsure, "storage_counts_not_recorded")
+    counts <- NA_character_
+  }
+  if (!sector_recorded(cfg$sector_hf_plan)) unsure <- c(unsure, "plan_not_recorded")
+  if (!known(accepted_bytes)) {
+    return(sector_result(unsure = c(unsure, "bytes_not_measured"), total_bytes = NA_real_, lower_bound_bytes = NA_real_, budget_bytes = budget))
+  }
+  terms <- c(accepted = accepted_bytes)
+  if (!known(stars_left) || !known(shards_left)) {
+    unsure <- c(unsure, "work_left_unknown")
+  } else {
+    if (stars_left > 0) {
+      if (known(accepted_stars) && accepted_stars > 0) {
+        terms <- c(terms, per_star = accepted_bytes / accepted_stars * stars_left)
+      } else {
+        unsure <- c(unsure, "bytes_per_star_unknown")
+      }
+    }
+    if (shards_left > 0) {
+      if (known(repeat_share) && known(accepted_shards) && accepted_shards > 0) {
+        terms <- c(terms, repeats = repeat_share * (accepted_bytes / accepted_shards) * shards_left)
+      } else {
+        unsure <- c(unsure, "repeat_share_unknown")
+      }
+    }
+  }
+  if (known(orphan_bytes)) terms <- c(terms, orphans = orphan_bytes) else unsure <- c(unsure, "orphan_bytes_unknown")
+  if (identical(counts, "whole_account")) {
+    if (known(hosted_before)) terms <- c(terms, hosted = hosted_before) else unsure <- c(unsure, "hosted_bytes_unknown")
+  }
+  lower <- sum(terms)
+  fail <- if (!is.na(budget) && lower > budget) "over_budget" else character()
+  complete <- length(unsure) == 0L
+  sector_result(fail, unsure, total_bytes = if (complete) lower else NA_real_, lower_bound_bytes = lower, budget_bytes = budget)
+}
+
+# ---- item 7: the Nix start -------------------------------------------------------------------------------------------------------
+
+# The preflight's reading of `gh cache list --json key,...` (`text`) for the key the shard jobs restore: a hit is PASS, a miss is FAIL
+# (the jobs would build the shell: up to 68 minutes each), a list that could not be read is INDETERMINATE.
+sector_item7_preflight <- function(text, key) {
+  if (!is.character(text) || length(text) != 1L || is.na(text)) {
+    return(sector_result(unsure = "cache_list_missing"))
+  }
+  x <- tryCatch(jsonlite::fromJSON(text, simplifyVector = FALSE), error = function(e) NULL)
+  if (!is.list(x) || !is.null(names(x))) {
+    return(sector_result(unsure = "cache_list_unreadable"))
+  }
+  if (sector_cache_has_key(text, key)) sector_result() else sector_result(fail = "cache_miss")
+}
+
+# The gate's reading: the median over the jobs of (wait for a runner + cache restore + shell build) against the share of the median job
+# seconds of the same stage.
+sector_item7_gate <- function(tab, cfg) {
+  if (nrow(tab) == 0L) {
+    return(sector_result(unsure = "no_jobs"))
+  }
+  startup <- sector_median(pilot_num(tab$queue_seconds) + pilot_num(tab$restore_seconds) + pilot_num(tab$build_seconds))
+  job <- sector_median(pilot_job_seconds(tab))
+  fail <- character()
+  unsure <- character()
+  if (is.na(startup)) unsure <- c(unsure, "startup_not_recorded")
+  if (is.na(job)) unsure <- c(unsure, "job_seconds_missing")
+  if (length(unsure) == 0L && startup > cfg$sector_nix_start_max_share * job) fail <- "nix_start_over_share"
+  sector_result(fail, unsure, startup_seconds = startup, job_seconds = job)
+}
+
+# ---- item 8: job seconds ---------------------------------------------------------------------------------------------------------
+
+# The median job seconds against the pilot's (`baseline_job_seconds`): PASS up to the go ratio, INDETERMINATE up to the no-go ratio,
+# FAIL over it. The counts of stars searched per job and the search seconds per star are reported, not judged.
+sector_item8 <- function(tab, baseline_job_seconds, cfg) {
+  searched <- pilot_num(tab$n_search_ok) + pilot_num(tab$n_search_error)
+  per_job <- sector_median(searched)
+  reported <- list(stars_searched_per_job = per_job,
+                   search_seconds_per_star = if (is.na(per_job) || per_job == 0) NA_real_ else sector_median(pilot_num(tab$search_seconds)) / per_job,
+                   ratio = NA_real_)
+  if (nrow(tab) == 0L) {
+    return(sector_result(unsure = "no_jobs", reported = reported))
+  }
+  job <- sector_median(pilot_job_seconds(tab))
+  if (!is.numeric(baseline_job_seconds) || length(baseline_job_seconds) != 1L || is.na(baseline_job_seconds) || baseline_job_seconds <= 0) {
+    return(sector_result(unsure = "baseline_missing", reported = reported))
+  }
+  if (is.na(job)) {
+    return(sector_result(unsure = "job_seconds_missing", reported = reported))
+  }
+  ratio <- job / baseline_job_seconds
+  reported$ratio <- ratio
+  if (ratio > cfg$sector_job_seconds_nogo_ratio) {
+    sector_result(fail = "job_seconds_ratio", reported = reported)
+  } else if (ratio > cfg$sector_job_seconds_go_ratio) {
+    sector_result(unsure = "job_seconds_ratio", reported = reported)
+  } else {
+    sector_result(reported = reported)
+  }
+}
+
+# ---- memory, completeness, search --------------------------------------------------------------------------------------------------
+
+# The bound on the peak memory of the whole process, in every phase that reported (plan 0038 Amendment 1, A2).
+sector_memory <- function(tab, n_expected, cfg) {
+  peaks <- c(pilot_num(tab$peak_rss_bytes)[!is.na(tab$n_stars)],
+             pilot_num(tab$upload_peak_rss_bytes)[!is.na(tab$upload_status)],
+             pilot_num(tab$readback_peak_rss_bytes)[!is.na(tab$readback_state)])
+  limit <- cfg$pilot_rss_max_gb * PILOT_BYTES_PER_GB
+  known <- peaks[!is.na(peaks)]
+  fail <- if (any(known > limit)) "peak_memory_over" else character()
+  unsure <- character()
+  if (length(peaks) == 0L) unsure <- c(unsure, "no_phase_reported") else if (length(known) < length(peaks)) unsure <- c(unsure, "peak_not_recorded")
+  if (sector_jobs_missing(tab, n_expected)) unsure <- c(unsure, "jobs_missing")
+  sector_result(fail, unsure, max_peak_bytes = pilot_max_or_na(peaks), limit_bytes = limit)
+}
+
+# Every expected job reported, uploaded, listed and read back. Computed over the accepted attempts: a job counts when any of its
+# attempts passed everything (a re-run that was accepted cures the first attempt, which stays on record in `cured_by_rerun`).
+sector_completeness <- function(tab, jobs) {
+  jobs <- as.integer(jobs)
+  ok_up <- c("uploaded", "already_on_hub")
+  bad_up <- c("upload_failed", "listing_mismatch")
+  per_job <- vapply(jobs, function(j) {
+    r <- tab[tab$job == j, , drop = FALSE]
+    if (nrow(r) == 0L) {
+      return("missing")
+    }
+    ok <- r$upload_status %in% ok_up & r$readback_state %in% "PASS"
+    bad <- r$upload_status %in% bad_up | r$readback_state %in% "FAIL"
+    if (any(ok) && any(bad)) "cured" else if (any(ok)) "ok" else if (any(bad)) "fail" else "unsure"
+  }, character(1))
+  fail <- if (any(per_job == "fail")) "upload_or_readback_failed" else character()
+  unsure <- c(if (any(per_job == "missing")) "job_not_reported", if (any(per_job == "unsure")) "not_decided")
+  sector_result(fail, unsure, cured_by_rerun = jobs[per_job == "cured"])
+}
+
+# The stars whose search raised an error, of the stars the search handled: FAIL at the bound or over it, also with a job missing.
+sector_search_errors <- function(tab, n_expected, cfg) {
+  comp <- sector_comp(tab)
+  fail <- character()
+  unsure <- character()
+  share <- NA_real_
+  if (nrow(comp) == 0L) {
+    unsure <- "no_compute_line"
+  } else {
+    ok_n <- pilot_num(comp$n_search_ok)
+    err_n <- pilot_num(comp$n_search_error)
+    handled <- sum(ok_n, na.rm = TRUE) + sum(err_n, na.rm = TRUE)
+    if (anyNA(ok_n) || anyNA(err_n)) unsure <- c(unsure, "search_counts_missing")
+    if (handled == 0) {
+      unsure <- c(unsure, "nothing_searched")
+    } else {
+      share <- sum(err_n, na.rm = TRUE) / handled
+      if (!share < cfg$pilot_search_error_max_share) fail <- "search_error_share"
+    }
+  }
+  if (sector_jobs_missing(tab, n_expected)) unsure <- c(unsure, "jobs_missing")
+  sector_result(fail, unsure, share = share)
+}
+
+# Gate C: every usable star was either searched or counted as a search error, in every job (usable = search rows + search errors).
+sector_search_accounting <- function(tab, n_expected) {
+  comp <- sector_comp(tab)
+  fail <- character()
+  unsure <- character()
+  if (nrow(comp) == 0L) {
+    unsure <- "no_compute_line"
+  } else {
+    usable <- pilot_num(comp$n_usable)
+    handled <- pilot_num(comp$n_search_ok) + pilot_num(comp$n_search_error)
+    if (anyNA(usable) || anyNA(handled)) unsure <- c(unsure, "search_counts_missing")
+    if (any(usable != handled, na.rm = TRUE)) fail <- "search_accounting_mismatch"
+  }
+  if (sector_jobs_missing(tab, n_expected)) unsure <- c(unsure, "jobs_missing")
+  sector_result(fail, unsure)
+}
+
+# ---- the reading of one chunk and the gates -----------------------------------------------------------------------------------------
+
+# The rules every chunk is read by (item 6, item 4 commits, item 7, item 8, memory, completeness, search errors) over the chunk's jobs,
+# one part each. `baseline` is list(fetch_seconds, job_seconds) from sector_baseline().
+sector_chunk_reading <- function(tab, jobs, baseline, cfg) {
+  t <- tab[tab$job %in% jobs, , drop = FALSE]
+  n <- length(jobs)
+  sector_combine(list(
+    item6_mast = sector_item6(t, n, baseline$fetch_seconds, cfg),
+    item4_commits = sector_item4_commits(t, n, cfg),
+    item7_nix_start = sector_item7_gate(t, cfg),
+    item8_job_seconds = sector_item8(t, baseline$job_seconds, cfg),
+    memory = sector_memory(t, n, cfg),
+    completeness = sector_completeness(t, jobs),
+    search_errors = sector_search_errors(t, n, cfg)
+  ))
+}
+
+# The reading between two chunks: the chunk's reading and the running size projection. PASS lets the next chunk be dispatched; any
+# other outcome waits for the owner's written GO that names the INDETERMINATE reason or the failure.
+sector_between_chunks <- function(chunk, size) {
+  r <- sector_combine(list(chunk = chunk, size = size))
+  r$next_step <- switch(r$outcome, PASS = "dispatch_next", FAIL = "owner_go_naming_failure", INDETERMINATE = "owner_go_naming_indeterminate")
+  r
+}
+
+# Gate A: the chunk reading and the size projection.
+sector_gate_a <- function(chunk, size) sector_combine(list(chunk = chunk, size = size))
+
+# Gate B: the same, item 1 recomputed (the wall time against W) and item 3 (a partial reading is neither a pass nor a block).
+sector_gate_b <- function(chunk, size, item1, item3) {
+  sector_combine(list(chunk = chunk, size = size, item1 = item1, item3 = item3), allow = "PARTIAL")
+}
+
+# Gate C: every chunk's reading, item 3 in full, the size over measured bytes, the manifest, the non-ok share, the search errors and
+# the search accounting.
+sector_gate_c <- function(chunks, item3, size, manifest, nonok, search_errors, accounting) {
+  if (length(chunks) == 0L) {
+    cli::cli_abort("Gate C needs the reading of at least one chunk.")
+  }
+  names(chunks) <- paste0("chunk", seq_along(chunks))
+  sector_combine(c(chunks, list(item3 = item3, size = size, manifest = manifest, nonok = nonok, search_errors = search_errors,
+                                search_accounting = accounting)))
+}
+
+# ---- item 1 and the held number --------------------------------------------------------------------------------------------------
+
+# The number of jobs that run at once, from the held inputs (the account's limit and what is kept back; neither is written in this
+# repository). `p` is list(state, limit, reserve, limit_incomplete). NA slots with a reason that carries no number.
+sector_parallel_slots <- function(p) {
+  num <- function(x) is.numeric(x) && length(x) == 1L && !is.na(x)
+  if (!identical(p$state, "ok")) {
+    return(list(slots = NA_real_, reason_class = if (identical(p$state, "absent")) "held_input_absent" else "held_input_unreadable"))
+  }
+  if (isTRUE(p$limit_incomplete)) {
+    return(list(slots = NA_real_, reason_class = "held_input_incomplete"))
+  }
+  if (!num(p$limit)) {
+    return(list(slots = NA_real_, reason_class = "held_limit_not_recorded"))
+  }
+  if (!num(p$reserve)) {
+    return(list(slots = NA_real_, reason_class = "held_reserve_not_recorded"))
+  }
+  if (p$reserve >= p$limit) {
+    return(list(slots = NA_real_, reason_class = "held_reserve_not_below_limit"))
+  }
+  list(slots = p$limit - p$reserve, reason_class = "ok")
+}
+
+# Item 1 at gate B: the wall time ceiling(jobs / slots) x (job seconds + start-up seconds) against W. `private` holds the hours (not for
+# the public record); the public fields say only AT_MOST_W, ABOVE_W or NOT_DECIDED.
+sector_item1_gate_b <- function(slots, cfg, total, remaining, job_s, start_s) {
+  num <- function(x) is.numeric(x) && length(x) == 1L && !is.na(x)
+  w <- cfg$sector_wall_budget_hours
+  unsure <- c(if (!num(slots) || slots < 1) "parallel_not_recorded", if (!num(w)) "wall_budget_not_recorded",
+              if (!num(job_s)) "job_seconds_missing", if (!num(start_s)) "startup_not_recorded")
+  if (length(unsure) > 0L) {
+    r <- sector_result(unsure = unsure)
+    return(c(r, list(time_vs_W = "NOT_DECIDED", private = list(hours = NA_real_, remaining_hours = NA_real_))))
+  }
+  hours <- ceiling(total / slots) * (job_s + start_s) / 3600
+  rest <- ceiling(remaining / slots) * (job_s + start_s) / 3600
+  r <- if (hours <= w) sector_result() else sector_result(fail = "wall_over_W")
+  c(r, list(time_vs_W = if (hours <= w) "AT_MOST_W" else "ABOVE_W", private = list(hours = hours, remaining_hours = rest)))
+}
+
+# The record that goes into the public repository: everything except the `private` fields.
+sector_public_view <- function(x) x[setdiff(names(x), "private")]
+
+# ---- item 3: the index and the structure ---------------------------------------------------------------------------------------------
+
+# One reading of the index file: `seconds` to read one star through it, `state` one of read, read_error (the Hub answered and the read
+# raised an error: a failed read), not_built or hub_unreachable (it could not be made: not decided). PASS under the target, FAIL at it
+# or over it.
+sector_index_reading <- function(seconds, state, cfg) {
+  if (!is.character(state) || length(state) != 1L || !state %in% c("read", "read_error", "not_built", "hub_unreachable")) {
+    cli::cli_abort("The reading {.arg state} must be read, read_error, not_built or hub_unreachable.")
+  }
+  if (state == "read_error") {
+    return(sector_result(fail = "index_read_error"))
+  }
+  if (state != "read" || !is.numeric(seconds) || length(seconds) != 1L || is.na(seconds)) {
+    return(sector_result(unsure = if (state == "read") "index_time_not_recorded" else paste0("index_", state)))
+  }
+  if (seconds < cfg$sector_index_read_target_s) sector_result() else sector_result(fail = "index_read_over_target")
+}
+
+# The most entries any folder of `paths` holds directly (files and sub-folders).
+sector_max_folder_entries <- function(paths) {
+  if (length(paths) == 0L) {
+    return(0L)
+  }
+  comps <- strsplit(paths, "/", fixed = TRUE)
+  depth <- lengths(comps)
+  pairs <- lapply(seq_len(max(depth) - 1L), function(d) {
+    keep <- depth > d
+    if (!any(keep)) {
+      return(NULL)
+    }
+    data.frame(folder = vapply(comps[keep], function(x) paste(x[seq_len(d)], collapse = "/"), character(1)),
+               child = vapply(comps[keep], function(x) x[d + 1L], character(1)), stringsAsFactors = FALSE)
+  })
+  pairs <- unique(do.call(rbind, pairs))
+  if (is.null(pairs) || nrow(pairs) == 0L) 0L else max(table(pairs$folder))
+}
+
+# The structural checks of item 3: every planned path inside the sector prefix, no path planned twice, exactly one accepted copy of
+# each job, and no folder with as many entries as the host's limit (a listing that could not be read leaves that check
+# INDETERMINATE).
+sector_structural_checks <- function(planned, prefix, accepted, jobs, listing, cfg) {
+  inside <- all(startsWith(planned, paste0(prefix, "/")))
+  unique_paths <- anyDuplicated(planned) == 0L
+  once <- !anyDuplicated(accepted$job) && setequal(accepted$job, jobs)
+  folder <- if (is.data.frame(listing) && "path" %in% names(listing)) {
+    if (sector_max_folder_entries(listing$path) < cfg$sector_hf_folder_max_entries) "PASS" else "FAIL"
+  } else {
+    "INDETERMINATE"
+  }
+  checks <- c(inside_prefix = if (inside) "PASS" else "FAIL", unique_paths = if (unique_paths) "PASS" else "FAIL",
+              one_accepted_copy = if (once) "PASS" else "FAIL", folder_entries = folder)
+  r <- sector_result(names(checks)[checks == "FAIL"], names(checks)[checks == "INDETERMINATE"])
+  r$checks <- checks
+  r
+}
+
+# Item 3 at a gate. Gate B: the structural checks and two partial readings (the index read and the size test); never a PASS, at best
+# PARTIAL. Gate C: the structural checks and the full-size reading; PASS or not. A reading that was not made is INDETERMINATE.
+sector_item3 <- function(gate, structural, partial = NULL, partial_size = NULL, full = NULL) {
+  if (!is.character(gate) || length(gate) != 1L || !gate %in% c("B", "C")) {
+    cli::cli_abort("The {.arg gate} must be B or C.")
+  }
+  not_made <- list(outcome = "INDETERMINATE", reason_class = "reading_not_made")
+  parts <- if (gate == "B") {
+    list(structural = structural, partial_reading = partial %||% not_made, partial_size = partial_size %||% not_made)
+  } else {
+    list(structural = structural, full_reading = full %||% not_made)
+  }
+  r <- sector_combine(parts)
+  if (gate == "B" && r$outcome == "PASS") {
+    r$outcome <- "PARTIAL"
+    r$reason_class <- "partial"
+  }
+  r
+}
+
+# The manifest rows (`ids`, the tic_id of every accepted copy) against the stars expected (tic_id, job_done: whether the star's shard
+# job reported). A star twice or a row for a star not expected is FAIL; a star with no row whose job reported is FAIL, and with its job
+# not reported INDETERMINATE.
+sector_manifest_check <- function(ids, expected) {
+  if (nrow(expected) == 0L) {
+    return(sector_result(unsure = "nothing_to_check"))
+  }
+  fail <- c(if (anyDuplicated(ids) > 0L) "star_twice", if (length(setdiff(ids, expected$tic_id)) > 0L) "star_not_expected")
+  absent <- setdiff(expected$tic_id, ids)
+  done <- expected$job_done[match(absent, expected$tic_id)]
+  fail <- c(fail, if (any(done %in% TRUE)) "star_missing")
+  unsure <- if (any(!done %in% TRUE)) "star_missing_job_not_reported" else character()
+  sector_result(fail, unsure)
+}
+
+# ---- the baseline and gate 1 ---------------------------------------------------------------------------------------------------------
+
+# The two figures the sector compares with, derived from committed tables: the laptop's median fetch seconds per shard branch, and the
+# pilot's median job seconds (its verdict table, the row job_seconds_median).
+sector_baseline <- function(branches, verdict) {
+  if (!"seconds" %in% names(branches)) {
+    cli::cli_abort("The baseline table lacks the column {.field seconds}.")
+  }
+  if (!all(c("check", "value") %in% names(verdict)) || sum(verdict$check == "job_seconds_median") != 1L) {
+    cli::cli_abort("The pilot verdict table needs exactly one {.val job_seconds_median} row with a {.field value}.")
+  }
+  list(fetch_seconds = stats::median(branches$seconds), job_seconds = as.numeric(verdict$value[verdict$check == "job_seconds_median"]))
+}
+
+# Gate 1 (the tests): per test file the counts of the red run (before any code) and of the green run. FAIL when a green file has a
+# failure or error, or a file was never seen failing; INDETERMINATE when a record is missing, unreadable, or a green file ran no test.
+sector_gate1 <- function(red, green) {
+  cols <- c("file", "passed", "failed", "skipped", "error")
+  readable <- function(d) is.data.frame(d) && all(cols %in% names(d)) && nrow(d) > 0L
+  if (!readable(red) || !readable(green)) {
+    return(sector_result(unsure = "record_missing_or_unreadable"))
+  }
+  fail <- character()
+  unsure <- character()
+  for (f in green$file) {
+    g <- green[green$file == f, , drop = FALSE][1L, ]
+    r <- red[red$file == f, , drop = FALSE]
+    if (g$failed + g$error > 0) fail <- c(fail, "green_has_failure")
+    if (nrow(r) == 0L) unsure <- c(unsure, "no_red_record") else if (r$failed[1L] + r$error[1L] == 0) fail <- c(fail, "never_seen_red")
+    if (g$passed == 0 && g$failed + g$error == 0) unsure <- c(unsure, "green_ran_no_test")
+  }
+  sector_result(fail, unsure)
+}

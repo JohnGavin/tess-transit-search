@@ -1,0 +1,174 @@
+# One dispatch of the whole-sector run (plans/0049-sector-scale.md, GitHub #85, step 1): the shard jobs of one chunk of one stage, as the
+# jobs of a matrix on GitHub-hosted runners, uploaded to a NEW public Hugging Face dataset. Read the plan before starting it.
+#
+# - STARTED BY HAND ONLY (workflow_dispatch). It has no schedule, push or pull_request trigger, and
+#   tests/testthat/test-ci-budget.R fails if one is added. Nothing in the repository starts it, and step 1 starts nothing: stage A needs
+#   the owner's written GO first (plan 0049, "Order of running").
+# - INPUTS: stage (A, B or C), chunk (a number: a stage is cut into chunks of at most 256 jobs, each its own dispatch), label (a NEW run
+#   label for every dispatch), only (optional job numbers of the chunk, to re-run failed shards alone under a new label) and
+#   max_parallel (optional cap on the jobs that run at once; it is a run-time input and is never committed).
+# - BEFORE THE FIRST RUN the owner creates the new dataset and writes its name in config.R (CONFIG_SECTOR$sector_hf_repo, empty until
+#   then), and stores a fine-grained write token for THAT dataset only as the repository secret ASTRO_SECTOR_HF_TOKEN
+#   (CONFIG_SECTOR$sector_secret_name). While the name is empty the preflight stops (exit 3) and no shard job starts.
+# - THE TOKEN: passed only as HF_TOKEN to the one step that uploads. The step that fetches and searches never has it, and neither has
+#   the read back, which is its own step and anonymous (the dataset is public). The checkouts do not keep the repository token.
+# - THE GUARD: R/sector_jobs.R refuses (exit 3, before any request) the production and pilot datasets, a prefix that equals, contains
+#   or lies inside a folder the project already publishes, a used label, and in preflight a run folder already on the Hub or a Hub that
+#   cannot say. Nothing is ever deleted; a failed or superseded copy stays and is listed as an orphan.
+# - NO CANCEL BETWEEN CHUNKS: the concurrency group is keyed on the run label and nothing is cancelled, so a second dispatch never stops
+#   the first. Every chunk has its own label, so chunks of one stage are separate groups.
+# - TIMEOUTS: the shard job's timeout-minutes is CONFIG_PILOT$pilot_job_timeout_minutes (a test keeps them equal). The preflight job
+#   builds the same shell, so it gets the cold-build allowance plus a margin.
+# - The Nix store is restored from the cache that .github/workflows/tests.yml saves (same key). This workflow only restores; the
+#   preflight checks that the cache holds the key before any shard job starts.
+# - Every action is pinned to the same full commit SHA as in shard-pilot.yml; the comment gives its version.
+# - The jobs print PILOT_TIMING and SECTOR_REPORT lines; the log parser is R/sector_logs.R. Results are read from the logs, never typed.
+
+name: sector-run
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Stage of the sector: A (the smallest detector), B (the rest of the smallest camera) or C (the rest of the sector)."
+        required: true
+        type: choice
+        options:
+          - A
+          - B
+          - C
+      chunk:
+        description: "Chunk number of the stage, from 1. A stage is cut into chunks of at most 256 jobs; each chunk is its own dispatch."
+        required: true
+        type: string
+      label:
+        description: "Run label: lower case letters, digits and hyphens, at most 24. New for every dispatch; a used label is refused."
+        required: true
+        type: string
+      only:
+        description: "Optional: job numbers of the chunk, separated by commas, to run alone (a re-run of failed shards under a new label). Empty: the whole chunk."
+        required: false
+        default: ""
+        type: string
+      max_parallel:
+        description: "Optional: the most shard jobs to run at once. Empty: no cap is set."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+# no-cancel-ok: chunks of one sector run must not cancel each other
+concurrency:
+  group: sector-run-${{ inputs.label }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: preflight
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+      label: ${{ steps.plan.outputs.label }}
+      max_parallel: ${{ steps.plan.outputs.max_parallel }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+
+      - name: Build the Nix shell
+        run: nix-shell default.nix --run "Rscript --vanilla -e 'print(R.version.string)'"
+
+      # A miss means every shard job would build the shell (up to 68 minutes each): the run stops here, before any shard job exists.
+      - name: List the Nix caches of the repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh cache list -L 1000 --json key,sizeInBytes > "$RUNNER_TEMP/caches.json"
+
+      - name: Check that the cache holds the key of the shell
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/sector_cache_check.R "$RUNNER_TEMP/caches.json"'
+
+      # The inputs reach the script as environment variables, not as text in the command, so a value cannot be read by the shell as
+      # code. The script validates them, runs the guard and prints the plan; it writes nothing to the Hub.
+      - name: Preflight - settings, guard and plan
+        id: plan
+        env:
+          INPUT_STAGE: ${{ inputs.stage }}
+          INPUT_CHUNK: ${{ inputs.chunk }}
+          INPUT_LABEL: ${{ inputs.label }}
+          INPUT_ONLY: ${{ inputs.only }}
+          INPUT_MAX_PARALLEL: ${{ inputs.max_parallel }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/sector_preflight.R --stage="$INPUT_STAGE" --chunk="$INPUT_CHUNK" --label="$INPUT_LABEL" --only="$INPUT_ONLY" --max-parallel="$INPUT_MAX_PARALLEL"'
+
+  shard:
+    name: shard ${{ matrix.job }}
+    needs: preflight
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.preflight.outputs.max_parallel) }}
+      matrix:
+        job: ${{ fromJSON(needs.preflight.outputs.jobs) }}
+    env:
+      SECTOR_LABEL: ${{ needs.preflight.outputs.label }}
+      SECTOR_JOB: ${{ matrix.job }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+
+      - name: Build the Nix shell
+        run: nix-shell default.nix --run "Rscript --vanilla -e 'print(R.version.string)'"
+
+      - name: Check the hf shell
+        run: nix-shell nix/pilot-hf.nix --run "hf upload --help > /dev/null"
+
+      # No token in this step: it fetches from MAST, writes the shard's files and searches its stars.
+      - name: Fetch, reduce, write and search the shard
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/sector_shard.R --job="$SECTOR_JOB" --phase=compute --label="$SECTOR_LABEL"'
+
+      # The only step that has the token, as HF_TOKEN. The `hf` program reads it from the environment.
+      - name: Upload the shard to the sector dataset
+        env:
+          HF_TOKEN: ${{ secrets.ASTRO_SECTOR_HF_TOKEN }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/sector_shard.R --job="$SECTOR_JOB" --phase=upload --label="$SECTOR_LABEL"'
+
+      # No token in this step: it reads the hosted cadences file back anonymously and compares it with the local one.
+      - name: Read the hosted file back
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/sector_shard.R --job="$SECTOR_JOB" --phase=readback --label="$SECTOR_LABEL"'

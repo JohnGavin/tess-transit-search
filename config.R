@@ -1437,3 +1437,21 @@ PIPELINE_NETWORK_TARGETS <- list(
   # reads cached SkyBoT and JPL answers from data/ only (the header of _targets_flipped_tail.R)
   flipped_tail = character()
 )
+
+# ---- step 1 of the whole-sector plan (plans/0049-sector-scale.md, GitHub #85) -------------------------------------------
+# What the sector job list, layout, guard, workflow and verdicts of R/sector_jobs.R, R/sector_logs.R and R/sector_verdict.R read.
+# These lines are the LAST of the file on purpose: the Models page cites config.R by line number, so nothing above moves. They
+# extend CONFIG_SECTOR (the owner's decisions of step 0, above) and keep to its rules: a hand-entered line carries its source and a
+# waiver (plan 0043), a line derived from another setting says "derived" and holds no second copy of the number. The thresholds the
+# verdicts judge by are CONFIG_PILOT's (plan 0038) and CONFIG_SECTOR's (the plan's proposed 10 percent and 1.25 times, above, and
+# the 2 times below). Nothing about the account's own job allowance is here (step 0, disclosure).
+CONFIG_SECTOR$sector_hf_repo <- "" # MANUAL, WAIVER (2026-12-24, #85): Source: owner decision 2026-12-24 (item 4): the sector goes to a NEW dataset the owner creates when stage A is to start; its name is not known yet and stays empty until then. Reason: an empty name makes every function that would write refuse (R/sector_jobs.R); no file holds the name.
+CONFIG_SECTOR$sector_prefix_root <- "sector" # MANUAL, WAIVER (2026-12-24, #85): Source: plans/0049 item 3, the sector prefix of the proposed layout. Reason: a choice of name; the guard refuses it if it equals, contains or lies inside a folder the project already publishes.
+CONFIG_SECTOR$sector_secret_name <- "ASTRO_SECTOR_HF_TOKEN" # MANUAL, WAIVER (2026-12-24, #85): Source: plans/0038's pattern (a repository secret read as HF_TOKEN by the upload step only), under a name of its own so the pilot's token cannot write the sector dataset. Reason: a name, not a secret; the owner creates the secret when the dataset exists.
+CONFIG_SECTOR$sector_matrix_max_jobs <- CONFIG_PILOT$pilot_projection_jobs[3L] # derived: the 256-job matrix limit already recorded, with its page and date, in CONFIG_PILOT$pilot_projection_jobs (plans/0049 item 2); no second copy
+CONFIG_SECTOR$sector_job_hours_limit <- 6 # MANUAL, WAIVER (2026-12-24, #85): Source: https://docs.github.com/en/actions/reference/limits, "Job execution time" (6 hours on GitHub-hosted runners), read 2026-12-23 in plans/0049 item 2. Reason: a documentation page has no data file.
+CONFIG_SECTOR$sector_job_share_max <- 2 / 3 # MANUAL, WAIVER (2026-12-24, #85): Source: plans/0049 item 2, "two thirds of 6 h" (plan 0038 kept a third of margin under its timeout). Reason: a margin chosen before any data, not a measurement.
+CONFIG_SECTOR$sector_job_timeout_minutes <- CONFIG_PILOT$pilot_job_timeout_minutes # derived: the timeout of the sector shard job is the pilot's (a test keeps the workflow equal to it)
+CONFIG_SECTOR$sector_job_seconds_nogo_ratio <- CONFIG_PILOT$pilot_fetch_ratio_go # derived: plans/0049 item 8 rejects a stage whose median job is over 2 times the pilot's and says that 2 is also plan 0038's go bound, so it is that setting
+CONFIG_SECTOR$sector_index_read_target_s <- CONFIG$read_one_star_target_s # derived: the one-star read target of plan 0020 D5 (plans/0049 item 3), the setting the first-star reader already uses
+CONFIG_SECTOR$sector_hf_folder_max_entries <- 10000L # MANUAL, WAIVER (2026-12-24, #85): Source: https://huggingface.co/docs/hub/storage-limits, "fewer than 10k entries per folder", read 2026-12-23 in plans/0049 item 3; a folder with this many entries or more fails the structural check. Reason: a documentation page has no data file.

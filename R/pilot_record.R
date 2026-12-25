@@ -134,6 +134,14 @@ pilot_max_or_na <- function(x) {
   if (length(x) == 0L) NA_real_ else max(x)
 }
 
+# The seconds of each job (a row of `shards`): setup, fetch, write, search, upload, listing and read back, as the pilot sums them;
+# NA when a part is unknown. The one formula: the pilot's verdict and the sector's job table (R/sector_logs.R) both use it.
+pilot_job_seconds <- function(shards) {
+  secs <- pilot_num(shards$fetch_seconds) + pilot_num(shards$write_seconds)
+  pilot_num(shards$setup_seconds) + secs + pilot_num(shards$search_seconds) + pilot_num(shards$upload_seconds) +
+    pilot_num(shards$verify_seconds) + pilot_num(shards$readback_seconds)
+}
+
 # The checks of plan 0038's decision rules and its Amendment 1, one row each: check, value, bound, state (PASS, FAIL,
 # INDETERMINATE for the judged checks; REPORTED for the numbers that are shown and not judged), reason. The last row
 # is the verdict: NO-GO when any judged check FAILED, else INDETERMINATE when any could not be decided, else GO. An
@@ -239,8 +247,7 @@ pilot_verdict <- function(shards, n_planned, baseline, cfg, sector_shards = NA_r
   rep_row("hf_429_text_count", sum(num(shards$n_429_hf), na.rm = TRUE), NA_real_,
           "reported only: the text 429 in the upload output; may over-count (an echoed line, every attempt) and misses silent retries")
   rep_row("upload_attempts_max", pilot_max_or_na(num(shards$upload_attempts)), cfg$pilot_upload_tries)
-  job_secs <- num(shards$setup_seconds) + secs + num(shards$search_seconds) + num(shards$upload_seconds) +
-    num(shards$verify_seconds) + num(shards$readback_seconds)
+  job_secs <- pilot_job_seconds(shards)
   rep_row("job_seconds_median", med(job_secs), NA_real_, "setup, fetch, write, search, upload, listing and read back; not the runner start or the Nix restore")
   for (j in cfg$pilot_projection_jobs) {
     hours <- if (is.na(sector_shards) || is.na(med(job_secs))) NA_real_ else ceiling(sector_shards / j) * med(job_secs) / 3600

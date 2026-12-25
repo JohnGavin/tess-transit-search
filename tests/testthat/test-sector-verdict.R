@@ -1,0 +1,580 @@
+# Step 1 of plan 0049 (GitHub #85): the verdict functions of the item rules and the gates. Offline. Every rule is planted at each of its
+# three outcomes (PASS, FAIL, INDETERMINATE), at its boundary, and with a measured negative next to a missing input (FAIL must
+# outrank INDETERMINATE, and the two must never share an outcome). All numbers are made up for the test; the thresholds are those of
+# CONFIG_PILOT and CONFIG_SECTOR, and the plan's own wording is read back from the plan text.
+testthat::local_edition(3)
+
+vc <- function(...) utils::modifyList(utils::modifyList(CONFIG_PILOT, CONFIG_SECTOR), list(...))
+tab <- function(n = 4L, ...) {
+  d <- s1_job_table(n)
+  ch <- list(...)
+  for (nm in names(ch)) d[[nm]] <- ch[[nm]]
+  d
+}
+outcome <- function(x) x$outcome
+BASE <- list(fetch_seconds = 410, job_seconds = 1136) # made up: the healthy table below has exactly these
+
+# ---- the thresholds have one home each, with a source ------------------------------------------------------------------------
+test_that("the proposed thresholds are the plan's, read from the plan text, and sit in CONFIG_SECTOR; the others are CONFIG_PILOT's", {
+  expect_equal(CONFIG_SECTOR$sector_nix_start_max_share * 100, s1_num(s1_plan_grab("is at most ([0-9]+) % of the median job seconds of the same stage")))
+  expect_equal(CONFIG_SECTOR$sector_job_seconds_go_ratio, s1_num(s1_plan_grab("median job seconds is at most ([0-9.]+) times 1,314.8085 s")))
+  expect_equal(CONFIG_SECTOR$sector_job_seconds_nogo_ratio, s1_num(s1_plan_grab("and is rejected if it is over ([0-9.]+) times")))
+  expect_identical(CONFIG_SECTOR$sector_job_seconds_nogo_ratio, CONFIG_PILOT$pilot_fetch_ratio_go) # the plan: 2 is also plan 0038's go bound
+  expect_equal(CONFIG_SECTOR$sector_index_read_target_s, CONFIG$read_one_star_target_s) # the plan's 2 s, derived and not retyped
+  expect_equal(CONFIG_SECTOR$sector_hf_folder_max_entries, s1_num(s1_plan_grab("fewer than ([0-9]+)k entries per folder")) * 1000)
+  expect_equal(CONFIG_SECTOR$sector_job_hours_limit, s1_num(s1_plan_grab("([0-9]+) hours per job")))
+  expect_equal(CONFIG_SECTOR$sector_job_share_max, 2 / 3)
+  src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
+  for (k in c("sector_job_seconds_nogo_ratio", "sector_index_read_target_s", "sector_hf_folder_max_entries", "sector_matrix_max_jobs",
+              "sector_job_hours_limit", "sector_job_share_max", "sector_hf_repo", "sector_prefix_root", "sector_secret_name")) {
+    line <- grep(paste0("^CONFIG_SECTOR\\$", k, " <- "), src, value = TRUE)
+    expect_length(line, 1L)
+    expect_match(line, "Source:|derived", info = k)
+  }
+})
+
+test_that("every setting a verdict function reads exists in CONFIG_PILOT or CONFIG_SECTOR (so a threshold cannot be typed in the function)", {
+  fns <- ls(pattern = "^sector_", envir = globalenv())
+  fns <- fns[vapply(fns, function(n) is.function(get(n, envir = globalenv())), logical(1))]
+  read <- unique(unlist(lapply(fns, function(n) grep("^(pilot|sector)_[a-z0-9_]+$", all.names(body(get(n, envir = globalenv()))), value = TRUE))))
+  read <- Filter(function(n) !exists(n, mode = "function"), read)
+  expect_gt(length(read), 8L)
+  expect_identical(setdiff(read, c(names(CONFIG_PILOT), names(CONFIG_SECTOR))), character(0))
+})
+
+# ---- outcome words, the precedence and the exit codes ---------------------------------------------------------------------------
+mk <- function(o, r = "r") list(outcome = o, reason_class = r)
+test_that("sector_combine: FAIL outranks INDETERMINATE, INDETERMINATE outranks PASS, PASS needs every part PASS; an unknown word is an error", {
+  expect_identical(outcome(sector_combine(list(a = mk("PASS"), b = mk("PASS")))), "PASS")
+  expect_identical(outcome(sector_combine(list(a = mk("PASS"), b = mk("INDETERMINATE")))), "INDETERMINATE")
+  expect_identical(outcome(sector_combine(list(a = mk("FAIL"), b = mk("INDETERMINATE")))), "FAIL")
+  expect_identical(outcome(sector_combine(list(a = mk("INDETERMINATE"), b = mk("FAIL"), c = mk("PASS")))), "FAIL")
+  x <- sector_combine(list(item6 = mk("FAIL", "share"), item7 = mk("INDETERMINATE", "x"), memory = mk("PASS", "ok")))
+  expect_identical(x$reason_class, "item6:share") # only the parts that decided the outcome are named
+  expect_identical(sector_combine(list(a = mk("PASS", "ok")))$reason_class, "ok")
+  expect_error(sector_combine(list(a = mk("MAYBE"))), "outcome")
+  expect_error(sector_combine(list()), "part")
+  expect_identical(sector_combine(list(a = mk("PARTIAL")), allow = "PARTIAL")$outcome, "PASS") # a partial reading is left out of the PASS test
+})
+
+test_that("exit codes: 0 PASS, 1 FAIL, 3 INDETERMINATE; nothing else shares them", {
+  expect_identical(c(sector_exit_code("PASS"), sector_exit_code("FAIL"), sector_exit_code("INDETERMINATE")), c(0L, 1L, 3L))
+  expect_error(sector_exit_code("PARTIAL"), "outcome")
+})
+
+# ---- item 6: MAST under many clients ----------------------------------------------------------------------------------------
+test_that("item 6: a healthy stage is PASS", {
+  r <- sector_item6(tab(), 4L, BASE$fetch_seconds, vc())
+  expect_identical(r$outcome, "PASS")
+  expect_identical(r$reason_class, "ok")
+})
+
+test_that("item 6: the 429 share is FAIL at the bound and PASS under it", {
+  n429 <- function(k) tab(n_failed_429 = c(k, 0L, 0L, 0L), n_download_failed = c(k, 0L, 0L, 0L), n_ok = c(250L - k, 250L, 250L, 250L))
+  expect_identical(outcome(sector_item6(n429(9L), 4L, BASE$fetch_seconds, vc())), "PASS") # 9 of 1000 stars
+  r <- sector_item6(n429(10L), 4L, BASE$fetch_seconds, vc()) # 10 of 1000 is exactly 1 %
+  expect_identical(r$outcome, "FAIL")
+  expect_match(r$reason_class, "failed_429_share", fixed = TRUE)
+})
+
+test_that("item 6: the non-ok share is FAIL at the bound and PASS under it", {
+  nok <- function(k) tab(n_ok = c(250L - k, 250L, 250L, 250L))
+  expect_identical(outcome(sector_item6(nok(19L), 4L, BASE$fetch_seconds, vc())), "PASS")
+  r <- sector_item6(nok(20L), 4L, BASE$fetch_seconds, vc())
+  expect_identical(r$outcome, "FAIL")
+  expect_match(r$reason_class, "nonok_share", fixed = TRUE)
+})
+
+test_that("item 6: the fetch ratio is PASS up to the go bound, INDETERMINATE up to the no-go bound, FAIL over it", {
+  d <- tab() # fetch plus write is 410 s a job
+  expect_identical(outcome(sector_item6(d, 4L, 410, vc())), "PASS") # ratio 1
+  expect_identical(outcome(sector_item6(d, 4L, 205, vc())), "PASS") # exactly the go bound (2)
+  mid <- sector_item6(d, 4L, 200, vc())
+  expect_identical(mid$outcome, "INDETERMINATE")
+  expect_match(mid$reason_class, "fetch_ratio", fixed = TRUE)
+  expect_identical(outcome(sector_item6(d, 4L, 102.5, vc())), "INDETERMINATE") # exactly the no-go bound (4): not over it
+  expect_identical(outcome(sector_item6(d, 4L, 100, vc())), "FAIL")
+  expect_identical(outcome(sector_item6(tab(fetch_seconds = NA_real_), 4L, 410, vc())), "INDETERMINATE") # no fetch time recorded
+})
+
+test_that("item 6: fewer jobs reported than started is INDETERMINATE, unless the shares reported so far are already over the bound (then FAIL)", {
+  d <- tab(3L)
+  r <- sector_item6(d, 4L, BASE$fetch_seconds, vc())
+  expect_identical(r$outcome, "INDETERMINATE")
+  expect_match(r$reason_class, "jobs_missing", fixed = TRUE)
+  bad <- tab(3L, n_failed_429 = c(30L, 0L, 0L), n_download_failed = c(30L, 0L, 0L), n_ok = c(220L, 250L, 250L)) # 30 of 750 is 4 %
+  expect_identical(outcome(sector_item6(bad, 4L, BASE$fetch_seconds, vc())), "FAIL")
+  # missing jobs and a ratio in the middle band: still INDETERMINATE; no compute line at all: INDETERMINATE
+  expect_identical(outcome(sector_item6(tab(0L), 4L, BASE$fetch_seconds, vc())), "INDETERMINATE")
+  # a retry of a job counts as one job reported, not two
+  dup <- rbind(tab(4L), tab(1L, label = "a1-r1"))
+  expect_identical(outcome(sector_item6(dup, 4L, BASE$fetch_seconds, vc())), "PASS")
+})
+
+# ---- item 4: commits --------------------------------------------------------------------------------------------------------
+test_that("item 4 commits: every job uploaded within the tries and listed is PASS; an upload that failed or a listing that differs is FAIL", {
+  expect_identical(outcome(sector_item4_commits(tab(), 4L, vc())), "PASS")
+  expect_identical(outcome(sector_item4_commits(tab(upload_status = c("uploaded", "already_on_hub", "uploaded", "uploaded")), 4L, vc())), "PASS")
+  expect_identical(outcome(sector_item4_commits(tab(upload_attempts = c(3L, 1L, 1L, 1L)), 4L, vc())), "PASS") # the tries of config, not more
+  for (st in c("upload_failed", "listing_mismatch")) {
+    r <- sector_item4_commits(tab(upload_status = c(st, "uploaded", "uploaded", "uploaded")), 4L, vc())
+    expect_identical(r$outcome, "FAIL", info = st)
+  }
+  expect_identical(outcome(sector_item4_commits(tab(upload_attempts = c(4L, 1L, 1L, 1L)), 4L, vc())), "FAIL")
+})
+
+test_that("item 4 commits: a Hub that could not be read, a job that did not report and a shard with nothing to upload are INDETERMINATE; FAIL outranks", {
+  expect_identical(outcome(sector_item4_commits(tab(upload_status = c("indeterminate", "uploaded", "uploaded", "uploaded")), 4L, vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_item4_commits(tab(upload_status = c(NA, "uploaded", "uploaded", "uploaded")), 4L, vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_item4_commits(tab(upload_status = c("no_usable_star", "uploaded", "uploaded", "uploaded")), 4L, vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_item4_commits(tab(3L), 4L, vc())), "INDETERMINATE") # a job is missing
+  both <- tab(upload_status = c("upload_failed", "indeterminate", "uploaded", "uploaded"))
+  expect_identical(outcome(sector_item4_commits(both, 4L, vc())), "FAIL")
+  expect_identical(outcome(sector_item4_commits(tab(0L), 4L, vc())), "INDETERMINATE")
+})
+
+test_that("item 4 commits: a shard whose re-run was accepted counts as uploaded (the first failure stays on record)", {
+  d <- rbind(tab(4L, upload_status = c("upload_failed", "uploaded", "uploaded", "uploaded")), tab(1L, label = "a1-r1"))
+  expect_identical(outcome(sector_item4_commits(d, 4L, vc())), "PASS")
+  e <- rbind(tab(4L, upload_status = c("upload_failed", "uploaded", "uploaded", "uploaded")),
+             tab(1L, label = "a1-r1", upload_status = "upload_failed"))
+  expect_identical(outcome(sector_item4_commits(e, 4L, vc())), "FAIL")
+})
+
+# ---- item 4: the size rule and the running projection -----------------------------------------------------------------------
+size <- function(cfg = vc(), accepted_bytes = 1e9, accepted_stars = 1e4, accepted_shards = 40, stars_left = 1e5, shards_left = 400,
+                 orphan_bytes = 0, repeat_share = 0, hosted_before = 5e9) {
+  sector_item4_size(accepted_bytes, accepted_stars, accepted_shards, stars_left, shards_left, orphan_bytes, repeat_share, hosted_before, cfg)
+}
+test_that("item 4 size: the total is the accepted bytes, the projection from bytes per star, the orphan term and the bytes already hosted", {
+  r <- size()
+  expect_identical(r$outcome, "PASS")
+  expect_equal(r$total_bytes, 1e9 + 1e5 * (1e9 / 1e4) + 5e9) # accepted so far + bytes per star times the stars left + already hosted
+  expect_equal(r$budget_bytes, sector_budget_bytes(CONFIG_SECTOR)) # B is derived from the one recorded figure
+  r2 <- size(repeat_share = 0.1, orphan_bytes = 2e8)
+  expect_equal(r2$total_bytes, r$total_bytes + 2e8 + 0.1 * (1e9 / 40) * 400) # repeat share times bytes per shard times shards left
+  s <- size(cfg = vc(sector_storage_counts = "sector_only"))
+  expect_equal(s$total_bytes, r$total_bytes - 5e9) # a sector-only budget leaves the bytes already hosted out
+})
+
+test_that("item 4 size: exactly B is PASS, one byte over is FAIL", {
+  tot <- size()$total_bytes
+  expect_identical(outcome(size(cfg = vc(sector_hf_free_private_gb = tot / PILOT_BYTES_PER_GB))), "PASS")
+  expect_identical(outcome(size(cfg = vc(sector_hf_free_private_gb = (tot - 1) / PILOT_BYTES_PER_GB))), "FAIL")
+  big <- size(stars_left = 1e7)
+  expect_identical(big$outcome, "FAIL")
+  expect_match(big$reason_class, "over_budget", fixed = TRUE)
+})
+
+test_that("item 4 size: an input not recorded is INDETERMINATE (B, what it counts, the plan, the bytes, the orphans), and a FAIL that holds even without the missing term is FAIL", {
+  expect_identical(outcome(size(cfg = vc(sector_hf_free_private_gb = NA_real_))), "INDETERMINATE")
+  expect_match(size(cfg = vc(sector_hf_free_private_gb = NA_real_))$reason_class, "budget_not_recorded", fixed = TRUE)
+  expect_identical(outcome(size(cfg = vc(sector_storage_counts = NULL))), "INDETERMINATE")
+  expect_identical(outcome(size(cfg = vc(sector_storage_counts = "everything"))), "INDETERMINATE")
+  expect_identical(outcome(size(cfg = vc(sector_hf_plan = NULL))), "INDETERMINATE")
+  expect_identical(outcome(size(cfg = vc(sector_hf_plan = "not recorded"))), "INDETERMINATE")
+  expect_match(size(cfg = vc(sector_hf_plan = ""))$reason_class, "plan_not_recorded", fixed = TRUE)
+  expect_identical(outcome(size(accepted_bytes = NA_real_)), "INDETERMINATE") # no measured bytes yet
+  expect_identical(outcome(size(accepted_stars = 0)), "INDETERMINATE")
+  expect_identical(outcome(size(orphan_bytes = NA_real_)), "INDETERMINATE") # orphan bytes unreadable
+  expect_identical(outcome(size(repeat_share = NA_real_)), "INDETERMINATE") # share of repeated jobs to be measured
+  expect_identical(outcome(size(hosted_before = NA_real_)), "INDETERMINATE") # a whole-account budget needs the bytes already hosted
+  expect_identical(outcome(size(hosted_before = NA_real_, cfg = vc(sector_storage_counts = "sector_only"))), "PASS") # ... a sector-only one does not
+  # the known part alone is already over B: FAIL, not INDETERMINATE
+  expect_identical(outcome(size(stars_left = 1e7, orphan_bytes = NA_real_)), "FAIL")
+  expect_identical(outcome(size(stars_left = 1e7, repeat_share = NA_real_, hosted_before = NA_real_)), "FAIL")
+  # a measured negative does not wait for the plan or for what B counts: only a PASS needs them
+  expect_identical(outcome(size(stars_left = 1e7, cfg = vc(sector_hf_plan = NULL))), "FAIL")
+  expect_identical(outcome(size(stars_left = 1e7, cfg = vc(sector_storage_counts = NULL))), "FAIL")
+  expect_identical(outcome(size(stars_left = 1e7, cfg = vc(sector_hf_free_private_gb = NA_real_))), "INDETERMINATE") # without B nothing is over it
+})
+
+test_that("item 4 size at gate C leaves no projection: with no stars left, bytes per star and the repeat share play no part", {
+  a <- size(stars_left = 0, shards_left = 0, accepted_bytes = 3e10, accepted_stars = 1e4, repeat_share = 0.5)
+  b <- size(stars_left = 0, shards_left = 0, accepted_bytes = 3e10, accepted_stars = 1e9, repeat_share = NA_real_) # a different rate, no repeat share
+  expect_equal(a$total_bytes, 3e10 + 5e9)
+  expect_equal(a$total_bytes, b$total_bytes)
+  expect_identical(b$outcome, "PASS")
+  expect_equal(size(stars_left = 0, shards_left = 0, orphan_bytes = 4e9)$total_bytes, 1e9 + 4e9 + 5e9) # the measured orphan bytes count
+})
+
+# ---- item 7: the Nix start --------------------------------------------------------------------------------------------------
+test_that("item 7 preflight: a cache hit is PASS, a miss is FAIL (exit 1), a cache that could not be queried is INDETERMINATE (exit 3)", {
+  key <- "nix-Linux-abc"
+  hit <- sprintf('[{"key":"%s","sizeInBytes":1},{"key":"nix-Linux-other","sizeInBytes":1}]', key)
+  expect_identical(outcome(sector_item7_preflight(hit, key)), "PASS")
+  miss <- sector_item7_preflight('[{"key":"nix-Linux-other","sizeInBytes":1}]', key)
+  expect_identical(miss$outcome, "FAIL")
+  expect_identical(miss$reason_class, "cache_miss")
+  expect_identical(outcome(sector_item7_preflight("[]", key)), "FAIL") # an empty cache is a measured miss
+  expect_identical(outcome(sector_item7_preflight('[{"key":"nix-Linux-abcd","sizeInBytes":1}]', key)), "FAIL") # a longer key is not a hit
+  for (bad in list(NULL, NA_character_, "not json", "{\"message\":\"Not Found\"}")) {
+    r <- sector_item7_preflight(bad, key)
+    expect_identical(r$outcome, "INDETERMINATE")
+    expect_match(r$reason_class, "cache_")
+  }
+  expect_identical(sector_exit_code(miss$outcome), 1L)
+  expect_identical(sector_exit_code(sector_item7_preflight(NULL, key)$outcome), 3L)
+})
+
+test_that("item 7 gate: the median of runner wait + restore + build is PASS up to the share of the median job, FAIL over it, INDETERMINATE when a timing is missing", {
+  expect_identical(outcome(sector_item7_gate(tab(), vc())), "PASS") # 63 s of 1,136 s
+  slow <- sector_item7_gate(tab(restore_seconds = 120), vc())
+  expect_identical(slow$outcome, "FAIL")
+  expect_match(slow$reason_class, "nix_start_over_share", fixed = TRUE)
+  # exactly the share: 568 of 1,136 s with a share of 0.5 (both exact in binary floating point)
+  expect_identical(outcome(sector_item7_gate(tab(restore_seconds = 545), vc(sector_nix_start_max_share = 0.5))), "PASS")
+  expect_identical(outcome(sector_item7_gate(tab(restore_seconds = 546), vc(sector_nix_start_max_share = 0.5))), "FAIL")
+  expect_identical(outcome(sector_item7_gate(tab(restore_seconds = c(40, NA, 40, 40)), vc())), "INDETERMINATE") # a partial set would read low
+  expect_identical(outcome(sector_item7_gate(tab(queue_seconds = NA_real_), vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_item7_gate(tab(upload_seconds = NA_real_), vc())), "INDETERMINATE") # no job seconds to compare with
+  expect_identical(outcome(sector_item7_gate(tab(0L), vc())), "INDETERMINATE")
+})
+
+# ---- item 8: job seconds against the pilot's ------------------------------------------------------------------------------------
+test_that("item 8: PASS up to the go ratio, INDETERMINATE up to the no-go ratio, FAIL over it, INDETERMINATE when not recorded; the counts are only reported", {
+  d <- tab() # 1,136 s a job
+  expect_identical(outcome(sector_item8(d, 1136, vc())), "PASS")
+  expect_identical(outcome(sector_item8(d, 1136, vc(sector_job_seconds_go_ratio = 1))), "PASS") # exactly at the go bound
+  expect_identical(outcome(sector_item8(d, 1135, vc(sector_job_seconds_go_ratio = 1))), "INDETERMINATE")
+  expect_identical(outcome(sector_item8(d, 568, vc())), "INDETERMINATE") # exactly the no-go ratio
+  r <- sector_item8(d, 567, vc())
+  expect_identical(r$outcome, "FAIL")
+  expect_match(r$reason_class, "job_seconds_ratio", fixed = TRUE)
+  expect_identical(outcome(sector_item8(tab(upload_seconds = c(30, NA, 30, 30)), 1136, vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_item8(tab(0L), 1136, vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_item8(d, NA_real_, vc())), "INDETERMINATE")
+  expect_equal(r$reported$stars_searched_per_job, 200)
+  expect_equal(r$reported$search_seconds_per_star, 3) # 600 s over 200 stars
+  expect_equal(r$reported$ratio, 1136 / 567)
+})
+
+# ---- memory -----------------------------------------------------------------------------------------------------------------------
+test_that("memory: PASS up to the bound in every phase of every job, FAIL over it in any, INDETERMINATE when a reported phase has no peak or a job is missing", {
+  limit <- CONFIG_PILOT$pilot_rss_max_gb * PILOT_BYTES_PER_GB
+  expect_identical(outcome(sector_memory(tab(), 4L, vc())), "PASS")
+  expect_identical(outcome(sector_memory(tab(peak_rss_bytes = limit), 4L, vc())), "PASS") # exactly the bound
+  for (col in c("peak_rss_bytes", "upload_peak_rss_bytes", "readback_peak_rss_bytes")) {
+    d <- tab()
+    d[[col]][3] <- limit + 1
+    expect_identical(outcome(sector_memory(d, 4L, vc())), "FAIL", info = col)
+    e <- tab()
+    e[[col]][2] <- NA_real_
+    expect_identical(outcome(sector_memory(e, 4L, vc())), "INDETERMINATE", info = col)
+  }
+  both <- tab(peak_rss_bytes = c(limit + 1, NA, 9e8, 9e8))
+  expect_identical(outcome(sector_memory(both, 4L, vc())), "FAIL")
+  expect_identical(outcome(sector_memory(tab(3L), 4L, vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_memory(tab(0L), 4L, vc())), "INDETERMINATE")
+  # a phase that did not report has no peak and is not a missing peak
+  no_up <- tab(upload_status = NA_character_, upload_peak_rss_bytes = NA_real_, readback_state = NA_character_, readback_peak_rss_bytes = NA_real_)
+  expect_identical(outcome(sector_memory(no_up, 4L, vc())), "PASS")
+})
+
+# ---- completeness, and what a re-run does to it ----------------------------------------------------------------------------------------
+test_that("completeness: every job reported, uploaded, listed and read back is PASS; a failed upload, listing or read-back is FAIL; a job that did not report is INDETERMINATE", {
+  expect_identical(outcome(sector_completeness(tab(), 1:4)), "PASS")
+  expect_identical(outcome(sector_completeness(tab(upload_status = c("upload_failed", "uploaded", "uploaded", "uploaded")), 1:4)), "FAIL")
+  expect_identical(outcome(sector_completeness(tab(upload_status = c("listing_mismatch", "uploaded", "uploaded", "uploaded")), 1:4)), "FAIL")
+  expect_identical(outcome(sector_completeness(tab(readback_state = c("FAIL", "PASS", "PASS", "PASS")), 1:4)), "FAIL")
+  expect_identical(outcome(sector_completeness(tab(3L), 1:4)), "INDETERMINATE") # job 4 never reported
+  expect_identical(outcome(sector_completeness(tab(upload_status = c("indeterminate", "uploaded", "uploaded", "uploaded")), 1:4)), "INDETERMINATE")
+  expect_identical(outcome(sector_completeness(tab(readback_state = c("INDETERMINATE", "PASS", "PASS", "PASS")), 1:4)), "INDETERMINATE")
+  expect_identical(outcome(sector_completeness(tab(readback_state = c(NA, "PASS", "PASS", "PASS")), 1:4)), "INDETERMINATE")
+  expect_identical(outcome(sector_completeness(tab(0L), 1:4)), "INDETERMINATE")
+  # FAIL outranks INDETERMINATE: one failed upload and one job that did not report
+  expect_identical(outcome(sector_completeness(tab(3L, upload_status = c("upload_failed", "uploaded", "uploaded")), 1:4)), "FAIL")
+})
+
+test_that("completeness over accepted copies: a re-run that was accepted cures its shard, and the first failure stays on record", {
+  first <- tab(4L, upload_status = c("upload_failed", "uploaded", "uploaded", "uploaded"))
+  rerun <- tab(1L, label = "a1-r1")
+  d <- rbind(first, rerun)
+  r <- sector_completeness(d, 1:4)
+  expect_identical(r$outcome, "PASS")
+  expect_identical(r$cured_by_rerun, 1L) # the job whose first failure is on record
+  # a re-run that failed too, or one that has not reported, does not cure it
+  expect_identical(outcome(sector_completeness(rbind(first, tab(1L, label = "a1-r1", readback_state = "FAIL")), 1:4)), "FAIL")
+  expect_identical(outcome(sector_completeness(first, 1:4)), "FAIL")
+  # a re-run of a job that was never reported counts as reported
+  late <- tab(1L, label = "a1-r1")
+  late$job <- 4L
+  expect_identical(outcome(sector_completeness(rbind(tab(3L), late), 1:4)), "PASS")
+  expect_identical(sector_completeness(tab(), 1:4)$cured_by_rerun, integer())
+  # the other rules still count every job that ran: the failed first attempt keeps its 429s
+  noisy <- rbind(tab(4L, n_failed_429 = c(30L, 0L, 0L, 0L), n_download_failed = c(30L, 0L, 0L, 0L), upload_status = c("upload_failed", "uploaded", "uploaded", "uploaded")), rerun)
+  expect_identical(outcome(sector_completeness(noisy, 1:4)), "PASS")
+  expect_identical(outcome(sector_item6(noisy, 4L, BASE$fetch_seconds, vc())), "FAIL")
+})
+
+# ---- search errors ------------------------------------------------------------------------------------------------------------------
+test_that("search errors: PASS under the bound with every job reported, FAIL at it (even with jobs missing), INDETERMINATE when counts are missing and the share is under it", {
+  d <- function(k, n = 4L) tab(n, n_search_error = c(k, rep(0L, n - 1L)))
+  expect_identical(outcome(sector_search_errors(tab(), 4L, vc())), "PASS")
+  expect_identical(outcome(sector_search_errors(d(8L), 4L, vc())), "PASS") # 8 of 808
+  expect_identical(outcome(sector_search_errors(d(17L), 4L, vc())), "FAIL") # 17 of 817
+  exact <- tab(1L, n_search_ok = 98L, n_search_error = 2L) # 2 of 100 is exactly the bound
+  expect_identical(outcome(sector_search_errors(exact, 1L, vc())), "FAIL")
+  expect_identical(outcome(sector_search_errors(tab(1L, n_search_ok = 99L, n_search_error = 1L), 1L, vc())), "PASS")
+  expect_identical(outcome(sector_search_errors(d(17L, 3L), 4L, vc())), "FAIL") # a job is missing; the reported share is already over
+  expect_identical(outcome(sector_search_errors(tab(3L), 4L, vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_search_errors(tab(n_search_ok = c(200L, NA, 200L, 200L)), 4L, vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_search_errors(tab(n_search_ok = 0L, n_search_error = 0L), 4L, vc())), "INDETERMINATE") # nothing was searched
+  expect_identical(outcome(sector_search_errors(tab(0L), 4L, vc())), "INDETERMINATE")
+})
+
+test_that("search accounting (gate C): usable stars equal search rows plus search-error stars in every job; a star with neither is FAIL", {
+  expect_identical(outcome(sector_search_accounting(tab(), 4L)), "PASS")
+  expect_identical(outcome(sector_search_accounting(tab(n_usable = c(201L, 200L, 200L, 200L)), 4L)), "FAIL")
+  expect_identical(outcome(sector_search_accounting(tab(n_search_ok = c(199L, 200L, 200L, 200L), n_search_error = c(1L, 0L, 0L, 0L)), 4L)), "PASS")
+  expect_identical(outcome(sector_search_accounting(tab(n_usable = c(200L, 200L, 200L, 199L), n_search_ok = c(200L, 200L, 200L, 200L)), 4L)), "FAIL") # more searched than usable
+  expect_identical(outcome(sector_search_accounting(tab(3L), 4L)), "INDETERMINATE")
+  expect_identical(outcome(sector_search_accounting(tab(n_search_error = c(NA, 0L, 0L, 0L)), 4L)), "INDETERMINATE")
+  expect_identical(outcome(sector_search_accounting(tab(3L, n_usable = c(201L, 200L, 200L)), 4L)), "FAIL") # FAIL outranks the missing job
+})
+
+# ---- the chunk reading -----------------------------------------------------------------------------------------------------------------
+reading <- function(d = tab(), jobs = 1:4, cfg = vc()) sector_chunk_reading(d, jobs, BASE, cfg)
+test_that("the chunk reading is the gate A rules on the chunk's jobs, named part by part, with FAIL outranking INDETERMINATE", {
+  r <- reading()
+  expect_identical(r$outcome, "PASS")
+  expect_identical(r$parts$part, c("item6_mast", "item4_commits", "item7_nix_start", "item8_job_seconds", "memory", "completeness", "search_errors"))
+  expect_true(all(r$parts$outcome == "PASS"))
+  f <- reading(tab(peak_rss_bytes = 3e9))
+  expect_identical(f$outcome, "FAIL")
+  expect_match(f$reason_class, "memory", fixed = TRUE)
+  i <- reading(tab(3L), 1:4)
+  expect_identical(i$outcome, "INDETERMINATE")
+  both <- reading(tab(3L, peak_rss_bytes = c(3e9, 9e8, 9e8)), 1:4)
+  expect_identical(both$outcome, "FAIL") # the measured negative is not hidden by the missing job
+  slow <- reading(tab(restore_seconds = 120))
+  expect_identical(slow$outcome, "FAIL") # item 7
+  expect_match(slow$reason_class, "item7_nix_start", fixed = TRUE)
+  expect_identical(reading(tab(search_seconds = 2500))$outcome, "FAIL") # item 8: a job of 3,036 s is over twice 1,136 s
+  expect_identical(reading(tab(upload_status = c("upload_failed", "uploaded", "uploaded", "uploaded")))$outcome, "FAIL")
+})
+
+# ---- gates and the pair between chunks --------------------------------------------------------------------------------------------------
+sz <- function(o) list(outcome = o, reason_class = if (o == "PASS") "ok" else "size", total_bytes = 1)
+test_that("between chunks: FAIL if the chunk reading FAILs or the projected total is over B; INDETERMINATE if either is; PASS otherwise; and what happens next", {
+  b <- function(chunk, size) sector_between_chunks(list(outcome = chunk, reason_class = "c"), sz(size))
+  expect_identical(b("PASS", "PASS")$outcome, "PASS")
+  expect_identical(b("PASS", "PASS")$next_step, "dispatch_next")
+  expect_identical(b("FAIL", "PASS")$outcome, "FAIL")
+  expect_identical(b("PASS", "FAIL")$outcome, "FAIL") # the projected total is over B
+  expect_identical(b("FAIL", "INDETERMINATE")$outcome, "FAIL")
+  expect_identical(b("INDETERMINATE", "FAIL")$outcome, "FAIL")
+  expect_identical(b("INDETERMINATE", "PASS")$outcome, "INDETERMINATE")
+  expect_identical(b("PASS", "INDETERMINATE")$outcome, "INDETERMINATE")
+  expect_identical(b("INDETERMINATE", "PASS")$next_step, "owner_go_naming_indeterminate")
+  expect_identical(b("FAIL", "PASS")$next_step, "owner_go_naming_failure")
+  expect_identical(b("PASS", "FAIL")$next_step, "owner_go_naming_failure")
+  # the plan's own example: a 429 share at or over 1 % is a FAIL of the chunk, so the next chunk waits for a recorded GO
+  bad <- tab(n_failed_429 = c(10L, 0L, 0L, 0L), n_download_failed = c(10L, 0L, 0L, 0L), n_ok = c(240L, 250L, 250L, 250L))
+  r <- sector_between_chunks(reading(bad), size())
+  expect_identical(r$outcome, "FAIL")
+  expect_identical(r$next_step, "owner_go_naming_failure")
+  expect_identical(sector_between_chunks(reading(), size())$outcome, "PASS")
+  expect_identical(sector_between_chunks(reading(), size(stars_left = 1e7))$outcome, "FAIL")
+})
+
+test_that("gate A: the chunk reading and the running size projection, by the precedence", {
+  expect_identical(sector_gate_a(reading(), size())$outcome, "PASS")
+  expect_identical(sector_gate_a(reading(tab(peak_rss_bytes = 3e9)), size())$outcome, "FAIL")
+  expect_identical(sector_gate_a(reading(), size(stars_left = 1e7))$outcome, "FAIL")
+  expect_identical(sector_gate_a(reading(tab(3L)), size())$outcome, "INDETERMINATE")
+  expect_identical(sector_gate_a(reading(), size(cfg = vc(sector_hf_plan = NULL)))$outcome, "INDETERMINATE")
+  expect_identical(sector_gate_a(reading(tab(3L)), size(stars_left = 1e7))$outcome, "FAIL")
+})
+
+item1b <- function(slots = 40, w = 72, total = 2523, remaining = 1977, job_s = 1000, start_s = 125, cfg = vc(sector_wall_budget_hours = w)) {
+  sector_item1_gate_b(slots, cfg, total, remaining, job_s, start_s)
+}
+test_that("item 1 at gate B: ceiling(jobs / J) times (job seconds + start-up seconds) against W; INDETERMINATE when J, W, or a timing is missing", {
+  # 2,523 jobs over 40 at a time is 64 rounds of 1,125 s = 20 h exactly
+  expect_identical(outcome(item1b(w = 20)), "PASS") # exactly W
+  r <- item1b(w = 19.999)
+  expect_identical(r$outcome, "FAIL")
+  expect_identical(r$time_vs_W, "ABOVE_W")
+  expect_identical(item1b(w = 20)$time_vs_W, "AT_MOST_W")
+  expect_equal(r$private$hours, 20)
+  expect_equal(r$private$remaining_hours, ceiling(1977 / 40) * 1125 / 3600) # reported next to it, not compared with W
+  expect_identical(outcome(item1b(slots = NA_real_)), "INDETERMINATE")
+  expect_identical(outcome(item1b(w = NA_real_)), "INDETERMINATE")
+  expect_identical(outcome(item1b(start_s = NA_real_)), "INDETERMINATE")
+  expect_identical(outcome(item1b(job_s = NA_real_)), "INDETERMINATE")
+  expect_identical(outcome(item1b(slots = NA_real_, w = 0.001)), "INDETERMINATE") # a FAIL needs J
+  expect_identical(item1b(w = 20)$reason_class, "ok")
+  expect_identical(item1b(slots = NA_real_)$time_vs_W, "NOT_DECIDED")
+})
+
+test_that("the account's number stays private: the public view of item 1 holds words only, and the slots come from the held file, never from a tracked one", {
+  pub <- sector_public_view(item1b(w = 20))
+  expect_false("private" %in% names(pub))
+  expect_false(any(grepl("[0-9]", unlist(pub))))
+  p <- function(limit, reserve, state = "ok") list(state = state, limit = limit, reserve = reserve, limit_incomplete = FALSE)
+  expect_equal(sector_parallel_slots(p(37, 9))$slots, 28)
+  for (bad in list(p(37, 9, "absent"), p(NA, 9), p(37, NA), p(9, 9), p(5, 9), p(37, 9, "unreadable"))) {
+    r <- sector_parallel_slots(bad)
+    expect_true(is.na(r$slots))
+    expect_false(grepl("[0-9]", r$reason_class)) # a reason class never carries a number
+  }
+})
+
+item3 <- function(...) sector_item3(...)
+structural <- function(o) list(outcome = o, reason_class = if (o == "PASS") "ok" else "structural")
+reading_of <- function(o) list(outcome = o, reason_class = if (o == "PASS") "ok" else "reading")
+test_that("item 3 at gate B: FAIL if a structural check or a reading FAILs, else INDETERMINATE if any is, else a PARTIAL reading (never PASS)", {
+  expect_identical(item3("B", structural("PASS"), reading_of("PASS"), reading_of("PASS"))$outcome, "PARTIAL")
+  expect_identical(item3("B", structural("FAIL"), reading_of("PASS"), reading_of("PASS"))$outcome, "FAIL")
+  expect_identical(item3("B", structural("PASS"), reading_of("FAIL"), reading_of("PASS"))$outcome, "FAIL")
+  expect_identical(item3("B", structural("PASS"), reading_of("PASS"), reading_of("FAIL"))$outcome, "FAIL") # the size test can fail the gate
+  expect_identical(item3("B", structural("PASS"), reading_of("INDETERMINATE"), reading_of("PASS"))$outcome, "INDETERMINATE")
+  expect_identical(item3("B", structural("INDETERMINATE"), reading_of("PASS"), reading_of("PASS"))$outcome, "INDETERMINATE")
+  expect_identical(item3("B", structural("INDETERMINATE"), reading_of("FAIL"), reading_of("PASS"))$outcome, "FAIL")
+  expect_identical(item3("B", structural("PASS"), NULL, reading_of("PASS"))$outcome, "INDETERMINATE") # a reading not made
+  expect_identical(item3("B", structural("PASS"), reading_of("PASS"), NULL)$outcome, "INDETERMINATE")
+})
+
+test_that("item 3 at gate C: FAIL if a structural check or the full-size reading FAILs, else INDETERMINATE if any is, else PASS", {
+  expect_identical(item3("C", structural("PASS"), full = reading_of("PASS"))$outcome, "PASS")
+  expect_identical(item3("C", structural("FAIL"), full = reading_of("PASS"))$outcome, "FAIL")
+  expect_identical(item3("C", structural("PASS"), full = reading_of("FAIL"))$outcome, "FAIL")
+  expect_identical(item3("C", structural("PASS"), full = reading_of("INDETERMINATE"))$outcome, "INDETERMINATE")
+  expect_identical(item3("C", structural("INDETERMINATE"), full = reading_of("FAIL"))$outcome, "FAIL")
+  expect_identical(item3("C", structural("PASS"), full = NULL)$outcome, "INDETERMINATE")
+  # the readings of gate B do not count at gate C, and a partial reading cannot stand in for the full one
+  expect_identical(item3("C", structural("PASS"), partial = reading_of("PASS"))$outcome, "INDETERMINATE")
+  expect_error(item3("D", structural("PASS")), "gate")
+})
+
+test_that("an index reading: PASS under the target, FAIL at it or over it or on an error while the file was listed, INDETERMINATE when it could not be made or timed", {
+  tgt <- CONFIG_SECTOR$sector_index_read_target_s
+  rd <- function(seconds, state = "read") sector_index_reading(seconds, state, vc())
+  expect_identical(outcome(rd(tgt - 0.01)), "PASS")
+  expect_identical(outcome(rd(tgt)), "FAIL") # exactly the target is not under it
+  expect_identical(outcome(rd(tgt + 5)), "FAIL")
+  expect_identical(outcome(rd(NA_real_, "read_error")), "FAIL") # a read that errors while the Hub answered is a failed read, not a time
+  for (st in c("not_built", "hub_unreachable")) expect_identical(outcome(rd(NA_real_, st)), "INDETERMINATE", info = st)
+  expect_identical(outcome(rd(NA_real_)), "INDETERMINATE") # the time was not recorded
+  expect_identical(outcome(rd(1, "hub_unreachable")), "INDETERMINATE")
+  expect_error(rd(1, "whatever"), "state")
+})
+
+test_that("structural checks: no path outside the prefix, no path twice, one accepted copy per shard, no folder of 10,000 entries; a Hub listing that cannot be read is INDETERMINATE", {
+  pre <- "sector/s0098"
+  paths <- paste0(pre, "/a1/cam3-ccd2/cadences/shard-", sprintf("%05d", 1:5), ".parquet")
+  acc <- data.frame(job = 1:5)
+  chk <- function(planned = paths, accepted = acc, jobs = 1:5, listing = data.frame(path = planned)) {
+    sector_structural_checks(planned, pre, accepted, jobs, listing, vc())
+  }
+  ok <- chk()
+  expect_identical(ok$outcome, "PASS")
+  expect_identical(unname(ok$checks), rep("PASS", 4L))
+  expect_identical(chk(planned = c(paths, "elsewhere/other/file.parquet"))$checks[["inside_prefix"]], "FAIL")
+  expect_identical(chk(planned = c(paths, paths[1]))$checks[["unique_paths"]], "FAIL")
+  expect_identical(chk(accepted = data.frame(job = c(1:5, 3L)))$checks[["one_accepted_copy"]], "FAIL")
+  expect_identical(chk(accepted = data.frame(job = 1:4))$checks[["one_accepted_copy"]], "FAIL") # a shard with none
+  lim <- CONFIG_SECTOR$sector_hf_folder_max_entries
+  many <- function(n) data.frame(path = paste0(pre, "/a1/cam3-ccd2/cadences/f", seq_len(n), ".parquet"))
+  expect_identical(chk(listing = many(lim - 1L))$checks[["folder_entries"]], "PASS")
+  big <- chk(listing = many(lim))
+  expect_identical(big$checks[["folder_entries"]], "FAIL") # 10,000 entries is not fewer than 10,000
+  expect_identical(big$outcome, "FAIL")
+  # entries are the folder's direct children, files and sub-folders, not every file below it
+  deep <- data.frame(path = paste0(pre, "/a1/cam3-ccd2/cadences/f", seq_len(lim - 1L), ".parquet"))
+  expect_identical(chk(listing = rbind(deep, data.frame(path = paste0(pre, "/a1/cam3-ccd2/cadences/f1.parquet/x"))))$checks[["folder_entries"]], "PASS")
+  none <- chk(listing = NULL)
+  expect_identical(none$outcome, "INDETERMINATE")
+  expect_identical(none$checks[["folder_entries"]], "INDETERMINATE")
+  expect_identical(none$checks[["inside_prefix"]], "PASS") # the checks that need no listing are still made
+  expect_identical(chk(planned = c(paths, paths[1]), listing = NULL)$outcome, "FAIL") # FAIL outranks INDETERMINATE
+})
+
+test_that("gate B: the same rules as gate A, item 1 recomputed, item 3 with a partial reading left out of the PASS test; item 5 is not named", {
+  g <- function(chunk = reading(), s = size(), i1 = item1b(w = 20), i3 = list(outcome = "PARTIAL", reason_class = "partial")) sector_gate_b(chunk, s, i1, i3)
+  expect_identical(g()$outcome, "PASS") # a partial reading of item 3 is not a PASS and not a blocker
+  expect_identical(g(i1 = item1b(w = 19))$outcome, "FAIL")
+  expect_identical(g(i3 = list(outcome = "FAIL", reason_class = "x"))$outcome, "FAIL")
+  expect_identical(g(i3 = list(outcome = "INDETERMINATE", reason_class = "x"))$outcome, "INDETERMINATE")
+  expect_identical(g(i1 = item1b(slots = NA_real_))$outcome, "INDETERMINATE")
+  expect_identical(g(chunk = reading(tab(3L)))$outcome, "INDETERMINATE")
+  expect_identical(g(chunk = reading(tab(3L)), i1 = item1b(w = 19))$outcome, "FAIL")
+  expect_identical(g(s = size(stars_left = 1e7))$outcome, "FAIL")
+  expect_false(any(grepl("item5", g()$parts$part)))
+})
+
+manifest_ok <- function() data.frame(tic_id = 1:6, job_done = TRUE)
+test_that("manifest completeness over accepted copies: one row per star is PASS; a star with two rows or with none although its job reported is FAIL; with its job unreported, INDETERMINATE", {
+  expect_identical(outcome(sector_manifest_check(1:6, manifest_ok())), "PASS")
+  expect_identical(outcome(sector_manifest_check(c(1:6, 3L), manifest_ok())), "FAIL")
+  expect_identical(outcome(sector_manifest_check(1:5, manifest_ok())), "FAIL") # star 6 has no row and its shard job reported done
+  unreported <- manifest_ok()
+  unreported$job_done[6] <- FALSE
+  expect_identical(outcome(sector_manifest_check(1:5, unreported)), "INDETERMINATE")
+  expect_identical(outcome(sector_manifest_check(c(1:5, 3L), unreported)), "FAIL") # FAIL outranks
+  expect_identical(outcome(sector_manifest_check(integer(), manifest_ok()[0, ])), "INDETERMINATE") # nothing to check is not a pass
+  expect_identical(outcome(sector_manifest_check(c(1:6, 99L), manifest_ok())), "FAIL") # a row for a star that is not in the list
+})
+
+test_that("gate C: every chunk, items 3 and 4 over measured bytes, manifest, non-ok share, search errors and the search accounting; FAIL outranks INDETERMINATE", {
+  chunks <- list(reading(), reading())
+  c3 <- list(outcome = "PASS", reason_class = "ok")
+  gc <- function(chunks = list(reading(), reading()), i3 = c3, s = size(stars_left = 0, shards_left = 0), man = sector_manifest_check(1:6, manifest_ok()),
+                 nonok = sector_nonok_share(tab(), 4L, vc()), serr = sector_search_errors(tab(), 4L, vc()), acct = sector_search_accounting(tab(), 4L)) {
+    sector_gate_c(chunks, i3, s, man, nonok, serr, acct)
+  }
+  expect_identical(gc()$outcome, "PASS")
+  expect_identical(gc(chunks = list(reading(), reading(tab(peak_rss_bytes = 3e9))))$outcome, "FAIL")
+  expect_identical(gc(chunks = list(reading(), reading(tab(3L))))$outcome, "INDETERMINATE")
+  expect_identical(gc(i3 = list(outcome = "FAIL", reason_class = "x"))$outcome, "FAIL")
+  expect_identical(gc(i3 = list(outcome = "INDETERMINATE", reason_class = "x"))$outcome, "INDETERMINATE")
+  expect_identical(gc(s = size(stars_left = 1e7))$outcome, "FAIL")
+  expect_identical(gc(man = sector_manifest_check(c(1:6, 2L), manifest_ok()))$outcome, "FAIL")
+  expect_identical(gc(nonok = sector_nonok_share(tab(n_ok = 200L), 4L, vc()))$outcome, "FAIL") # 20 % not ok
+  expect_identical(gc(serr = sector_search_errors(tab(n_search_error = 20L), 4L, vc()))$outcome, "FAIL")
+  expect_identical(gc(acct = sector_search_accounting(tab(n_usable = 201L), 4L))$outcome, "FAIL")
+  expect_identical(gc(acct = sector_search_accounting(tab(3L), 4L))$outcome, "INDETERMINATE")
+  expect_identical(gc(acct = sector_search_accounting(tab(3L), 4L), man = sector_manifest_check(c(1:6, 2L), manifest_ok()))$outcome, "FAIL")
+  expect_error(gc(i3 = list(outcome = "PARTIAL", reason_class = "x")), "outcome") # a partial reading has no place at gate C
+  expect_error(gc(chunks = list()), "chunk")
+})
+
+test_that("the non-ok share: PASS under the bound, FAIL at it, INDETERMINATE when a job is missing and the share is under it", {
+  expect_identical(outcome(sector_nonok_share(tab(), 4L, vc())), "PASS")
+  expect_identical(outcome(sector_nonok_share(tab(n_ok = c(231L, 250L, 250L, 250L)), 4L, vc())), "PASS") # 19 of 1,000 stars
+  expect_identical(outcome(sector_nonok_share(tab(n_ok = c(230L, 250L, 250L, 250L)), 4L, vc())), "FAIL") # 20 of 1,000 is exactly 2 %
+  expect_identical(outcome(sector_nonok_share(tab(3L), 4L, vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_nonok_share(tab(3L, n_ok = 100L), 4L, vc())), "FAIL")
+})
+
+# ---- gate 1 ---------------------------------------------------------------------------------------------------------------------------
+run_rec <- function(file, failed = 0L, error = 0L, skipped = 0L, passed = 5L) data.frame(file = file, passed = passed, failed = failed, skipped = skipped, error = error)
+test_that("gate 1: PASS when every new test file passes and was seen failing first; FAIL on a failure or a file never seen red; INDETERMINATE when the record is missing", {
+  red <- rbind(run_rec("a", failed = 2L, passed = 0L), run_rec("b", error = 3L, passed = 0L))
+  green <- rbind(run_rec("a"), run_rec("b"))
+  expect_identical(sector_gate1(red, green)$outcome, "PASS")
+  expect_identical(sector_gate1(red, rbind(run_rec("a"), run_rec("b", failed = 1L)))$outcome, "FAIL") # a test fails
+  expect_identical(sector_gate1(red, rbind(run_rec("a"), run_rec("b", error = 1L)))$outcome, "FAIL")
+  never_red <- rbind(run_rec("a", failed = 2L, passed = 0L), run_rec("b")) # the red run of b had no failure: a check that could not go red
+  r <- sector_gate1(never_red, green)
+  expect_identical(r$outcome, "FAIL")
+  expect_match(r$reason_class, "never_seen_red", fixed = TRUE)
+  expect_identical(sector_gate1(red[1, ], green)$outcome, "INDETERMINATE") # b has no red record
+  expect_identical(sector_gate1(NULL, green)$outcome, "INDETERMINATE")
+  expect_identical(sector_gate1(red, NULL)$outcome, "INDETERMINATE")
+  expect_identical(sector_gate1(red, green[, c("file", "passed")])$outcome, "INDETERMINATE") # unreadable record
+  expect_identical(sector_gate1(red, rbind(run_rec("a", passed = 0L), run_rec("b")))$outcome, "INDETERMINATE") # a green file that ran no test
+  expect_identical(sector_gate1(never_red, rbind(run_rec("a"), run_rec("b", failed = 1L)))$outcome, "FAIL")
+  expect_identical(sector_gate1(red[0, ], green[0, ])$outcome, "INDETERMINATE") # no test file at all
+})
+
+# ---- the job-time projection the item rules lean on is the pilot's, from the committed tables -------------------------------------------
+test_that("the baseline the gates compare with is derived from the committed tables (fetch median of the laptop run, job median of the pilot), not typed", {
+  b <- sector_baseline(utils::read.csv(file.path(project_root, CONFIG_PILOT$pilot_baseline_branches)),
+                       utils::read.csv(file.path(project_root, "plans", "actions_pilot_verdict.csv")))
+  expect_equal(b$job_seconds, 1314.8085)
+  expect_equal(b$job_seconds, s1_num(s1_plan_grab("median job of one shard on a runner \\| ([0-9,.]+) s")))
+  expect_equal(b$fetch_seconds, stats::median(utils::read.csv(file.path(project_root, CONFIG_PILOT$pilot_baseline_branches))$seconds))
+  expect_error(sector_baseline(data.frame(x = 1), utils::read.csv(file.path(project_root, "plans", "actions_pilot_verdict.csv"))), "seconds")
+})

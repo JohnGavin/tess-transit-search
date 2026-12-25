@@ -1,0 +1,5 @@
+"file","passed","failed","skipped","error"
+"test-sector-jobs.R",195,0,0,0
+"test-sector-logs.R",51,0,0,0
+"test-sector-verdict.R",338,0,0,0
+"test-sector-workflow.R",157,0,0,0
