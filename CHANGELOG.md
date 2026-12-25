@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-25 (all three dashboard pages met their load-time limits on the current build; refs GitHub #9)
+
+### Completed
+- The re-time of plan 0052, by its procedure ("The start of a round, made exact"): one sitting, two load readings (1.82 and 0.96 per core), then the first batch of 11 cold loads of each page. Medians and verdicts: sector 1,084 ms (limit 5,000), star 1,180 ms (limit 2,000), signal 1,208 ms (limit 2,000), all PASS on one build (source hash `fc819b5836d7...`). No repeat was due and no allowance was used. `scripts/check_dashboard_timing_fresh.R`: FRESH.
+- Two single loads were over 2,000 ms (star 4,143, signal 2,372); the rule judges the ordered runs. The load after the batch was 15.23 on 12 cores.
+- Records: `plans/run_log.csv`, `plans/dashboard_retime_0052_attempts.csv`, and a dated results section in `plans/0052-dashboard-issue9-remaining.md`. The run log's three rows before the new ones were rewritten by the writer with an empty last field as `""`; their data is unchanged.
+- No code changed. `VERSION` 0.1.37 to 0.1.38 (patch); `README.md` version line edited by hand.
+
 ## 2026-12-25 (the dataset card: a manual upload, tied to the text; refs GitHub #85)
 
 ### Completed
