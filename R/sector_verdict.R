@@ -338,9 +338,15 @@ sector_search_accounting <- function(tab, n_expected) {
 # The rules every chunk is read by (item 6, item 4 commits, item 7, item 8, memory, completeness, search errors) over the chunk's jobs,
 # one part each. `baseline` is list(fetch_seconds, job_seconds) from sector_baseline().
 sector_chunk_reading <- function(tab, jobs, baseline, cfg) {
+  sector_combine(sector_chunk_results(tab, jobs, baseline, cfg))
+}
+
+# The seven parts of that reading, one result each (outcome, reason class and the figures the part reports), before they are combined:
+# the recorder (scripts/record_sector_gate.R) writes the figures next to the outcomes.
+sector_chunk_results <- function(tab, jobs, baseline, cfg) {
   t <- tab[tab$job %in% jobs, , drop = FALSE]
   n <- length(jobs)
-  sector_combine(list(
+  list(
     item6_mast = sector_item6(t, n, baseline$fetch_seconds, cfg),
     item4_commits = sector_item4_commits(t, n, cfg),
     item7_nix_start = sector_item7_gate(t, cfg),
@@ -348,7 +354,7 @@ sector_chunk_reading <- function(tab, jobs, baseline, cfg) {
     memory = sector_memory(t, n, cfg),
     completeness = sector_completeness(t, jobs),
     search_errors = sector_search_errors(t, n, cfg)
-  ))
+  )
 }
 
 # The reading between two chunks: the chunk's reading and the running size projection. PASS lets the next chunk be dispatched; any
