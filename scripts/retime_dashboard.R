@@ -7,38 +7,49 @@
 #   Rscript --vanilla scripts/retime_dashboard.R --kind further --page sector   the ONE owner-allowed further batch (21 cold loads),
 #                                                                           allowed only while plans/dashboard_retime_0052_allowances.csv
 #                                                                           holds the dated row for that page (plan 0052, 2026-12-25)
+#   Rscript --vanilla scripts/retime_dashboard.R --precheck                  one reading of the load against the guard's limit: prints it,
+#                                                                           starts nothing, writes nothing (exit 0 at or under, 1 above,
+#                                                                           3 could not read). Run it before a further batch, not instead of it.
 # Run inside the project's nix shell, after `Rscript --vanilla scripts/build_dashboard.R` rendered dashboard/_site, and in the
 # foreground. The batch size, the order statistics, the load threshold (1.0 per core), the 3 attempts and the 60 s wait are
 # fixed in R/dashboard_retime.R: there is no option and no environment variable that changes or skips a guard.
 #
 # Steps: (0) the rule: read the committed attempts file and run log and refuse a request the rule does not allow (a repeat unless
-# that page's first verdict is INDETERMINATE and no repeat was begun, a second first batch): nothing is timed, one DISALLOWED row is
-# logged, exit 4; (1) `git status --porcelain -- dashboard` must print nothing, else refuse (INDETERMINATE, nothing timed); (2) read
+# that page's first verdict is INDETERMINATE and no repeat was begun, a second first batch, a further batch without its row in the
+# allowance file): nothing is timed, one DISALLOWED row is logged, exit 4; (0b) a further batch is timed only on the dashboard sources the
+# other pages' final verdicts were timed on (their source hash): if the hash differs or cannot be read, nothing is timed, one SOURCE_MOVED
+# row is logged (it is no batch and spends no attempt), exit 5; (1) `git status --porcelain -- dashboard` must print nothing, else refuse (INDETERMINATE, nothing timed); (2) read
 # the 1-minute load average and the core count; refuse above 1.0 per core, up to 3 attempts 60 s apart, then give up with "machine
 # busy"; (3) run the harness; (4) read the load average and the tree again; (5) list the batch in the attempts file (every attempt,
 # refused ones too); (6) record the runs in plans/run_log.csv; (7) print the verdict of each page.
 # Exit codes: 0 every page PASS, 1 a page FAIL, 3 INDETERMINATE (a page could not be decided, nothing was timed, or an unexpected
-# error: its message is printed), 2 usage, 4 refused by the rule (nothing timed).
+# error: its message is printed), 2 usage, 4 refused by the rule (nothing timed), 5 a further batch refused because the dashboard sources
+# are not those the other pages were timed on (nothing timed, the allowance unspent).
 args <- commandArgs(trailingOnly = TRUE)
 usage <- function(msg) {
   message("retime_dashboard.R: ", msg)
-  message("usage: retime_dashboard.R --kind first | --kind repeat --page <sector|star|signal> | --kind further --page <page>")
+  message("usage: retime_dashboard.R --kind first | --kind repeat --page <sector|star|signal> | --kind further --page <page> | --precheck")
   quit(status = 2)
 }
 kind <- NA_character_
 page <- NA_character_
+precheck <- FALSE
 i <- 1L
 while (i <= length(args)) {
-  if (args[[i]] %in% c("--kind", "--page") && i < length(args)) {
+  if (identical(args[[i]], "--precheck")) {
+    precheck <- TRUE
+    i <- i + 1L
+  } else if (args[[i]] %in% c("--kind", "--page") && i < length(args)) {
     if (args[[i]] == "--kind") kind <- args[[i + 1L]] else page <- args[[i + 1L]]
     i <- i + 2L
   } else {
     usage(paste("unknown or incomplete argument", args[[i]]))
   }
 }
-if (is.na(kind) || !kind %in% c("first", "repeat", "further")) usage("--kind must be first, repeat or further")
-if (kind == "first" && !is.na(page)) usage("a first batch times all three pages; --page belongs to a repeat")
-if (kind %in% c("repeat", "further") && (is.na(page) || !page %in% c("sector", "star", "signal"))) {
+if (precheck && (!is.na(kind) || !is.na(page))) usage("--precheck takes no other option")
+if (!precheck && (is.na(kind) || !kind %in% c("first", "repeat", "further"))) usage("--kind must be first, repeat or further")
+if (!precheck && kind == "first" && !is.na(page)) usage("a first batch times all three pages; --page belongs to a repeat")
+if (!precheck && kind %in% c("repeat", "further") && (is.na(page) || !page %in% c("sector", "star", "signal"))) {
   usage("a repeat or a further batch names its page: sector, star or signal")
 }
 
@@ -53,6 +64,12 @@ main <- function() {
   setwd(root)
   source("config.R")
   for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
+
+  if (precheck) {   # one reading, nothing started, nothing written
+    pc <- retime_precheck(retime_read_load, function() parallel::detectCores(logical = TRUE))
+    cat(pc$line, "\n", sep = "")
+    quit(status = pc$status)
+  }
 
   attempts_csv <- file.path("plans", "dashboard_retime_0052_attempts.csv")
   # The owner's allowance for one further batch is a committed, dated row, read here and nowhere else (an absent file allows nothing).
@@ -76,6 +93,9 @@ main <- function() {
     verdicts <- mine$interval_verdict
     status <- if (length(verdicts) == 0L) 3L else if (any(verdicts == "FAIL")) 1L else if (all(verdicts == "PASS")) 0L else 3L
     cat(sprintf("overall: %s\n", c("PASS", "FAIL", "", "INDETERMINATE")[status + 1L]))
+    if (identical(kind, "further")) {   # the three pages together, at one build only
+      cat(sprintf("all three pages: %s\n", retime_overall_outcome(retime_final_verdicts(tab))))
+    }
     quit(status = status)
   }
 
@@ -92,6 +112,19 @@ main <- function() {
                              reason = why, stringsAsFactors = FALSE)
     append_attempts(retime_attempt_rows(kind, pages, disallowed, utc))
     quit(status = 4)
+  }
+
+  # (0b) a further batch counts with the other pages' verdicts only on the same dashboard sources: compared BEFORE any attempt row is
+  # written, so a request on moved sources spends nothing
+  if (identical(kind, "further")) {
+    same <- retime_same_build(page, before_table, dashboard_source_hash(root))
+    if (!same$same) {
+      cat(sprintf("REFUSED (further): %s; nothing was timed and the allowance is unspent\n", same$reason))
+      moved <- data.frame(attempt = 0L, load1 = NA_real_, cores = NA_real_, per_core = NA_real_, decision = "SOURCE_MOVED",
+                          reason = same$reason, stringsAsFactors = FALSE)
+      append_attempts(retime_attempt_rows(kind, pages, moved, utc))
+      quit(status = 5)
+    }
   }
 
   # (1) a clean tree before the first load

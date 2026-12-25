@@ -21,6 +21,7 @@ RETIME_BATCHES <- list(
 )
 RETIME_ALLOWANCE_COLUMNS <- c("page", "kind", "date", "authority")
 RETIME_FURTHER_COUNTS <- "yes: owner-allowed further attempt"
+RETIME_UNCOUNTED_DECISIONS <- c("DISALLOWED", "SOURCE_MOVED")   # attempts-file rows that are requests refused before any attempt, not batches
 RETIME_LOAD_MAX_PER_CORE <- 1.0   # judgement (plan 0052): refuse to start when the 1-minute load average per core is above this
 RETIME_MAX_ATTEMPTS <- 3L         # attempts to start one batch
 RETIME_WAIT_SECONDS <- 60         # between attempts
@@ -322,7 +323,9 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
   for (i in seq_len(nrow(attempts))) {
     a <- attempts[i, ]
     pages <- strsplit(a$pages, ";", fixed = TRUE)[[1]]
-    if (a$decision == "DISALLOWED") {   # the rule refused the request: logged, but not a batch and not a result
+    # the rule refused the request (DISALLOWED), or the sources are not the build the other pages were timed on (SOURCE_MOVED): logged,
+    # but not a batch, not a result, and no attempt is spent
+    if (a$decision %in% RETIME_UNCOUNTED_DECISIONS) {
       next
     }
     if (a$decision == "REFUSED") {
@@ -395,20 +398,75 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
 }
 
 # The final verdict of each page: the interval verdict of the LAST batch that counts (counts starts with "yes"), so the owner-allowed
-# further batch, once begun, decides its page, and a batch that does not count never improves a page. A page with no counting batch
-# is INDETERMINATE (kind "").
+# further batch, once begun, decides its page, and a batch that does not count never improves a page. EVERY page of RETIME_PAGES gets
+# a row: one with no counting batch is INDETERMINATE (kind ""), so an empty table gives three INDETERMINATE rows. source_hash is the
+# source hash of that batch's runs ("" when there is none; the table joins two hashes of one batch with ";").
 retime_final_verdicts <- function(table) {
-  pages <- RETIME_PAGES[RETIME_PAGES %in% table$page]
-  rows <- lapply(pages, function(p) {
+  rows <- lapply(RETIME_PAGES, function(p) {
     d <- table[table$page == p & startsWith(table$counts, "yes"), , drop = FALSE]
     if (nrow(d) == 0L) {
-      data.frame(page = p, kind = "", verdict = "INDETERMINATE", stringsAsFactors = FALSE)
+      data.frame(page = p, kind = "", verdict = "INDETERMINATE", source_hash = "", stringsAsFactors = FALSE)
     } else {
-      data.frame(page = p, kind = d$kind[nrow(d)], verdict = d$interval_verdict[nrow(d)], stringsAsFactors = FALSE)
+      data.frame(page = p, kind = d$kind[nrow(d)], verdict = d$interval_verdict[nrow(d)],
+                 source_hash = as.character(d$source_hash[nrow(d)]), stringsAsFactors = FALSE)
     }
   })
-  if (length(rows) == 0L) {
-    return(data.frame(page = character(), kind = character(), verdict = character(), stringsAsFactors = FALSE))
-  }
   do.call(rbind, rows)
+}
+
+# The outcome of the three pages together, from retime_final_verdicts(). The verdicts may be combined ONLY at one source hash (plan 0052,
+# "Revision after review (2026-12-25), before any further batch"): verdicts that come from different builds are never "met", whatever
+# they are. Pages with no hash (nothing was timed) take no part in the comparison.
+retime_overall_outcome <- function(final) {
+  h <- as.character(final$source_hash)
+  known <- !is.na(h) & nzchar(h)
+  if (any(grepl(";", h[known], fixed = TRUE)) || length(unique(h[known])) > 1L) {
+    return("not met for this build: verdicts come from different builds")
+  }
+  if (any(final$verdict == "FAIL")) {
+    return("not met for this build: a page is FAIL")
+  }
+  if (!all(RETIME_PAGES %in% final$page) || !all(final$verdict == "PASS")) {
+    return("not met for this build: a page is INDETERMINATE")
+  }
+  if (!all(known)) {
+    return("not met for this build: no source hash is recorded for a verdict")
+  }
+  "met for this build"
+}
+
+# May a further batch of `page` be timed on the sources as they are now? Only if they are the sources the other pages' final verdicts were
+# timed on (`table` is the recomputed result table, `current_hash` is dashboard_source_hash()). With no hash recorded for any other page
+# there is no build to mix with, so the answer is yes. A current hash that cannot be read, or other pages on two builds already, is no.
+retime_same_build <- function(page, table, current_hash) {
+  fv <- retime_final_verdicts(table)
+  others <- fv$source_hash[!fv$page %in% page & !is.na(fv$source_hash) & nzchar(fv$source_hash)]
+  if (length(others) == 0L) {
+    return(list(same = TRUE, reason = ""))
+  }
+  if (!is.character(current_hash) || length(current_hash) != 1L || is.na(current_hash) || !nzchar(current_hash)) {
+    return(list(same = FALSE, reason = paste("the hash of the current dashboard sources could not be read, so they cannot be shown to be",
+                                             "the sources the other pages were timed on")))
+  }
+  if (length(unique(others)) == 1L && identical(unique(others), current_hash)) {
+    return(list(same = TRUE, reason = ""))
+  }
+  short <- function(x) substr(x, 1L, 12L)
+  list(same = FALSE, reason = sprintf("the dashboard sources are not the sources the other pages were timed on (they were timed at %s; now %s)",
+                                      paste(short(unique(others)), collapse = " and "), short(current_hash)))
+}
+
+# One reading of the load for the person deciding WHEN to start the one further batch (plan 0052): the same guard as the wrapper's, applied
+# once. Starts nothing and writes nothing. status 0 at or under the limit, 1 above it, 3 the load or the core count could not be read.
+retime_precheck <- function(read_load, read_cores, max_per_core = RETIME_LOAD_MAX_PER_CORE) {
+  read <- function(f) tryCatch(f(), error = function(e) NA_real_)
+  l <- read(read_load)
+  cr <- read(read_cores)
+  g <- retime_load_guard(l, cr, max_per_core)
+  if (is.na(g$per_core)) {
+    return(list(status = 3L, line = sprintf("load could not be judged: %s", g$reason)))
+  }
+  shown <- sprintf("load %.2f on %d cores = %.2f per core, %s the guard's limit of %.2f per core", l, as.integer(cr), g$per_core,
+                   if (identical(g$decision, "START")) "at or under" else "above", max_per_core)
+  list(status = if (identical(g$decision, "START")) 0L else 1L, line = shown)
 }
