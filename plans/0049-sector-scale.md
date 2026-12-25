@@ -925,3 +925,44 @@ median job, so the owner can see the Nix start without the wait for the cap.
 **The dataset card.** The sector run still writes no `README.md`. The text of a card (the prototype's licence and citation wording, what the
 folders are, the stage table read from the recorded tables) is built by `R/sector_card.R` and written to a local folder by
 `scripts/write_sector_card.R`; it uploads nothing. Whether and when the one file is uploaded is the owner's decision.
+
+## The dataset card: a manual upload (2026-12-25)
+
+On 2026-12-25 the owner asked: "add a manual upload option to the sector workflow", for the dataset card (`README.md`) of the sector's
+Hugging Face dataset. The section "Run started" above left open whether and when the card is uploaded; this section is the mechanism. It
+changes nothing in the sections above, and it does not start anything: no workflow was dispatched, nothing was read from or written to the
+Hub, and no token was used.
+
+**What was added.** The workflow `sector-run` has a fourth choice of the `stage` input, `dataset_card`. It is not a stage of the run, so it
+is not in `CONFIG_SECTOR$sector_stage_keys`, and the jobs `preflight` and `shard` do not run for it. A new job, `card`, runs only for it.
+`chunk` and `label` became optional inputs, because the card needs neither; for the three real stages the preflight still refuses an empty
+one (exit 2). One new optional input, `card_sha256`. The text is built by `R/sector_card.R` as before; the route to the Hub is
+`R/sector_card_upload.R` and `scripts/upload_sector_card.R`.
+
+**The approval is of the text.** There are two dispatches, and the owner reads the text between them:
+
+1. `stage` = `dataset_card`, `card_sha256` empty: a dry run. The job builds the card from the settings and the committed tables, prints the
+   whole text and its SHA-256, and uploads nothing. No step of a dry run has the token.
+2. The same choice with `card_sha256` set to that SHA-256. The job builds the card again and uploads only if the new text has exactly that
+   SHA-256. A different text (the tables changed in between, or the code did) uploads nothing and exits 1, naming both digests; a digest that
+   is not 64 lower case hexadecimal characters exits 2.
+
+**What it will and will not write.** Exactly one file, `README.md` at the root of `CONFIG_SECTOR$sector_hf_repo`. It refuses (exit 3, the
+reason printed, nothing read or written) when that setting is empty or malformed, or equals a production or pilot dataset of any config.
+It refuses while no stage has been recorded in `plans/` (`sector_card_records()` has no hosted job): the card would show every stage as "not yet recorded"
+although shards may be hosted. (A stage that is running but not recorded reads "not yet recorded", not "not yet run"; the intro says the
+table shows the stages recorded so far and that files of a stage in progress may already be hosted.) That is the state of the repository today, so an upload is refused until the one-detector stage is recorded; the dry run
+still prints the text and says so. A `README.md` that is already hosted may be replaced (the card is updated after each stage, and the Hub
+keeps the history); its SHA-256 is printed first, or that there is none (HTTP 404), and a hosted copy equal to the new text is left alone
+(exit 0). A Hub that cannot be read is exit 3 and nothing is uploaded. `scripts/upload_hf.sh` is not used, because its manifest would also
+land in the dataset root; the job runs one `hf upload` of one file.
+
+**The token.** `ASTRO_SECTOR_HF_TOKEN`, as `HF_TOKEN`, is now in exactly two steps of the workflow, one in each job: the shard upload and the
+card upload, and the card upload step is skipped in a dry run. The build, the check of the `hf` shell and the read back have no token. After
+an upload, a separate step reads the hosted `README.md` back anonymously (the dataset is public) and compares its SHA-256 with the digest:
+equal is 0, different 1, unreadable 3, with a few reads a few seconds apart (`CONFIG_SECTOR$sector_card_hub_tries`,
+`sector_card_hub_wait_s`) because a copy served just after an upload may be the old one.
+
+**What is not yet shown.** The workflow was parsed and evaluated by tests, never run: that a skipped `preflight` skips `shard` is also stated
+by an explicit `if` on `shard`, because it is not known from a run whether a skipped `needs` alone is enough for a job whose matrix reads the
+skipped job's outputs. The first real dispatch of the card is the test of the upload path.
