@@ -651,3 +651,52 @@ file, `dashboard/_models.md`, 8 lines changed. That page cites settings in `conf
 line to `config.R`, so the page was rebuilt with shifted line references. Nothing a reader of the Star, Signal or Sector page loads
 changed in substance, but the hash covers the file, so the timing is stale by the rule as written. Under the revision above, a further Sector batch started now would be refused by the wrapper (exit 5) with the
 allowance unspent. Whether to re-time all three pages on the current sources is the owner's decision and is not part of this plan.
+
+## Re-time of all three pages on the current build (owner decision 2026-12-25)
+
+Written after the "Not yet timed" paragraph and the freshness check above, before any code change for it and before any further timing.
+The sections above are not edited. The owner's decision, in his words: "re-time all three dashboard pages."
+
+This is the plan's own line "re-time when `dashboard/` changes" made exact. The rule below is fixed now and leaves no choice to the run.
+Every number it uses lives where section 2 puts it (`R/dashboard_retime.R`, and the page limits in `scripts/dashboard_timing_judge.mjs`);
+none is retyped here.
+
+**The rule**
+
+1. **A round is one build.** The rule of section 2 applies afresh to each source hash of the dashboard (the hash `dashboard_source_hash()`
+   returns, the one the recorder writes into the run log): a first batch of the three pages; one repeat for a page whose first verdict
+   is INDETERMINATE; the same interval judge, the same page limits, the same clean-tree guard and the same load guard, all by reference
+   to section 2. Batches timed at another hash neither count for nor against the current build. A second first batch at the same hash
+   is still refused, and so is a second repeat.
+2. **The three pages' verdicts combine only within one build.** (Already stated in "Revision after review" above; it now follows from
+   item 1, because a batch of another build does not count.)
+3. **The owner-allowed further Sector batch of 2026-12-25 is withdrawn, unspent.** It was given for the build whose hash the result table
+   holds for Star and Signal. It grants nothing on any other build, so on the current build the wrapper refuses a further batch and
+   nothing is spent. The allowance file records the hash of the build the allowance was given for, read from the committed result
+   table by code and not typed a second time; an allowance counts only at that hash.
+4. **When a round starts.** Only after one `Rscript --vanilla scripts/retime_dashboard.R --precheck` reading at or under the load
+   guard's own per-core limit, taken after the machine was left alone for a few minutes and after the site was rendered (a second
+   reading once the render has settled). If the render changes a tracked file under `dashboard/`, nothing is timed and the change is
+   reported. Once a round starts, its outcome under the rule is final for this build, including a refusal by the clean-tree guard or by
+   the load guard. A request refused by the rule or by the same-build check spends nothing. If the machine never reads quiet, no round
+   is started: the rule and code are pushed without results and a dated "Not yet timed" paragraph gives the readings. A round is
+   never started on a busy reading in the hope of a pass.
+5. **How builds are told apart.** Each row of the attempts file gets a column `source_hash`, written when the invocation starts from
+   `dashboard_source_hash()`. The 2026-12-25 rows predate the column. Their hash is derived by code, not typed, and their other values
+   are not edited: a batch that ran takes the hash its run-log rows carry; a refused row, which timed nothing, takes the hash of the
+   next batch in file order that has one, and failing that the hash of the previous one (all nine rows are then of one build, which the
+   Results section of this plan states: "The hashed source set is the same throughout"). The result table lists the build of every
+   batch. The build of the table is the build of its newest batch; a batch of any other build is listed with its own times and marked
+   "no: earlier build" in the `counts` column. The final verdict of a page, and the overall outcome, are those of the current build.
+6. **What the outcomes record for item (1) of issue 9** (the outcome table of section 2, applied to this build):
+   - every page PASS at this build: item (1) is RESOLVED for this build, recorded as "target met; re-time when `dashboard/` changes";
+   - any page FAIL or INDETERMINATE after its one allowed repeat: the build records it and stops, the target stays 2 s, and the options
+     of section 2 are an owner decision. Nothing is restated or accepted in advance.
+
+**What a reader should discount.** This is the second build timed. The earlier build's Star and Signal PASS are history: they are not
+part of this outcome and are not a second chance for it. The new rule was written after the earlier results were known, and
+the decision to time again was made because the sources moved, not because of a verdict. The outcome rests on one batch per page (a
+repeat only where the first was INDETERMINATE), from one laptop and one network, on the site build only; the single-file artifact is
+not covered. Any later change to a hashed source makes it stale again. That includes a rebuild of the Models page after a line is added
+to or removed from `config.R`, because that page cites `config.R` by line number.
+
