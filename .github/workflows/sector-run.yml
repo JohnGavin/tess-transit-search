@@ -1,5 +1,7 @@
 # One dispatch of the whole-sector run (plans/0049-sector-scale.md, GitHub #85, step 1): the shard jobs of one chunk of one stage, as the
 # jobs of a matrix on GitHub-hosted runners, uploaded to a NEW public Hugging Face dataset. Read the plan before starting it.
+# The same workflow has a fourth choice of the stage input, dataset_card, that is not a stage of the run: it uploads the dataset's card
+# (README.md) by hand, in the job `card` (see "THE CARD" below).
 #
 # - STARTED BY HAND ONLY (workflow_dispatch). It has no schedule, push or pull_request trigger, and
 #   tests/testthat/test-ci-budget.R fails if one is added. Nothing in the repository starts it, and step 1 starts nothing: the one-detector stage needs
@@ -10,17 +12,24 @@
 # - BEFORE THE FIRST RUN the owner creates the new dataset and writes its name in config.R (CONFIG_SECTOR$sector_hf_repo, empty until
 #   then), and stores a fine-grained write token for THAT dataset only as the repository secret ASTRO_SECTOR_HF_TOKEN
 #   (CONFIG_SECTOR$sector_secret_name). While the name is empty the preflight stops (exit 3) and no shard job starts.
-# - THE TOKEN: passed only as HF_TOKEN to the one step that uploads. The step that fetches and searches never has it, and neither has
-#   the read back, which is its own step and anonymous (the dataset is public). The checkouts do not keep the repository token.
+# - THE TOKEN: passed only as HF_TOKEN to the two steps that upload, one in each job: the shard upload and the card upload. The step
+#   that fetches and searches never has it, and neither has a read back, which is its own step and anonymous (the dataset is public).
+#   The checkouts do not keep the repository token.
+# - THE CARD (dataset_card): the jobs preflight and shard do not run. With card_sha256 empty the job `card` is a DRY RUN: it builds the
+#   card, prints the whole text and its SHA-256, and uploads nothing (no step has the token). To upload, read that text, then dispatch
+#   again with card_sha256 set to the printed SHA-256: the upload happens only when the freshly built text has exactly that SHA-256,
+#   writes the one file README.md of the sector dataset (replacing an earlier one after printing its SHA-256) and is followed by an
+#   anonymous read back that compares the hosted README.md with the digest. It refuses (exit 3) while no stage is recorded in plans/.
+#   The logic is R/sector_card_upload.R and scripts/upload_sector_card.R.
 # - THE GUARD: R/sector_jobs.R refuses (exit 3, before any request) the production and pilot datasets, a prefix that equals, contains
 #   or lies inside a folder the project already publishes, a used label, and in preflight a run folder already on the Hub or a Hub that
 #   cannot say. Nothing is ever deleted; a failed or superseded copy stays and is listed as an orphan.
 # - NO CANCEL BETWEEN CHUNKS: the concurrency group is keyed on the run label and nothing is cancelled, so a second dispatch never stops
 #   the first. Every chunk has its own label, so chunks of one stage are separate groups.
 # - TIMEOUTS: the shard job's timeout-minutes is CONFIG_PILOT$pilot_job_timeout_minutes (a test keeps them equal). The preflight job
-#   builds the same shell, so it gets the cold-build allowance plus a margin.
-# - The Nix store is restored from the cache that .github/workflows/tests.yml saves (same key). This workflow only restores; the
-#   preflight checks that the cache holds the key before any shard job starts.
+#   builds the same shell, so it gets the cold-build allowance plus a margin, and so does the card job (a test keeps them equal).
+# - The Nix store is restored from the cache that .github/workflows/tests.yml saves (same key). This workflow only restores, in every
+#   job; the preflight checks that the cache holds the key before any shard job starts.
 # - Every action is pinned to the same full commit SHA as in shard-pilot.yml; the comment gives its version.
 # - The jobs print PILOT_TIMING and SECTOR_REPORT lines; the log parser is R/sector_logs.R. Results are read from the logs, never typed.
 
@@ -30,20 +39,23 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: "Stage of the sector: one_detector (the smallest detector), one_camera (the rest of the smallest camera) or rest_of_sector (the rest of the sector)."
+        description: "Stage of the sector: one_detector (the smallest detector), one_camera (the rest of the smallest camera) or rest_of_sector (the rest of the sector). dataset_card is not a stage: it uploads the dataset card (README.md) by hand, see card_sha256."
         required: true
         type: choice
         options:
           - one_detector
           - one_camera
           - rest_of_sector
+          - dataset_card
       chunk:
-        description: "Chunk number of the stage, from 1. A stage is cut into chunks of at most 256 jobs; each chunk is its own dispatch."
-        required: true
+        description: "Chunk number of the stage, from 1. A stage is cut into chunks of at most 256 jobs; each chunk is its own dispatch. Required for the three stages; leave empty for dataset_card."
+        required: false
+        default: ""
         type: string
       label:
-        description: "Run label: lower case letters, digits and hyphens, at most 24. New for every dispatch; a used label is refused."
-        required: true
+        description: "Run label: lower case letters, digits and hyphens, at most 24. New for every dispatch; a used label is refused. Required for the three stages; leave empty for dataset_card."
+        required: false
+        default: ""
         type: string
       only:
         description: "Optional: job numbers of the chunk, separated by commas, to run alone (a re-run of failed shards under a new label). Empty: the whole chunk."
@@ -55,18 +67,24 @@ on:
         required: false
         default: ""
         type: string
+      card_sha256:
+        description: "dataset_card only. Empty: a dry run that prints the card and its SHA-256 and uploads nothing. The SHA-256 the dry run printed (lower case hex): upload exactly that text."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
 
 # no-cancel-ok: chunks of one sector run must not cancel each other
 concurrency:
-  group: sector-run-${{ inputs.label }}
+  group: sector-run-${{ inputs.stage == 'dataset_card' && 'dataset-card' || inputs.label }}
   cancel-in-progress: false
 
 jobs:
   preflight:
     name: preflight
+    if: inputs.stage != 'dataset_card'
     # hosted-ok: public repo
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -123,6 +141,7 @@ jobs:
   shard:
     name: shard ${{ matrix.job }}
     needs: preflight
+    if: inputs.stage != 'dataset_card'
     # hosted-ok: public repo
     runs-on: ubuntu-24.04
     timeout-minutes: 150
@@ -172,3 +191,61 @@ jobs:
       # No token in this step: it reads the hosted cadences file back anonymously and compares it with the local one.
       - name: Read the hosted file back
         run: nix-shell default.nix --run 'Rscript --vanilla scripts/sector_shard.R --job="$SECTOR_JOB" --phase=readback --label="$SECTOR_LABEL"'
+
+  # The dataset card, by hand: a dry run unless card_sha256 is given. No step before the upload step has the token.
+  card:
+    name: card
+    if: inputs.stage == 'dataset_card'
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+
+      - name: Build the Nix shell
+        run: nix-shell default.nix --run "Rscript --vanilla -e 'print(R.version.string)'"
+
+      # Builds the card and prints the whole text and its SHA-256. With no digest this is the dry run and the job ends here; with one it
+      # also checks that the text has exactly that SHA-256. The digest reaches the script as an environment variable.
+      - name: Build the card (a dry run without a digest)
+        env:
+          INPUT_CARD_SHA256: ${{ inputs.card_sha256 }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_sector_card.R --phase=build --sha256="$INPUT_CARD_SHA256"'
+
+      # Built before the token step, in a step without the token, so the upload step only runs `hf`.
+      - name: Check the hf shell
+        if: inputs.card_sha256 != ''
+        run: nix-shell nix/pilot-hf.nix --run "hf upload --help > /dev/null"
+
+      # The only step of this job that has the token, as HF_TOKEN. It is skipped in a dry run. It uploads the one file README.md.
+      - name: Upload the card to the sector dataset
+        if: inputs.card_sha256 != ''
+        env:
+          HF_TOKEN: ${{ secrets.ASTRO_SECTOR_HF_TOKEN }}
+          INPUT_CARD_SHA256: ${{ inputs.card_sha256 }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_sector_card.R --phase=upload --sha256="$INPUT_CARD_SHA256"'
+
+      # No token in this step: it reads the hosted README.md back anonymously and compares its SHA-256 with the digest.
+      - name: Read the hosted card back
+        if: inputs.card_sha256 != ''
+        env:
+          INPUT_CARD_SHA256: ${{ inputs.card_sha256 }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_sector_card.R --phase=readback --sha256="$INPUT_CARD_SHA256"'

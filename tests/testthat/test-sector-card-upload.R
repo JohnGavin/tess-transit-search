@@ -74,9 +74,11 @@ test_that("with no digest the run is a dry run: it prints the whole card and its
   r <- cu_run("build", "", ctx)
   expect_identical(r$exit, 0L, info = r$out)
   want <- sector_card_lines(ctx$cfg, ctx$sector, ctx$shard_size, ctx$layers, ctx$records)
-  at <- match(want[nzchar(want)], r$lines)
-  expect_false(anyNA(at)) # every non-empty line of the card is printed
-  expect_false(is.unsorted(at)) # in order
+  from <- grep("=== CARD TEXT", r$lines, fixed = TRUE)
+  to <- grep("=== END OF CARD TEXT", r$lines, fixed = TRUE)
+  expect_length(from, 1L)
+  expect_length(to, 1L)
+  expect_identical(r$lines[(from + 1L):(to - 1L)], want) # every line of the card, in order, between the two markers
   expect_match(r$out, cu_card_sha(ctx), fixed = TRUE)
   expect_match(r$out, "DRY RUN", fixed = TRUE)
   expect_match(r$out, "nothing was uploaded", fixed = TRUE)
@@ -368,7 +370,7 @@ test_that("the upload command is one hf call for one file, inside the hf shell, 
   expect_match(inner, "--repo-type dataset", fixed = TRUE)
   expect_match(inner, "README.md", fixed = TRUE)
   expect_equal(lengths(regmatches(inner, gregexpr("hf upload", inner, fixed = TRUE))), 1L)
-  expect_false(grepl("token", paste(cmd$command, cmd$args), ignore.case = TRUE))
+  expect_false(any(grepl("token", c(cmd$command, cmd$args), ignore.case = TRUE)))
   expect_false(grepl("--include|--delete|--exclude|--create-pr", inner)) # one file, no deletion pattern
 })
 

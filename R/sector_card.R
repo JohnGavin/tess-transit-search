@@ -1,6 +1,7 @@
 # Plan 0049 (GitHub #85): the text of the card (README.md) of the sector's Hugging Face dataset. The sector run writes the shards and no
 # card, so the dataset has none. This file builds the card's lines from the settings and from the stage records (R/sector_record.R:
-# sector_card_records()); it uploads nothing and the workflow does not call it. The licence and citation wording is the prototype's
+# sector_card_records()); it uploads nothing. The one route to the Hub is R/sector_card_upload.R (the dataset_card choice of the
+# workflow's stage input, a manual upload tied to the SHA-256 of this text). The licence and citation wording is the prototype's
 # (R/shard_stream.R, shard_card_lines()): public MAST source data, no restriction of its own on what is derived from it, and the QLP
 # citation. Every number comes from a setting or a record: the shard size, the sector, the stages (CONFIG_SECTOR$sector_stage_keys), the
 # folders (SHARD_LAYERS), the prefix (sector_prefix()), the repositories. No function here reads CONFIG.

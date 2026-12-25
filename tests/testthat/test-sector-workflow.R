@@ -216,7 +216,7 @@ test_that("the steps the log parser and the Nix check look for exist under their
 # inputs.card_sha256, ==, != and &&), so a test can say which jobs and steps a dispatch would run.
 gh_if <- function(expr, stage, card_sha256 = "") {
   if (!nzchar(expr)) return(TRUE)
-  expect_match(expr, "^[a-z_.' !=&|()]+$", info = expr) # nothing the evaluator does not understand
+  expect_match(expr, "^[a-z0-9_.' !=&|()]+$", info = expr) # nothing the evaluator does not understand
   e <- gsub("inputs\\.card_sha256", "card_sha256", gsub("inputs\\.stage", "stage", expr))
   isTRUE(eval(parse(text = e), list(stage = stage, card_sha256 = card_sha256)))
 }
