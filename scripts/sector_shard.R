@@ -27,7 +27,7 @@ job <- pilot_whole_number(flag("job"))
 phase <- flag("phase")
 label <- flag("label")
 selection <- utils::read.csv(cfg$pilot_selection_csv)
-jobs <- sector_job_list(selection, CONFIG_CCD_FULL$shard_size, CONFIG_SECTOR$sector_matrix_max_jobs)
+jobs <- sector_job_list(selection, CONFIG_CCD_FULL$shard_size, CONFIG_SECTOR$sector_matrix_max_jobs, CONFIG_SECTOR$sector_stage_keys)
 if (length(bad) > 0L || is.na(job) || job < 1L || job > nrow(jobs) || !phase %in% c("compute", "upload", "readback") ||
       (dry && phase != "upload") || !pilot_label_ok(label)) {
   message("usage: sector_shard.R --job=<n> --phase=compute|upload|readback --label=<label> [--dry-run (upload only)]")

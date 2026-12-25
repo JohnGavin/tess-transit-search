@@ -26,7 +26,7 @@ s1_num <- function(x) as.numeric(gsub(",", "", x))
 s1_selection <- function() utils::read.csv(file.path(project_root, CONFIG_PILOT$pilot_selection_csv), stringsAsFactors = FALSE)
 
 s1_jobs <- function(selection = s1_selection(), size = CONFIG_CCD_FULL$shard_size, max_jobs = CONFIG_SECTOR$sector_matrix_max_jobs) {
-  sector_job_list(selection, size, max_jobs)
+  sector_job_list(selection, size, max_jobs, CONFIG_SECTOR$sector_stage_keys)
 }
 
 # every CONFIG* list of the global environment, as the pilot's scripts collect them

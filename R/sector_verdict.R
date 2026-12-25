@@ -97,7 +97,7 @@ sector_item6 <- function(tab, n_expected, baseline_fetch_seconds, cfg) {
   sector_result(fail, unsure, reported = reported)
 }
 
-# The non-ok share alone (gate C), with the same bound as item 6.
+# The non-ok share alone (the rest-of-sector gate), with the same bound as item 6.
 sector_nonok_share <- function(tab, n_expected, cfg) {
   comp <- sector_comp(tab)
   fail <- character()
@@ -148,7 +148,7 @@ sector_item4_commits <- function(tab, n_expected, cfg) {
 #           whole account; cfg$sector_storage_counts says which).
 # B comes from the one recorded figure (sector_budget_bytes()). PASS when the total is at most B. FAIL when the part of the total that
 # is known is already over B, even if another term is not known. INDETERMINATE when a term, B, what B counts or the plan is not
-# recorded and no known part is over B. At gate C nothing is left, so the per-star rate and the repeat share play no part.
+# recorded and no known part is over B. At the rest-of-sector gate nothing is left, so the per-star rate and the repeat share play no part.
 sector_item4_size <- function(accepted_bytes, accepted_stars, accepted_shards, stars_left, shards_left, orphan_bytes, repeat_share,
                               hosted_before, cfg) {
   unsure <- character()
@@ -316,7 +316,7 @@ sector_search_errors <- function(tab, n_expected, cfg) {
   sector_result(fail, unsure, share = share)
 }
 
-# Gate C: every usable star was either searched or counted as a search error, in every job (usable = search rows + search errors).
+# The rest-of-sector gate: every usable star was either searched or counted as a search error, in every job (usable = search rows + search errors).
 sector_search_accounting <- function(tab, n_expected) {
   comp <- sector_comp(tab)
   fail <- character()
@@ -359,19 +359,19 @@ sector_between_chunks <- function(chunk, size) {
   r
 }
 
-# Gate A: the chunk reading and the size projection.
-sector_gate_a <- function(chunk, size) sector_combine(list(chunk = chunk, size = size))
+# The one-detector gate: the chunk reading and the size projection.
+sector_gate_one_detector <- function(chunk, size) sector_combine(list(chunk = chunk, size = size))
 
-# Gate B: the same, item 1 recomputed (the wall time against W) and item 3 (a partial reading is neither a pass nor a block).
-sector_gate_b <- function(chunk, size, item1, item3) {
+# The one-camera gate: the same, item 1 recomputed (the wall time against W) and item 3 (a partial reading is neither a pass nor a block).
+sector_gate_one_camera <- function(chunk, size, item1, item3) {
   sector_combine(list(chunk = chunk, size = size, item1 = item1, item3 = item3), allow = "PARTIAL")
 }
 
-# Gate C: every chunk's reading, item 3 in full, the size over measured bytes, the manifest, the non-ok share, the search errors and
+# The rest-of-sector gate: every chunk's reading, item 3 in full, the size over measured bytes, the manifest, the non-ok share, the search errors and
 # the search accounting.
-sector_gate_c <- function(chunks, item3, size, manifest, nonok, search_errors, accounting) {
+sector_gate_rest_of_sector <- function(chunks, item3, size, manifest, nonok, search_errors, accounting) {
   if (length(chunks) == 0L) {
-    cli::cli_abort("Gate C needs the reading of at least one chunk.")
+    cli::cli_abort("The rest-of-sector gate needs the reading of at least one chunk.")
   }
   names(chunks) <- paste0("chunk", seq_along(chunks))
   sector_combine(c(chunks, list(item3 = item3, size = size, manifest = manifest, nonok = nonok, search_errors = search_errors,
@@ -402,9 +402,9 @@ sector_parallel_slots <- function(p) {
   list(slots = p$limit - p$reserve, reason_class = "ok")
 }
 
-# Item 1 at gate B: the wall time ceiling(jobs / slots) x (job seconds + start-up seconds) against W. `private` holds the hours (not for
+# Item 1 at the one-camera gate: the wall time ceiling(jobs / slots) x (job seconds + start-up seconds) against W. `private` holds the hours (not for
 # the public record); the public fields say only AT_MOST_W, ABOVE_W or NOT_DECIDED.
-sector_item1_gate_b <- function(slots, cfg, total, remaining, job_s, start_s) {
+sector_item1_one_camera_gate <- function(slots, cfg, total, remaining, job_s, start_s) {
   num <- function(x) is.numeric(x) && length(x) == 1L && !is.na(x)
   w <- cfg$sector_wall_budget_hours
   unsure <- c(if (!num(slots) || slots < 1) "parallel_not_recorded", if (!num(w)) "wall_budget_not_recorded",
@@ -478,20 +478,20 @@ sector_structural_checks <- function(planned, prefix, accepted, jobs, listing, c
   r
 }
 
-# Item 3 at a gate. Gate B: the structural checks and two partial readings (the index read and the size test); never a PASS, at best
-# PARTIAL. Gate C: the structural checks and the full-size reading; PASS or not. A reading that was not made is INDETERMINATE.
-sector_item3 <- function(gate, structural, partial = NULL, partial_size = NULL, full = NULL) {
-  if (!is.character(gate) || length(gate) != 1L || !gate %in% c("B", "C")) {
-    cli::cli_abort("The {.arg gate} must be B or C.")
+# Item 3 at a gate, named by its stage key (`stages` holds the three keys in order). The one-camera gate: the structural checks and two partial readings (the
+# index read and the size test); never a PASS, at best PARTIAL. The rest-of-sector gate: the structural checks and the full-size reading; PASS or not. A reading that was not made is INDETERMINATE.
+sector_item3 <- function(gate, structural, partial = NULL, partial_size = NULL, full = NULL, stages) {
+  if (!is.character(gate) || length(gate) != 1L || !gate %in% stages[2:3]) {
+    cli::cli_abort("The {.arg gate} must be {.val {stages[2L]}} or {.val {stages[3L]}} (the stage keys, CONFIG_SECTOR$sector_stage_keys, passed as {.arg stages}).")
   }
   not_made <- list(outcome = "INDETERMINATE", reason_class = "reading_not_made")
-  parts <- if (gate == "B") {
+  parts <- if (gate == stages[2L]) {
     list(structural = structural, partial_reading = partial %||% not_made, partial_size = partial_size %||% not_made)
   } else {
     list(structural = structural, full_reading = full %||% not_made)
   }
   r <- sector_combine(parts)
-  if (gate == "B" && r$outcome == "PASS") {
+  if (gate == stages[2L] && r$outcome == "PASS") {
     r$outcome <- "PARTIAL"
     r$reason_class <- "partial"
   }

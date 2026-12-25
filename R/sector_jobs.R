@@ -4,20 +4,25 @@
 # settings arrive as arguments. No function here deletes, moves or overwrites anything: a superseded or failed copy is listed as an
 # orphan and stays (owner decision 2026-12-24, item 4: no automatic deletion).
 
-SECTOR_STAGES <- c("A", "B", "C")
+# The three stages, in order, are named by CONFIG_SECTOR$sector_stage_keys (config.R, their one home); callers pass them in as
+# `stages`, because nothing in R/ reads CONFIG. The `stage` column of the job table holds those keys, in that order; the prose name of
+# a key is "the <key with hyphens> stage" (the one-detector stage).
 SECTOR_JOB_COLUMNS <- c("job", "stage", "chunk", "chunk_label", "camera", "ccd", "detector", "shard")
 
 # ---- the job list ------------------------------------------------------------------------------------------------------------
 
-# Detectors by star count, fewest first, ties broken by the label of the selection table: the order that makes stage A.
+# Detectors by star count, fewest first, ties broken by the label of the selection table: the order that makes the one-detector stage.
 sector_detector_order <- function(selection) {
   selection[order(selection$n_stars, selection$label), , drop = FALSE]
 }
 
-# One row per shard job of the whole sector, numbered once (1, 2, ...) in the order A, B, C and, inside a stage, by camera, CCD and
-# shard. Stage A is the smallest detector by star count, stage B the rest of the smallest camera, stage C the rest of the sector
-# (plan 0049, "Stages"). Every stage is cut into chunks of at most `max_jobs` jobs; a chunk is one dispatch with its own label.
-sector_job_list <- function(selection, shard_size, max_jobs) {
+# One row per shard job of the whole sector, numbered once (1, 2, ...) in the order of `stages` and, inside a stage, by camera, CCD
+# and shard. The one-detector stage is the smallest detector by star count, the one-camera stage the rest of the smallest camera, the
+# rest-of-sector stage the rest of the sector (plan 0049, "Stages"; its letters are mapped in its last section). Every stage is cut into chunks of at most `max_jobs` jobs; a chunk is one dispatch with its own label.
+sector_job_list <- function(selection, shard_size, max_jobs, stages) {
+  if (!is.character(stages) || length(stages) != 3L || anyNA(stages) || anyDuplicated(stages) > 0L || !all(grepl("^[a-z][a-z_]*$", stages))) {
+    cli::cli_abort("The {.arg stages} must be three different names of lower case letters and underscores (CONFIG_SECTOR$sector_stage_keys).")
+  }
   need <- c("label", "camera", "ccd", "n_stars")
   absent <- setdiff(need, names(selection))
   if (length(absent) > 0L) {
@@ -45,23 +50,24 @@ sector_job_list <- function(selection, shard_size, max_jobs) {
     detector = rep(as.character(selection$label), per), shard = as.integer(unlist(lapply(per, seq_len))),
     stringsAsFactors = FALSE
   )
-  jobs$stage <- ifelse(jobs$detector == first$label, "A", ifelse(jobs$camera == small_camera, "B", "C"))
-  jobs <- jobs[order(match(jobs$stage, SECTOR_STAGES), jobs$camera, jobs$ccd, jobs$shard), , drop = FALSE]
+  jobs$stage <- ifelse(jobs$detector == first$label, stages[1L], ifelse(jobs$camera == small_camera, stages[2L], stages[3L]))
+  jobs <- jobs[order(match(jobs$stage, stages), jobs$camera, jobs$ccd, jobs$shard), , drop = FALSE]
   jobs$chunk <- 0L
-  for (st in SECTOR_STAGES) {
+  for (st in stages) {
     at <- which(jobs$stage == st)
     jobs$chunk[at] <- as.integer((seq_along(at) - 1L) %/% max_jobs) + 1L
   }
-  jobs$chunk_label <- paste0(tolower(jobs$stage), jobs$chunk)
+  jobs$chunk_label <- paste0(gsub("_", "-", jobs$stage, fixed = TRUE), "-", jobs$chunk) # a run label allows hyphens, not underscores
   jobs$job <- seq_len(nrow(jobs))
   rownames(jobs) <- NULL
   jobs[, SECTOR_JOB_COLUMNS, drop = FALSE]
 }
 
-# One row per chunk: stage, chunk, its label, the number of jobs and the first and last job number.
+# One row per chunk: stage, chunk, its label, the number of jobs and the first and last job number. Stages come in the order the job
+# list holds them.
 sector_chunks <- function(jobs) {
   key <- unique(jobs[, c("stage", "chunk", "chunk_label"), drop = FALSE])
-  key <- key[order(match(key$stage, SECTOR_STAGES), key$chunk), , drop = FALSE]
+  key <- key[order(match(key$stage, unique(jobs$stage)), key$chunk), , drop = FALSE]
   key$n_jobs <- vapply(seq_len(nrow(key)), function(i) sum(jobs$stage == key$stage[i] & jobs$chunk == key$chunk[i]), integer(1))
   key$first_job <- vapply(seq_len(nrow(key)), function(i) min(jobs$job[jobs$stage == key$stage[i] & jobs$chunk == key$chunk[i]]), integer(1))
   key$last_job <- vapply(seq_len(nrow(key)), function(i) max(jobs$job[jobs$stage == key$stage[i] & jobs$chunk == key$chunk[i]]), integer(1))
@@ -86,12 +92,12 @@ sector_job_row <- function(jobs, n) {
 }
 
 # The inputs of a dispatch (the workflow's strings) checked and turned into the jobs it runs: list(jobs, max_parallel,
-# usage_error). On a bad input `usage_error` names it and `jobs` is NULL. `only` lists job numbers of the chunk to run alone (a
+# usage_error). The stage is one of the stage keys the job list holds. On a bad input `usage_error` names it and `jobs` is NULL. `only` lists job numbers of the chunk to run alone (a
 # re-run of failed shards under a new label); `max_parallel` is the cap passed at run time ("" = no cap, so all jobs at once).
 sector_dispatch_plan <- function(jobs, stage, chunk, only = "", max_parallel = "") {
   refuse <- function(msg) list(jobs = NULL, max_parallel = NULL, usage_error = msg)
-  if (!is.character(stage) || length(stage) != 1L || !stage %in% SECTOR_STAGES) {
-    return(refuse("stage must be A, B or C"))
+  if (!is.character(stage) || length(stage) != 1L || !stage %in% jobs$stage) {
+    return(refuse(paste0("stage must be ", paste(unique(jobs$stage), collapse = ", "))))
   }
   n_chunks <- max(c(0L, jobs$chunk[jobs$stage == stage]))
   k <- pilot_whole_number(chunk)

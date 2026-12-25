@@ -33,14 +33,14 @@ test_that("the one-detector stage is the smallest detector by n_stars and is cho
   # the stage follows the table, not a typed label: a made-up table with another smallest detector moves the one-detector stage
   sel <- s1_selection()
   sel$n_stars[sel$label == "1-1"] <- 10L
-  moved <- sector_job_list(sel, CONFIG_CCD_FULL$shard_size, CONFIG_SECTOR$sector_matrix_max_jobs)
+  moved <- sector_job_list(sel, CONFIG_CCD_FULL$shard_size, CONFIG_SECTOR$sector_matrix_max_jobs, CONFIG_SECTOR$sector_stage_keys)
   expect_identical(unique(moved$detector[moved$stage == "one_detector"]), "1-1")
 })
 
 test_that("a tie in n_stars is broken by the label in the selection table", {
   sel <- data.frame(label = c("2-2", "1-4", "3-1"), camera = c(2L, 1L, 3L), ccd = c(2L, 4L, 1L), n_stars = c(100L, 100L, 500L),
                     stringsAsFactors = FALSE)
-  j <- sector_job_list(sel, 250L, 256L)
+  j <- sector_job_list(sel, 250L, 256L, CONFIG_SECTOR$sector_stage_keys)
   expect_identical(unique(j$detector[j$stage == "one_detector"]), "1-4") # "1-4" sorts before "2-2"
   expect_identical(sector_detector_order(sel)$label, c("1-4", "2-2", "3-1"))
 })
@@ -88,7 +88,6 @@ test_that("the configured stage keys are the owner's descriptive names, in order
   jobs <- s1_jobs()
   expect_identical(unique(jobs$stage), CONFIG_SECTOR$sector_stage_keys) # in the configured order, nothing else
   expect_setequal(jobs$stage, CONFIG_SECTOR$sector_stage_keys)
-  expect_identical(SECTOR_STAGES, CONFIG_SECTOR$sector_stage_keys)
   expect_identical(unique(sector_chunks(jobs)$stage), CONFIG_SECTOR$sector_stage_keys)
 })
 
@@ -98,11 +97,13 @@ test_that("no live sector file labels a stage or a gate by a letter (the names a
              file.path(project_root, ".github", "workflows", "sector-run.yml"))
   expect_true(all(file.exists(files)))
   expect_gte(length(files), 6L) # the scan found the live files; an empty list would pass anything
-  # "gate0" is kept as the recorded part name of plans/sector_step0_gate0.csv (a committed file whose rows are not rewritten)
-  keep <- "gate0"
+  # "gate0" is kept as the recorded part name of plans/sector_step0_gate0.csv (a committed file whose rows are not rewritten);
+  # the recorded text of plans/sector_step0_reads.csv rows is kept as committed (a test compares the code's rows with the file)
+  keep <- c("gate0", "gate 0 does not use B", "judged at gates A, B and C against measured bytes", "judges the stage's own jobs at gate A)")
   pat <- "(?i)(stages?[ _-]?[abc]([^a-z]|$)|stages[ _-]?a[ _-]?(and|or|,)[ _-]?b|gates?[ _-]?[0abc]([^a-z0-9]|$)|stages_a_b|A, B or C|gates A, B and C)"
   for (f in files) {
-    txt <- gsub(keep, "", readLines(f, warn = FALSE), fixed = TRUE)
+    txt <- readLines(f, warn = FALSE)
+    for (k in keep) txt <- gsub(k, "", txt, fixed = TRUE)
     hit <- grep(pat, txt, perl = TRUE, value = TRUE)
     expect_identical(hit, character(0), info = basename(f))
   }
@@ -128,13 +129,15 @@ test_that("jobs are numbered once, in the configured stage order, and every shar
 
 test_that("the job list refuses a selection table it cannot read, a shard size that is not a whole number, and a limit below one", {
   sel <- s1_selection()
-  expect_error(sector_job_list(sel[, c("label", "camera")], 250L, 256L), "n_stars")
-  expect_error(sector_job_list(sel, 0L, 256L), "shard_size")
-  expect_error(sector_job_list(sel, 250L, 0L), "max_jobs")
-  expect_error(sector_job_list(sel[0, ], 250L, 256L), "no detector")
+  expect_error(sector_job_list(sel[, c("label", "camera")], 250L, 256L, CONFIG_SECTOR$sector_stage_keys), "n_stars")
+  expect_error(sector_job_list(sel, 0L, 256L, CONFIG_SECTOR$sector_stage_keys), "shard_size")
+  expect_error(sector_job_list(sel, 250L, 0L, CONFIG_SECTOR$sector_stage_keys), "max_jobs")
+  expect_error(sector_job_list(sel[0, ], 250L, 256L, CONFIG_SECTOR$sector_stage_keys), "no detector")
+  expect_error(sector_job_list(sel, 250L, 256L, c("A", "B", "C")), "stages") # letters are not stage names
+  expect_error(sector_job_list(sel, 250L, 256L, c("one_detector", "one_camera")), "stages")
   bad <- sel
   bad$n_stars[2] <- NA
-  expect_error(sector_job_list(bad, 250L, 256L), "n_stars")
+  expect_error(sector_job_list(bad, 250L, 256L, CONFIG_SECTOR$sector_stage_keys), "n_stars")
 })
 
 # ---- the job list check (item 2): FAIL outranks INDETERMINATE -------------------------------------------------------------------
@@ -167,7 +170,7 @@ test_that("item 2: a chunk over the matrix limit, a shard listed twice, a shard 
   expect_identical(slow$outcome, "FAIL")
   expect_match(slow$reason_class, "job_over_time", fixed = TRUE)
   # a made-up limit on the number of jobs in a chunk: a chunk of 3 against a limit of 2
-  small <- sector_job_list(sel, size, 3L)
+  small <- sector_job_list(sel, size, 3L, CONFIG_SECTOR$sector_stage_keys)
   expect_identical(sector_job_list_check(small, sel, size, utils::modifyList(check_cfg(), list(sector_matrix_max_jobs = 2L)), 1)$outcome, "FAIL")
 })
 

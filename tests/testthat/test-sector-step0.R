@@ -1,4 +1,4 @@
-# Step 0 of plan 0049 (GitHub #85): the reads, the owner's decisions and the pre-run gate (called gate 0 in plan 0049 and in the recorded rows). Offline. Nothing runs on GitHub Actions.
+# Step 0 of plan 0049 (GitHub #85): the reads, the owner's decisions and the pre-run gate (the recorded part is gate0). Offline. Nothing runs on GitHub Actions.
 # The account's concurrent-job number and the reserve of jobs are private (owner decision 2026-12-24): they live in one
 # untracked file, and only the gate outcome and the comparison of the wall times with W are committed. Every number the
 # tests plant below (limits, reserves) is made up for the test.

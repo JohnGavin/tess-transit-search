@@ -421,7 +421,7 @@ test_that("the account's number stays private: the public view of item 1 holds w
   }
 })
 
-item3 <- function(...) sector_item3(...)
+item3 <- function(...) sector_item3(..., stages = CONFIG_SECTOR$sector_stage_keys)
 structural <- function(o) list(outcome = o, reason_class = if (o == "PASS") "ok" else "structural")
 reading_of <- function(o) list(outcome = o, reason_class = if (o == "PASS") "ok" else "reading")
 test_that("item 3 at the one-camera gate: FAIL if a structural check or a reading FAILs, else INDETERMINATE if any is, else a PARTIAL reading (never PASS)", {
