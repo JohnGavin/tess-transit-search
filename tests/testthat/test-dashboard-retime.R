@@ -127,6 +127,22 @@ test_that("the start decision makes at most 3 attempts, 60 s apart, and gives up
   expect_match(broken$attempts$reason[1], "no uptime here")
 })
 
+test_that("the load average is read from the text of the machine's own report, in both forms it comes in", {
+  # found when the wrapper first ran: it called a function R does not have, so every start was refused as "unreadable"
+  expect_equal(retime_parse_load("{ 9.84 13.33 21.36 }"), 9.84)      # macOS: sysctl -n vm.loadavg
+  expect_equal(retime_parse_load("0.52 0.58 0.59 1/467 12345"), 0.52)   # Linux: /proc/loadavg
+  expect_equal(retime_parse_load("{ 17 18.75 20.21 }"), 17)
+  expect_true(is.na(retime_parse_load("")))
+  expect_true(is.na(retime_parse_load("no numbers here")))
+  expect_true(is.na(retime_parse_load(NA_character_)))
+  expect_true(is.na(retime_parse_load(character())))
+})
+
+test_that("the real reader returns one finite, non-negative number on this machine", {
+  x <- retime_read_load()
+  expect_true(is.numeric(x) && length(x) == 1L && is.finite(x) && x >= 0, info = format(x))
+})
+
 test_that("the clean-tree check: nothing printed is clean, anything printed is dirty, unreadable is unknown", {
   expect_identical(retime_tree_state(character()), "clean")
   expect_identical(retime_tree_state(""), "clean")

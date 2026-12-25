@@ -128,6 +128,25 @@ retime_start_decision <- function(read_load, read_cores, sleep = Sys.sleep, max_
   list(start = FALSE, attempts = do.call(rbind, rows), outcome = "machine busy")
 }
 
+# The 1-minute load average, from the machine's own report: macOS prints "{ 9.84 13.33 21.36 }" for `sysctl -n vm.loadavg`, Linux
+# "0.52 0.58 0.59 1/467 12345" in /proc/loadavg. The first number is the 1-minute average; anything else is NA (a refusal).
+retime_parse_load <- function(text) {
+  if (length(text) != 1L || is.na(text)) {
+    return(NA_real_)
+  }
+  hit <- regmatches(text, regexpr("[0-9]+([.][0-9]+)?", text))
+  if (length(hit) == 0L) NA_real_ else as.numeric(hit)
+}
+
+retime_read_load <- function() {
+  text <- if (file.exists("/proc/loadavg")) {
+    readLines("/proc/loadavg", n = 1L)
+  } else {
+    system2("sysctl", c("-n", "vm.loadavg"), stdout = TRUE, stderr = FALSE)
+  }
+  retime_parse_load(text[1L])
+}
+
 # Lines printed by `git status --porcelain -- dashboard`: none is a clean tree; NULL or NA means git could not answer.
 retime_tree_state <- function(porcelain) {
   if (is.null(porcelain) || anyNA(porcelain)) {

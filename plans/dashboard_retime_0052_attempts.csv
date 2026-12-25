@@ -1,1 +1,4 @@
 "utc","kind","pages","attempt","load1","cores","per_core","decision","reason","batch","load_after","tree_after"
+"2026-12-25T01:06:33Z","first","sector;star;signal","1","","12","","REFUSED","the load average could not be read; could not find function ""Sys.getloadavg""","","",""
+"2026-12-25T01:06:33Z","first","sector;star;signal","2","","12","","REFUSED","the load average could not be read; could not find function ""Sys.getloadavg""","","",""
+"2026-12-25T01:06:33Z","first","sector;star;signal","3","","12","","REFUSED","the load average could not be read; could not find function ""Sys.getloadavg""","","",""

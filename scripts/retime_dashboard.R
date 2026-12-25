@@ -79,7 +79,7 @@ if (!identical(before, "clean")) {
 
 # (2) the load guard
 decision <- retime_start_decision(
-  read_load = function() Sys.getloadavg()[[1]],
+  read_load = retime_read_load,
   read_cores = function() parallel::detectCores(logical = TRUE)
 )
 if (!decision$start) {
@@ -97,7 +97,7 @@ harness_status <- system2("node", c("scripts/time_dashboard.mjs", "--runs", spec
 wall <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
 
 # (4) the machine and the tree after
-load_after <- Sys.getloadavg()[[1]]
+load_after <- retime_read_load()
 tree_after <- retime_read_tree(root)
 
 # (5) record the runs, if the harness wrote any
