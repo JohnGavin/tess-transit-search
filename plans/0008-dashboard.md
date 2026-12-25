@@ -239,3 +239,18 @@ range read. Any layout that still needs duckdb-wasm for the light curve ends nea
   plus the offsets in a JSON file. Changes the hosted data.
 - Accept about 2.4 s cold. A repeat visit is faster: the engine and libraries are
   cached (not measured here; the harness always starts from an empty profile).
+
+## Revision 2026-12-25 (plan 0052): four components marked both "use" and "deferred"
+
+The status table and the verdict table above disagree on four components. Neither table is rewritten. The code decides (a search of
+`dashboard/` for each name, and its checks); in all four cases the status table, which says deferred or partly built, is the one
+that matches the code, so the verdict-table word "use" does not mean the component exists.
+
+| Component | Verdict that stands | What the code shows |
+|---|---|---|
+| Tippy tooltips | Not in the code. Dropped: the purpose (a term's definition on hover) is met by `dashboard/lib/glossary-popups.js`, the one popup mechanism. | No Tippy anywhere under `dashboard/`. |
+| Mermaid diagrams | Not in the code. Dropped: the Models page and the Details key-value list already describe the pipeline, a diagram would be a second description. | No Mermaid anywhere under `dashboard/`. |
+| Nomenclature check (one word per concept) | Not in the code. Stays deferred, low priority; revive when a review finds two words for one concept a second time. | No test or script checks synonyms; only link and unit-wording checks exist. |
+| Quality-bit badges | Not in the code. Stays deferred; revive with a Cadence page. | The badges "above cutoff" and "not searched" exist; none for quality bits, and the hosted `quality_bits` table is not read by the dashboard. |
+
+Whether the dropped and deferred items stay on a list is the owner's decision (plan 0052, section 5).

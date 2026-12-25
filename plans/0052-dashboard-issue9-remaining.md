@@ -441,3 +441,58 @@ files before it was applied; all twelve held. One line per finding.
 Scope of the build that follows (the reviewer's and the orchestrator's): the interval judge, the wrapper and their tests; the
 re-time and its recorded result; the dated revision at the end of plan 0008; this plan's own results section. No new dashboard
 page, no change to plan 0049.
+
+## Results (2026-12-25)
+
+The rule of section 2 was fixed and pushed (commit d9f74e3, 2026-12-25 00:55:38 UTC) before the first timing run (the first
+invocation started 2026-12-25 01:06:33 UTC, the first loads at 01:14:00 UTC). The site was rendered to `dashboard/_site` (ignored by
+git) with `scripts/build_dashboard.R` (build checks passed, 12 pages, 2,170,958 bytes); `git status --porcelain -- dashboard` printed
+nothing before the render, after it, before each batch and after each batch. The hashed source set is the same throughout
+(`6b9f644b7f61...`). The freshness check said STALE before the run (exit 1, recorded `c6d2b71adc2c...` from 2026-12-13) and FRESH after
+(exit 0, `6b9f644b7f61...`).
+
+**What happened, in order** (every invocation is a row of `plans/dashboard_retime_0052_attempts.csv`; the tables are
+`plans/dashboard_retime_0052.csv`, recomputed by `scripts/build_retime_table.R`, and the `page:*` rows of `plans/run_log.csv`):
+
+1. First batch (`--kind first`): refused at all three attempts, nothing timed. The refusals were NOT a busy machine: the wrapper called
+   `Sys.getloadavg()`, a function R does not have, so every reading failed ("could not find function"). The rule counts three
+   refusals as "machine busy" for all three pages, so each page's first-batch verdict is INDETERMINATE and its one repeat is open. The
+   reader was fixed (`retime_read_load()`, with tests seen red first) before any repeat; the rule itself was not touched. The 11-run
+   first batch was therefore never measured, and the 21-run repeat is the only measurement of each page.
+2. Repeat, Sector: refused at all three attempts (load per core 1.27, 1.11, 1.17, all above 1.0). Final: INDETERMINATE, "machine busy".
+3. Repeat, Star: attempt 1 refused (load per core 1.11), attempt 2 started (0.85; load 10.15 on 12 cores); 21 cold loads.
+4. Repeat, Signal: attempt 1 started (0.89; load 10.67 on 12 cores); 21 cold loads.
+
+| Page | Final verdict | Interval | Sorted times, ms (21 fresh cold loads) | Median | Slowest | Over limit | Old median rule | 2026-12-13 median (3 runs) | Load before / after |
+|---|---|---|---|---|---|---|---|---|---|
+| Sector | INDETERMINATE, "machine busy" (nothing timed) | none | none | none | none | none | none | 1414 PASS | refused at 15.28, 13.29, 14.09 on 12 cores |
+| Star | PASS | x(6) = 1200 to x(16) = 1274 ms, probability 0.9734, limit 2000 | 1149, 1168, 1180, 1193, 1196, 1200, 1201, 1211, 1214, 1214, 1229, 1235, 1250, 1253, 1265, 1274, 1313, 1320, 1405, 1576, 2447 | 1229 | 2447 | 1 | PASS | 1900 PASS | 10.15 / 11.29 |
+| Signal | PASS | x(6) = 1173 to x(16) = 1257 ms, probability 0.9734, limit 2000 | 1130, 1152, 1152, 1165, 1171, 1173, 1185, 1186, 1190, 1194, 1198, 1206, 1215, 1218, 1226, 1257, 1267, 1267, 1298, 1404, 1749 | 1198 | 1749 | 0 | PASS | 1431 PASS | 10.67 / 19.09 |
+
+Overall (FAIL if any page FAIL, else INDETERMINATE if any page is): INDETERMINATE, because of the Sector page. The Star page, the page
+issue 9's 2 s target is about, is PASS: the whole interval for its median (1200 to 1274 ms) lies under 2000 ms; one of its 21 runs
+(the first, 2447 ms) was over the limit; why that run was slow is not known.
+
+**Predictions against outcomes.** Star INDETERMINATE: wrong (PASS, with a median 671 ms lower than on 2026-12-13). Signal PASS:
+right. Sector PASS: not tested (no timing), so neither right nor wrong.
+
+**What this does not say.**
+- Why the Star median is 1229 ms now against 1900 ms on 2026-12-13 is not known. The laptop was less loaded this time (load 10 on
+  12 cores against about 17 then) and the network and the dashboard sources differ; no side-by-side build was run.
+- The interval holds the median of that minute's loads on this laptop and network (the runs of a page were made back to back, so
+  they are not independent). The two-stage bound of section 2 was not used as designed: the first stage never ran.
+- The Sector page has no new timing. Its 2026-12-13 median was 1414 ms against a limit of 5000 ms (3 runs); that is a record, not a
+  verdict under this rule.
+- One load reading is taken before a batch and one after; the load during the loads is not known. The Signal batch ended at a load
+  of 19.09 on 12 cores; its slowest runs (1404 and 1749 ms) were the 17th and 18th of 21, which may be that.
+- Only the site build was timed; the single-file artifact is not covered.
+
+**Owner decision (nothing is accepted in advance, the target stays 2 s).**
+- Star: no decision is needed for the 2 s target on this timing; item (1) of issue 9 is met for this build ("target met; re-time when
+  `dashboard/` changes", `check_dashboard_timing_fresh.R`). That holds until the next change to the hashed source set merges.
+- Sector (final INDETERMINATE: the machine was busy and the rule allowed one repeat, which it spent). The options plan 0008 left open
+  are A (a small pure-JavaScript Parquet reader), B (host the light curve as a browser-native binary file) and C (accept a slower cold
+  load), with the costs in section 2. None of them addresses what went wrong here (a busy machine, not a slow page). A fourth option
+  is a further Sector timing, which the rule does not allow without the owner. Recommendation, labelled judgement: the further
+  Sector timing, because the data that would settle it is 21 loads (about 1 minute) and the 2026-12-13 median was 1414 ms against
+  5000 ms; building A or B for a limit the page met with a margin of three would have no basis.

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-25 (plan 0052: re-time the dashboard pages under a rule fixed in advance; refs GitHub #9)
+
+### Completed
+- Plan 0052 revised after a review (twelve findings, all applied; section "Review round 1 and decisions") and pushed before any timing run: 11-load first batch with x(3), x(9); one 21-load repeat with x(6), x(16) for a page left INDETERMINATE; a load guard (1.0 per core, 3 attempts 60 s apart, "machine busy"); a clean-tree guard; the target stays 2 s.
+- `R/dashboard_retime.R`, `scripts/judge_retime_interval.R` (exit 0 PASS, 1 FAIL, 3 INDETERMINATE, 2 usage), `scripts/retime_dashboard.R` (guards around the unchanged harness, recorded through the existing recorder) and `scripts/build_retime_table.R`. The committed `plans/dashboard_retime_0052.csv` is recomputed by code from the committed `page:*` rows of `plans/run_log.csv` and `plans/dashboard_retime_0052_attempts.csv`; a test fails when it differs.
+- Tests first, seen red on planted arrays against a fixed-answer stand-in (111 failures, 2 errors, 17 passed), then green (134 passed in the new test file at the code commit). Made red a second time for the load reader (8 failures).
+- Result (21 fresh cold loads each, site build only, this laptop and network): Star PASS (median 1229 ms, interval 1200 to 1274 ms against 2000), Signal PASS (median 1198 ms, interval 1173 to 1257), Sector INDETERMINATE "machine busy" (its one repeat was refused three times at 1.27, 1.11 and 1.17 load per core, nothing timed). Freshness check: STALE before, FRESH after; the hashed dashboard source set did not change.
+- A defect found by the first run, and fixed: the wrapper read the load average with `Sys.getloadavg()`, which R does not have, so all three attempts of the first batch were refused as unreadable. The rule counts three refusals as "machine busy", so the first batch ended INDETERMINATE for all pages and the 21-load repeat became the only measurement of each page. `retime_read_load()` (macOS and Linux forms, tested) replaced it; the rule was not changed.
+- `plans/0008-dashboard.md`: a dated revision at its end (tables untouched) saying that Tippy, Mermaid, the nomenclature check and the quality-bit badges are not in the code, and which verdict stands for each. Plan 0049 and issue 85 are untouched.
+- `VERSION` 0.1.31 to 0.1.32 (patch). `README.md` version line and "Project structure" counts edited by hand, because `quarto render README.qmd` fails in the Nix shell with "there is no package called 'usethis'".
+
+### Known Limitations
+- The Sector page has no timing under the new rule (INDETERMINATE, machine busy); the owner decides whether to allow a further Sector timing (plan 0052, "Results"). The recorded 2026-12-13 median (1414 ms, 3 runs) is a record, not a verdict.
+- The 11-load first batch was never measured, so the two-stage error bound was not used as designed; the 21-load interval (probability 0.9734) is the whole verdict, for the median load in that minute on this laptop and network (runs are back to back, so independence is an assumption).
+- Why the Star median is 1229 ms now and was 1900 ms on 2026-12-13 is not known (the laptop was less busy, the network and sources differ).
+- Load is read once before and once after a batch, not during it.
+- The single-file artifact (the second build) is not covered by this timing.
+- `dashboard-timing` (Chrome) was run alone with `--all`: 23 passed, 0 skipped. The full suite was not run; CI runs it. `quarto render README.qmd` is still broken on `usethis` (not fixed here).
+
 ## 2026-12-24 (plan 0049, step 1: code and tests for the whole-sector run; refs GitHub #85)
 
 ### Completed
