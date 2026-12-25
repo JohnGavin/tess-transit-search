@@ -255,7 +255,11 @@ test_that("the card job: hosted runner with the budget comment, read-only permis
   expect_true(any(grepl("cache-nix-action/restore", uses, fixed = TRUE)))
   expect_true(any(grepl("actions/checkout", uses, fixed = TRUE)))
   chk <- Filter(function(s) grepl("actions/checkout", s$uses, fixed = TRUE), steps)[[1L]]
-  expect_false(isTRUE(chk$with[["persist-credentials"]])) # the checkout does not keep the repository token
+  expect_identical(chk$with[["persist-credentials"]], FALSE) # the checkout does not keep the repository token (a missing key is not FALSE)
+  # falsification, on a parsed copy and never the file: with the key removed the same check goes red
+  gone <- chk
+  gone$with[["persist-credentials"]] <- NULL
+  expect_false(identical(gone$with[["persist-credentials"]], FALSE))
   expect_true(SECTOR_RESTORE_STEP %in% vapply(steps, function(s) s$name, character(1)))
   expect_true(SECTOR_BUILD_STEP %in% vapply(steps, function(s) s$name, character(1)))
 })

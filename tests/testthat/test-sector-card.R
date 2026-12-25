@@ -28,7 +28,15 @@ test_that("it says the dataset fills stage by stage and claims no detection", {
   expect_match(x, "No transit candidate", fixed = TRUE)
 })
 
-test_that("the stages are the configured keys in order, each with its records, and a stage not yet run says so", {
+test_that("the intro says the table shows the stages recorded so far, and that a stage in progress may already have files hosted", {
+  x <- paste(card(), collapse = "\n")
+  expect_match(x, "shows the stages whose results have been recorded so far", fixed = TRUE)
+  expect_match(x, "files of a stage in progress may already be hosted", fixed = TRUE)
+  expect_false(grepl("what is hosted today", x, fixed = TRUE))
+  expect_false(grepl("not yet run", x, fixed = TRUE)) # a running stage is not "not yet run"
+})
+
+test_that("the stages are the configured keys in order, each with its records, and a stage with no record says not yet recorded", {
   x <- card()
   rows <- x[grepl("^\\| (one|rest)", x)]
   stages <- CONFIG_SECTOR$sector_stage_keys
@@ -37,14 +45,14 @@ test_that("the stages are the configured keys in order, each with its records, a
   expect_match(rows[1L], "PASS", fixed = TRUE)
   expect_match(rows[1L], "2,750,000,000", fixed = TRUE) # the bytes of the record, formatted
   expect_match(rows[1L], "27,500", fixed = TRUE)
-  expect_match(rows[2L], "not yet run", fixed = TRUE)
-  expect_match(rows[3L], "not yet run", fixed = TRUE)
+  expect_match(rows[2L], "not yet recorded", fixed = TRUE)
+  expect_match(rows[3L], "not yet recorded", fixed = TRUE)
   empty <- card_records()
   empty[, c("jobs_hosted", "stars", "bytes", "gate")] <- NA
   none <- card(empty)
   nrows <- none[grepl("^\\| (one|rest)", none)]
   expect_length(nrows, length(stages))
-  expect_true(all(grepl("not yet run", nrows, fixed = TRUE)))
+  expect_true(all(grepl("not yet recorded", nrows, fixed = TRUE)))
   expect_false(any(grepl("PASS", nrows, fixed = TRUE)))
 })
 

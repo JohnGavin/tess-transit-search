@@ -949,8 +949,9 @@ one (exit 2). One new optional input, `card_sha256`. The text is built by `R/sec
 
 **What it will and will not write.** Exactly one file, `README.md` at the root of `CONFIG_SECTOR$sector_hf_repo`. It refuses (exit 3, the
 reason printed, nothing read or written) when that setting is empty or malformed, or equals a production or pilot dataset of any config.
-It refuses while no stage has been recorded in `plans/` (`sector_card_records()` has no hosted job): the card would say "not yet run" although
-shards are hosted. That is the state of the repository today, so an upload is refused until the one-detector stage is recorded; the dry run
+It refuses while no stage has been recorded in `plans/` (`sector_card_records()` has no hosted job): the card would show every stage as "not yet recorded"
+although shards may be hosted. (A stage that is running but not recorded reads "not yet recorded", not "not yet run"; the intro says the
+table shows the stages recorded so far and that files of a stage in progress may already be hosted.) That is the state of the repository today, so an upload is refused until the one-detector stage is recorded; the dry run
 still prints the text and says so. A `README.md` that is already hosted may be replaced (the card is updated after each stage, and the Hub
 keeps the history); its SHA-256 is printed first, or that there is none (HTTP 404), and a hosted copy equal to the new text is left alone
 (exit 0). A Hub that cannot be read is exit 3 and nothing is uploaded. `scripts/upload_hf.sh` is not used, because its manifest would also

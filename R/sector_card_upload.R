@@ -8,7 +8,7 @@
 #             README.md (the Hub keeps the history) after printing the SHA-256 of the hosted one; it leaves an equal one alone.
 #   readback  needs a digest. It reads the hosted README.md back, anonymously, and compares its SHA-256 with the digest.
 # Refusals (exit 3, the reason printed, nothing read or written): the target dataset is empty, malformed or a production or pilot dataset,
-# or no stage has been recorded in plans/ (the card would say "not yet run" although shards are hosted). The dry run still prints the text
+# or no stage has been recorded in plans/ (the card would show every stage as "not yet recorded" although shards may be hosted). The dry run still prints the text
 # and says an upload would be refused. Exit codes: 0 pass, 1 fail (a wrong digest, a failed upload, a different hosted copy, a card that
 # cannot be built), 2 usage (a malformed or missing digest, an unknown phase), 3 could not decide (a refusal, a Hub that cannot be read).
 # No function here reads CONFIG, the environment or a token: settings arrive in `ctx`, the Hub read and the upload are arguments (the tests
@@ -186,7 +186,7 @@ sector_card_run <- function(phase, digest, ctx, read_fn, upload_fn, sleep_fn = S
 
   dry <- identical(phase, "build") && !nzchar(digest)
   reasons <- c(if (!target$ok) target$reason,
-               if (!sector_card_recorded(ctx$records)) "no stage has been recorded in plans/, so the card would say \"not yet run\" although shards are hosted")
+               if (!sector_card_recorded(ctx$records)) "no stage has been recorded in plans/, so the card would show every stage as \"not yet recorded\" although shards may be hosted")
   if (!dry && length(reasons) > 0L) {
     return(refuse(reasons))
   }
