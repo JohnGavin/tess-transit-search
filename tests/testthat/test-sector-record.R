@@ -543,3 +543,128 @@ test_that("a job list whose page argument is ignored (every page full) ends INDE
   expect_identical(r$reason_class, "jobs_unreadable")
   expect_lte(length(list.files(dir, pattern = "^jobs_page")), SECTOR_MAX_JOB_PAGES)
 })
+
+# ---- review round: the run id, the cap, a log that could not be fetched, a run with no shard job, an unexpected error ---------------
+
+rec_run_jobs <- function(status = function(j) "completed") {
+  c(list(list(name = "preflight", id = 4999L, status = "completed", conclusion = "success", created_at = "2026-12-25T17:17:26Z",
+              started_at = "2026-12-25T17:17:29Z", steps = list())),
+    lapply(rec_stage_jobs()$job, function(j) rec_fake_job(j, status = status(j))))
+}
+rec_check <- function(s, extra = character()) {
+  sector_record_main(sector_record_args(c("--stage=one_detector", "--check", extra), CONFIG_SECTOR$sector_stage_keys), rec_ctx(s$out),
+                     gh_fn = function(args) stop("no network in a test"))
+}
+
+test_that("a stage recorded with --run keeps its run id with the saved run: --check against the saved folder is 0 until a log or the table is altered", {
+  s <- rec_main_setup()
+  gh <- rec_fake_gh(rec_run_jobs(), function(j) rec_log_lines(j))
+  opts <- sector_record_args(c("--stage=one_detector", "--run=123:one-detector-1", paste0("--save=", s$dir)), CONFIG_SECTOR$sector_stage_keys)
+  expect_identical(sector_record_main(opts, rec_ctx(s$out), gh_fn = gh, sleep_fn = function(x) NULL, now = as.POSIXct("2026-12-25 20:00:00", tz = "UTC"))$exit, 0L)
+  p <- sector_record_paths("one_detector", file.path(s$out, "plans"), CONFIG_SECTOR$sector_stage_keys)
+  expect_true(all(utils::read.csv(p[["jobs"]])$run_id == 123))
+  from_dir <- paste0("--from-dir=", s$dir, ":one-detector-1")
+  expect_identical(rec_check(s, from_dir)$exit, 0L)
+  good <- readLines(file.path(s$dir, "shard-3.log"))
+  writeLines(rec_log_lines(3L, fetch_scale = 0.6), file.path(s$dir, "shard-3.log"))
+  expect_identical(rec_check(s, from_dir)$exit, 1L)
+  writeLines(good, file.path(s$dir, "shard-3.log"))
+  expect_identical(rec_check(s, from_dir)$exit, 0L)
+  j <- utils::read.csv(p[["jobs"]])
+  j$n_search_error[3] <- 50
+  utils::write.csv(j, p[["jobs"]], row.names = FALSE)
+  expect_identical(rec_check(s, from_dir)$exit, 1L)
+})
+
+test_that("a run saved by a fetch and recorded later with --from-dir keeps its run id", {
+  s <- rec_main_setup()
+  gh <- rec_fake_gh(rec_run_jobs(), function(j) rec_log_lines(j))
+  expect_true(sector_fetch_run("123", "o/r", gh, tries = 1L, wait_s = 0, save_dir = s$dir, sleep_fn = function(x) NULL)$ok)
+  expect_identical(rec_main(s)$exit, 0L)
+  p <- sector_record_paths("one_detector", file.path(s$out, "plans"), CONFIG_SECTOR$sector_stage_keys)
+  expect_true(all(utils::read.csv(p[["jobs"]])$run_id == 123))
+  expect_identical(rec_check(s, paste0("--from-dir=", s$dir, ":one-detector-1"))$exit, 0L)
+})
+
+test_that("--check reads the cap from the committed gate table; a --max-parallel given with --check is a usage error", {
+  s <- rec_main_setup()
+  rec_make_dir(s$dir)
+  expect_identical(rec_main(s, "--max-parallel=10")$exit, 0L)
+  expect_identical(rec_check(s)$exit, 0L)
+  p <- sector_record_paths("one_detector", file.path(s$out, "plans"), CONFIG_SECTOR$sector_stage_keys)
+  g <- readLines(p[["gate"]])
+  expect_true(any(grepl("max_parallel_input", g, fixed = TRUE)))
+  g2 <- g
+  g2[length(g2)] <- sub("PASS", "FAIL", g2[length(g2)], fixed = TRUE) # a hand edit of the last row
+  writeLines(g2, p[["gate"]])
+  expect_identical(rec_check(s)$exit, 1L)
+  writeLines(g, p[["gate"]])
+  expect_identical(rec_check(s)$exit, 0L)
+  r <- rec_check(s, "--max-parallel=10")
+  expect_identical(r$exit, 2L)
+  expect_match(r$message, "max-parallel", fixed = TRUE)
+  # a stage recorded without the flag has no such row, and a plain check of it still passes
+  s2 <- rec_main_setup()
+  rec_make_dir(s2$dir)
+  rec_main(s2)
+  expect_identical(rec_check(s2)$exit, 0L)
+})
+
+test_that("a log that could not be fetched for a possibly transient reason is exit 3, names the job and the gh error, writes nothing, and a later run records", {
+  s <- rec_main_setup()
+  base <- rec_fake_gh(rec_run_jobs(), function(j) rec_log_lines(j))
+  flaky <- function(args) {
+    if (any(grepl("jobs/5005/logs", args, fixed = TRUE))) list(status = 1L, out = character(), err = "gh: Server Error (HTTP 500)") else base(args)
+  }
+  opts <- sector_record_args(c("--stage=one_detector", "--run=123:one-detector-1", paste0("--save=", s$dir)), CONFIG_SECTOR$sector_stage_keys)
+  res <- sector_record_main(opts, rec_ctx(s$out), gh_fn = flaky, sleep_fn = function(x) NULL)
+  expect_identical(res$exit, 3L)
+  expect_identical(res$outcome, "INDETERMINATE")
+  expect_match(res$message, "job 5", fixed = TRUE)
+  expect_match(res$message, "gh_error", fixed = TRUE)
+  expect_match(res$message, "HTTP 500", fixed = TRUE)
+  expect_length(list.files(file.path(s$out, "plans")), 0L)
+  again <- sector_record_main(opts, rec_ctx(s$out), gh_fn = base, sleep_fn = function(x) NULL, now = as.POSIXct("2026-12-25 20:00:00", tz = "UTC"))
+  expect_identical(again$exit, 0L)
+})
+
+test_that("only a log that is really gone (HTTP 410) is recorded as missing", {
+  s <- rec_main_setup()
+  base <- rec_fake_gh(rec_run_jobs(), function(j) rec_log_lines(j))
+  gone <- function(args) {
+    if (any(grepl("jobs/5005/logs", args, fixed = TRUE))) list(status = 1L, out = character(), err = "gh: Gone (HTTP 410)") else base(args)
+  }
+  opts <- sector_record_args(c("--stage=one_detector", "--run=123:one-detector-1", paste0("--save=", s$dir)), CONFIG_SECTOR$sector_stage_keys)
+  res <- sector_record_main(opts, rec_ctx(s$out), gh_fn = gone, sleep_fn = function(x) NULL, now = as.POSIXct("2026-12-25 20:00:00", tz = "UTC"))
+  expect_identical(res$exit, 3L)
+  expect_match(res$reason_class, "log_missing", fixed = TRUE)
+  expect_true(all(file.exists(sector_record_paths("one_detector", file.path(s$out, "plans"), CONFIG_SECTOR$sector_stage_keys))))
+})
+
+test_that("a run that lists no shard job ends exit 3 with no table", {
+  s <- rec_main_setup()
+  gh <- rec_fake_gh(rec_run_jobs()[1L], function(j) rec_log_lines(j))
+  opts <- sector_record_args(c("--stage=one_detector", "--run=123:one-detector-1", paste0("--save=", s$dir)), CONFIG_SECTOR$sector_stage_keys)
+  res <- sector_record_main(opts, rec_ctx(s$out), gh_fn = gh, sleep_fn = function(x) NULL)
+  expect_identical(res$exit, 3L)
+  expect_identical(res$outcome, "INDETERMINATE")
+  expect_match(res$reason_class, "no_shard_job", fixed = TRUE)
+  expect_length(list.files(file.path(s$out, "plans")), 0L)
+  r <- sector_run_read(s$dir, "one-detector-1", rec_stage_jobs())
+  expect_identical(r$reason_class, "no_shard_job")
+})
+
+test_that("an unexpected error prints its message and exits 3, never the gate-FAIL code 1", {
+  s <- rec_main_setup()
+  boom <- function(args) stop("a made-up failure in the gh call")
+  opts <- sector_record_args(c("--stage=one_detector", "--run=123:one-detector-1", paste0("--save=", s$dir)), CONFIG_SECTOR$sector_stage_keys)
+  expect_message(res <- sector_record_run(opts, rec_ctx(s$out), gh_fn = boom), "a made-up failure in the gh call", fixed = TRUE)
+  expect_identical(res$exit, 3L)
+  expect_identical(res$outcome, "INDETERMINATE")
+  expect_identical(res$reason_class, "unexpected_error")
+  expect_length(list.files(file.path(s$out, "plans")), 0L)
+  ok <- sector_record_run(sector_record_args(c("--stage=one_detector", "--check"), CONFIG_SECTOR$sector_stage_keys), rec_ctx(s$out),
+                          gh_fn = boom)
+  expect_identical(ok$exit, 3L) # the committed tables are absent: a reasoned 3, not an error
+  expect_identical(ok$reason_class, "table_absent")
+})

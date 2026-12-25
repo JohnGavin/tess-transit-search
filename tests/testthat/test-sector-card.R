@@ -99,3 +99,11 @@ test_that("the records must have the columns the card reads, and a card with pri
   expect_identical(readLines(out), card())
   expect_identical(ok, out)
 })
+
+test_that("a card that cannot be written is an error, not a printed success", {
+  blocker <- withr::local_tempfile()
+  writeLines("x", blocker)
+  expect_error(sector_card_write(file.path(blocker, "sub", "README.md"), card()), "README.md")
+  out <- file.path(withr::local_tempdir(), "dir", "README.md")
+  expect_identical(sector_card_write(out, card()), out)
+})
