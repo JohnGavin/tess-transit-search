@@ -553,6 +553,23 @@ Written after the results above and before any further timing. The earlier secti
 recommendations at the end of the results was two words, "accept dashboard"; each item below is recorded as his decision on that
 list.
 
+The list the owner replied to with the words "accept dashboard" (the session's message, 2026-12-25):
+
+| # | Question | Recommendation given |
+|---|---|---|
+| 1 | Allow one more Sector page timing? | Yes. It takes about a minute; the only reason it is undecided is that the machine was busy. |
+| 2 | What to do if the Star page misses 2 seconds? | Nothing: it passed. |
+| 3 | Show the control star across Sectors 6, 32 and 98 on its own tab? | No for now, as the plan says. The charter fences "other sectors", the values are already on the FAQ page, and it does not serve the Sector 110 scoring. Revisit after that scoring. |
+| 4 | Run a second sector? | Not now. Decide after this sector run has measured the real cost. |
+| 5 | Drop Mermaid diagrams and Tippy tooltips; keep the other seven deferred items on a list? | Yes. |
+| 6 | Add the search statistic's power and false-alarm probability to the Signal level? | Not now. It is a new statistic on the page and belongs with the sector results, not before them. |
+| 7 | Issue 9 itself? | Close it once question 1 is run and recorded. Its sector-wide part moves to #85 and the seven deferred items go into one new issue. |
+
+That list was the session's message to the owner, not a list in this plan. Items 6 and 7 answer questions on which the plan itself
+made no recommendation (open question 6, section 5, and the review note that the plan proposes no edit to issue 85); the owner's
+acceptance of this list supersedes those for these two items. Closing issue 9 still needs the owner's separate "close" verb, and
+nothing is posted on issue 85 or as a new issue by this PR.
+
 **Decisions**
 
 1. One further Sector page timing is allowed: yes.
@@ -588,6 +605,28 @@ shows it as such.
 **What happens after, by the outcome table of section 2.** If every page's final verdict is then PASS, item (1) of issue 9 is
 recorded as met for this build ("target met; re-time when `dashboard/` changes"). Otherwise it is not.
 
+**Revision after review (2026-12-25), before any further batch.** Appended after the code review of this plan and its build; the text
+above is not rewritten.
+
+- **One build.** The verdicts of the three pages may be combined ONLY at one source hash (the `source_hash` column of
+  `plans/dashboard_retime_0052.csv`, the hash of the dashboard sources at the time of the runs). Star and Signal count at the hash
+  recorded in that table. On a `further` request the wrapper compares the hash of the dashboard sources as they are now with the hash
+  of the other pages' final verdicts, before it writes any attempt row. If they differ, or the current hash cannot be read, it times
+  nothing, logs one row labelled `SOURCE_MOVED` (a refused request: it is no batch and counts as no attempt, like a `DISALLOWED` row)
+  and exits 5, a code that is neither the rule's refusal (4) nor a spent attempt. At the same hash it behaves as before.
+  `retime_final_verdicts()` returns each page's `source_hash`, and `retime_overall_outcome()` reports "not met for this build:
+  verdicts come from different builds" when the counting rows' hashes differ, whatever the verdicts are.
+- **If the sources have changed.** The Sector attempt is NOT started and stays unspent. Item (1) of issue 9 cannot then be recorded as
+  met without re-timing all three pages on one build, which is outside this plan and the owner's decision to make.
+- **When the attempt starts.** The wrapper is invoked for the further batch only after ONE reading of the 1-minute load, taken by
+  `Rscript --vanilla scripts/retime_dashboard.R --precheck`, at or under the load guard's own per-core limit (`RETIME_LOAD_MAX_PER_CORE`
+  in `R/dashboard_retime.R`; this text does not repeat the number). `--precheck` prints the reading and whether it is at or under the
+  limit, starts nothing and writes nothing (exit 0 at or under, 1 above, 3 could not read). Once the wrapper is invoked, its outcome
+  is final, three refusals included.
+- **Added to what a reader should discount.** The time of the attempt is chosen by a load pre-check outside the wrapper, and that
+  reading is not recorded in the attempts file. The three pages' verdicts are combined only at one build; where the sources have
+  moved since Star and Signal were timed, no combined outcome is recorded.
+
 ## Not yet timed (2026-12-25)
 
 The further Sector batch was NOT started. The site was rendered (build checks passed, 12 pages, 2,170,958 bytes; `git status --porcelain --
@@ -600,3 +639,8 @@ The allowance is unspent: `plans/dashboard_retime_0052_attempts.csv` has no row 
 batch is to be run later, when the machine is quiet, by the same wrapper (`scripts/retime_dashboard.R --kind further --page sector`),
 and its results go in a later commit. Until then the Sector page's final verdict stays INDETERMINATE ("machine busy"), item (1) of
 issue 9 is not recorded as met, and issue 9 is not closed.
+
+**Freshness check, 2026-12-25 (after the review; read-only, nothing timed).** `Rscript --vanilla scripts/check_dashboard_timing_fresh.R`
+printed `STALE: the dashboard sources changed after the newest timing`, recorded `6b9f644b7f61...`, current `fc819b5836d7...`, exit
+code 1. So the source hash HAS already moved since Star and Signal were timed (which change moved it was not looked into). Under the revision above, a further Sector batch started now would be refused by the wrapper (exit 5) with the
+allowance unspent. Whether to re-time all three pages on the current sources is the owner's decision and is not part of this plan.
