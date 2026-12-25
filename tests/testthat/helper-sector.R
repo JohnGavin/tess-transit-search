@@ -35,7 +35,7 @@ s1_all_configs <- function() {
   Filter(is.list, mget(nm, envir = globalenv()))
 }
 
-# a config with a dataset set (a made-up name; the real dataset does not exist yet)
+# a config with a dataset set (a made-up name, so these tests never depend on the live dataset name)
 s1_cfg_with_repo <- function(repo = "someone/new-sector-dataset") utils::modifyList(CONFIG_SECTOR, list(sector_hf_repo = repo))
 
 # a fake Hub: status of the dataset and of the prefix

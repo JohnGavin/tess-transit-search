@@ -884,7 +884,11 @@ because a run label allows hyphens and not underscores.
 ## Dataset created and named (2026-12-25)
 
 On 2026-12-25 the owner created the sector's new public Hugging Face dataset (empty, no licence chosen yet), stored a write token for it as
-the repository secret named in `CONFIG_SECTOR$sector_secret_name`, and approved the one-detector stage (110 shards) in writing. The dataset's
+the repository secret named in `CONFIG_SECTOR$sector_secret_name`. Earlier the same day, asked to "approve stage A", the owner wrote:
+"'approve stage A' done but use descriptive labels rather than A B C". The session takes those words as the written GO for the
+one-detector stage (110 shards) only, so both items of "What the owner still owes" above are met; they are NOT a GO for the one-camera or
+the rest-of-sector stage, each of which stops at its gate. One thing is still open before the dispatch: how many jobs may run at once is
+typed as a public input of the run, and the owner has not yet said which number to type. The dataset's
 name is set in `CONFIG_SECTOR$sector_hf_repo` (config.R, the one home); it is the dataset that "created by the owner when stage A is to start"
 above asked for. Nothing was started by this change: no workflow was dispatched, nothing was fetched from MAST, nothing was uploaded to or
 written on Hugging Face, and no token was used. "Not yet run" above still holds for all three stages. The sector run writes no dataset card
