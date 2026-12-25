@@ -93,7 +93,9 @@ test_that("the configured stage keys are the owner's descriptive names, in order
 
 test_that("no live sector file labels a stage or a gate by a letter (the names are the keys and the prose names)", {
   files <- c(list.files(file.path(project_root, "R"), pattern = "^sector_.*\\.R$", full.names = TRUE),
-             list.files(file.path(project_root, "scripts"), pattern = "^sector_.*\\.R$", full.names = TRUE),
+             # an explicit set: a bare "sector" match would pull in the unrelated sector-6 analysis scripts
+             file.path(project_root, "scripts", c("sector_preflight.R", "sector_shard.R", "sector_cache_check.R",
+                                                  "record_sector_step0.R", "read_sector_account_limit.R")),
              file.path(project_root, ".github", "workflows", "sector-run.yml"))
   expect_true(all(file.exists(files)))
   expect_gte(length(files), 6L) # the scan found the live files; an empty list would pass anything

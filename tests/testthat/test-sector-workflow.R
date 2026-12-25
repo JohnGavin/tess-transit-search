@@ -87,7 +87,7 @@ test_that("it can be started only by workflow_dispatch, with the inputs stage, c
   for (k in c("stage", "chunk", "label")) expect_true(isTRUE(inp[[k]]$required), info = k)
   for (k in c("only", "max_parallel")) expect_false(isTRUE(inp[[k]]$required), info = k)
   expect_identical(inp$stage$type, "choice")
-  expect_identical(as.character(inp$stage$options), c("one_detector", "one_camera", "rest_of_sector"))
+  expect_identical(as.character(inp$stage$options), CONFIG_SECTOR$sector_stage_keys)
   expect_identical(as.character(inp$max_parallel$default), "") # no cap by default: the cap is passed at run time and never committed
   expect_identical(as.character(inp$only$default), "")
 })

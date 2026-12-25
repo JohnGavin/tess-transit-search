@@ -2,7 +2,7 @@
 # `preflight` job, and by hand: it checks the inputs, builds the job list from the committed selection table, runs the guard and prints
 # the plan. It writes nothing to the Hub; it asks the Hub two read-only questions: does the sector dataset exist, and is the stage
 # folder of this label still absent.
-#   Rscript --vanilla scripts/sector_preflight.R --stage=one_detector|one_camera|rest_of_sector --chunk=<n> --label=<label> [--only=<jobs>] [--max-parallel=<n>]
+#   Rscript --vanilla scripts/sector_preflight.R --stage=<a key of CONFIG_SECTOR$sector_stage_keys> --chunk=<n> --label=<label> [--only=<jobs>] [--max-parallel=<n>]
 # An empty --only means the whole chunk, an empty --max-parallel no cap. With GITHUB_OUTPUT set (Actions) it writes, only when the guard
 # passes,
 #   jobs=<JSON list of job numbers>, label=<label>, max_parallel=<n>
@@ -20,7 +20,7 @@ flag <- function(name) {
   if (length(hit) == 0L) "" else sub(paste0("^--", name, "="), "", hit[length(hit)])
 }
 usage <- function(msg) {
-  message("usage: sector_preflight.R --stage=one_detector|one_camera|rest_of_sector --chunk=<n> --label=<label> [--only=<jobs>] [--max-parallel=<n>]")
+  message("usage: sector_preflight.R --stage=", paste(CONFIG_SECTOR$sector_stage_keys, collapse = "|"), " --chunk=<n> --label=<label> [--only=<jobs>] [--max-parallel=<n>]")
   if (nzchar(msg)) message(msg)
   quit(save = "no", status = 2L)
 }
