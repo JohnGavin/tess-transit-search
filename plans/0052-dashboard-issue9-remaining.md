@@ -792,3 +792,37 @@ no listed batch; the hash cannot be read. A Sector repeat is then allowed, and i
 rule scoped at the real build would refuse it. So an unreadable build usually refuses more, but it is not a safe state to time in: if
 `dashboard_source_hash()` cannot be read, the cause is fixed first and nothing is timed. That is a rule for whoever runs the timing: the
 wrapper refuses an unreadable hash only for a further batch, not for a first batch or a repeat.
+
+### The start of a round, made exact (2026-12-25, before any round on the current build)
+
+A review of the earlier commits found that item 4 of "Re-time of all three pages on the current build" does not fix how many load
+readings are taken, how far apart, in which order the render and the readings come, or when a repeat may start, although that section
+says the rule leaves no choice to the run. It also found two sentences of "Not yet timed" that disagree with item 4. No round has started
+on the current build, so the procedure is fixed here, before any; the sections above are left as committed and this one supersedes them
+where they differ.
+
+1. **Order.** First render the site (`Rscript --vanilla scripts/build_dashboard.R`). If the render changes a tracked file under
+   `dashboard/`, stop: nothing is timed and the change is reported. Then wait 120 seconds. Then take the first reading with
+   `Rscript --vanilla scripts/retime_dashboard.R --precheck`.
+2. **Readings.** A sitting has at most five readings, each 300 seconds after the one before. The first reading that exits 0 (at or under
+   the guard's own per-core limit) starts the round at once: `--kind first`, with no further reading in between. A reading that exits 1
+   (busy) or 3 (could not be judged) starts nothing. After five readings without an exit 0 the sitting ends and no round is started.
+3. **A later sitting.** A sitting that started no round spent nothing, so another sitting may be held later, by the same procedure from
+   step 1. The number of sittings is not capped. That is a choice a reader should weigh (see below), and every sitting is recorded.
+4. **Repeats.** A page whose first verdict is INDETERMINATE gets its one repeat (`--kind repeat --page <page>`) immediately after the first
+   batch ends, in the page order of `RETIME_PAGES`, with no `--precheck` reading before it. The wrapper's own load guard still applies to
+   each batch, and its refusal is that batch's final result.
+5. **Record.** Every reading of every sitting (local time, 1-minute load, load per core, exit code) is copied from the command's output into
+   a dated paragraph of this plan, whether or not a round starts. `--precheck` writes nothing itself, so these readings are a log kept by
+   hand; no verdict is computed from them. The load readings that the verdicts rest on are the ones the wrapper takes and writes to the
+   attempts file.
+
+**Corrections to "Not yet timed (2026-12-25, after the rule and code above were pushed)".** Its words "which is all the rule above allows"
+are wrong: item 4 fixed no number of readings. The five readings of that sitting happen to fit the procedure above (one, then four more),
+except that the second and third were 6 minutes after the one before, not 5, and that the site had not been rendered first. Its sentence
+"the render is the step that follows the first quiet reading" disagrees with item 4 and with its own last paragraph; under the procedure
+above the render comes first. Neither point changed anything: no round started.
+
+**What a reader should discount, added.** The moment a round starts is chosen by readings taken until the machine is quiet, over as many
+sittings as it takes. That is the purpose of the load guard, and the target is a statement about the dashboard on a quiet machine; but it
+means the timings say nothing about a busy one, and the choice of moment is recorded only in this plan's hand-kept log of readings.
