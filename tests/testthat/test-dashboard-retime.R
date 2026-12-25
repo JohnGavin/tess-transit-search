@@ -46,9 +46,22 @@ test_that("the repeat batch uses x(6) and x(16) of 21 times", {
   expect_identical(r$verdict, "INDETERMINATE")
   expect_identical(judge_retime_interval(t21 + 2000, 2000, n = 21L, lo = 6L, hi = 16L)$verdict, "FAIL")
   expect_identical(judge_retime_interval(t21 - 1000, 2000, n = 21L, lo = 6L, hi = 16L)$verdict, "PASS")
-  # x(3) of the same 21 times is not what decides the repeat: x(6) = 2000 is not FAIL
-  t_edge <- c(rep(500, 5), 2000, rep(2600, 15))
+})
+
+test_that("the repeat boundary: x(6) exactly at the limit is not FAIL", {
+  t_edge <- c(rep(500, 5), 2000, rep(2600, 15))   # x(6) = 2000, x(16) = 2600
   expect_identical(judge_retime_interval(t_edge, 2000, n = 21L, lo = 6L, hi = 16L)$verdict, "INDETERMINATE")
+})
+
+test_that("the repeat is decided by x(6) and x(16), not by x(3) and x(9): arrays where the two index pairs disagree", {
+  # x(3) = 500 and x(9) = 2100 would give INDETERMINATE; x(6) = 2100 is over the limit, so the repeat gives FAIL
+  over <- c(rep(500, 5), rep(2100, 16))
+  expect_identical(judge_retime_interval(over, 2000, n = 21L, lo = 3L, hi = 9L)$verdict, "INDETERMINATE")
+  expect_identical(judge_retime_interval(over, 2000, n = 21L, lo = 6L, hi = 16L)$verdict, "FAIL")
+  # x(9) = 1500 would give PASS; x(16) = 2600 is over the limit, so the repeat gives INDETERMINATE
+  under <- c(rep(1500, 10), rep(2600, 11))
+  expect_identical(judge_retime_interval(under, 2000, n = 21L, lo = 3L, hi = 9L)$verdict, "PASS")
+  expect_identical(judge_retime_interval(under, 2000, n = 21L, lo = 6L, hi = 16L)$verdict, "INDETERMINATE")
 })
 
 test_that("a wrong length, a missing or non-finite time, or too few runs is INDETERMINATE with a reason, never PASS or FAIL", {
@@ -272,6 +285,108 @@ test_that("a page without a limit is an error, not a verdict", {
   expect_error(retime_table(p$log, p$attempts, c(sector = 5000)), "limit")
 })
 
+# ---- the rule of plan 0052: one first batch, one repeat, and the repeat only after an INDETERMINATE first verdict ---------------
+prior_row <- function(kind, page, verdict) data.frame(kind = kind, page = page, interval_verdict = verdict, stringsAsFactors = FALSE)
+
+test_that("retime_rule_allows: a first batch once per page; a repeat once, and only after an INDETERMINATE first verdict", {
+  none <- prior_row("first", "star", "PASS")[0, ]
+  expect_true(retime_rule_allows("first", "star", none)$allowed)
+  no_first <- retime_rule_allows("repeat", "star", none)
+  expect_false(no_first$allowed)
+  expect_match(no_first$reason, "no first batch")
+  indet <- prior_row("first", "star", "INDETERMINATE")
+  expect_true(retime_rule_allows("repeat", "star", indet)$allowed)
+  again <- retime_rule_allows("first", "star", indet)
+  expect_false(again$allowed)
+  expect_match(again$reason, "already")
+  for (v in c("PASS", "FAIL")) {
+    r <- retime_rule_allows("repeat", "star", prior_row("first", "star", v))
+    expect_false(r$allowed, info = v)
+    expect_match(r$reason, v, info = v)
+    expect_match(r$reason, "never re-run", info = v)
+  }
+  used <- retime_rule_allows("repeat", "star", rbind(indet, prior_row("repeat", "star", "INDETERMINATE")))
+  expect_false(used$allowed)
+  expect_match(used$reason, "already used")
+  # another page's batches say nothing about this page
+  expect_false(retime_rule_allows("repeat", "star", prior_row("first", "sector", "INDETERMINATE"))$allowed)
+  expect_true(retime_rule_allows("first", "star", prior_row("first", "sector", "INDETERMINATE"))$allowed)
+  expect_error(retime_rule_allows("third", "star", none), "kind")
+})
+
+test_that("the table marks every batch beyond the allowed ones as not counting, and still shows its times", {
+  p <- planted_inputs()   # first: sector PASS, star INDETERMINATE, signal FAIL; one repeat of star
+  expect_identical(retime_table(p$log, p$attempts, planted_limits)$counts, rep("yes", 4))
+  b3 <- "dashboard-timing-20261225T102000Z"   # a second repeat of star
+  b4 <- "dashboard-timing-20261225T103000Z"   # a repeat of sector, whose first verdict was PASS
+  b5 <- "dashboard-timing-20261225T104000Z"   # a second first batch
+  log <- rbind(p$log, planted_log(b3, "star", rep(1500, 21)), planted_log(b4, "sector", rep(1500, 21)),
+               planted_log(b5, "sector", rep(1500, 11)), planted_log(b5, "star", rep(1500, 11)), planted_log(b5, "signal", rep(1500, 11)))
+  att <- rbind(p$attempts,
+               planted_attempt("repeat", "star", 1, "START", batch = b3, tree_after = "clean"),
+               planted_attempt("repeat", "sector", 1, "START", batch = b4, tree_after = "clean"),
+               planted_attempt("first", "sector;star;signal", 1, "START", batch = b5, tree_after = "clean"))
+  tab <- retime_table(log, att, planted_limits)
+  expect_identical(nrow(tab), 4L + 1L + 1L + 3L)
+  expect_identical(tab$counts[1:4], rep("yes", 4))
+  expect_match(tab$counts[5], "^no: .*already used")                   # the second repeat of star
+  expect_match(tab$counts[6], "^no: .*PASS.*never re-run")             # a repeat of a page whose first verdict was PASS
+  expect_match(tab$counts[7:9], "^no: .*already")                      # a second first batch, for every page
+  # the extra batches are listed with their own times, so nothing is hidden: they just do not count
+  expect_identical(tab$interval_verdict[5:6], c("PASS", "PASS"))
+  expect_identical(tab$n[5:6], c("21", "21"))
+  # a repeat before any first batch does not count either, and does not spend the repeat that comes later
+  early <- rbind(planted_attempt("repeat", "star", 1, "START", batch = "dashboard-timing-20261225T101000Z", tree_after = "clean"),
+                 p$attempts[1, ])
+  early_log <- rbind(planted_log("dashboard-timing-20261225T101000Z", "star", seq(1000, by = 100, length.out = 21)),
+                     p$log[p$log$run %in% p$log$run[grepl("T100000Z", p$log$run)], ])
+  te <- retime_table(early_log, early, planted_limits)
+  expect_match(te$counts[1], "^no: .*no first batch")
+  expect_identical(te$counts[2:4], rep("yes", 3))
+})
+
+test_that("the rule counts a gave-up or refused batch as begun: the 2026-12-25 pattern is within the rule, a further repeat is not", {
+  refused <- function(kind, pages, reason) {
+    do.call(rbind, lapply(1:3, function(k) planted_attempt(kind, pages, k, "REFUSED", reason = reason)))
+  }
+  bs <- "dashboard-timing-20261225T011400Z"
+  bg <- "dashboard-timing-20261225T011456Z"
+  att <- rbind(refused("first", "sector;star;signal", "the load average could not be read"),
+               refused("repeat", "sector", "load per core 1.27 is above 1.00"),
+               planted_attempt("repeat", "star", 1, "REFUSED", reason = "load per core 1.11 is above 1.00"),
+               planted_attempt("repeat", "star", 2, "START", batch = bs, tree_after = "clean"),
+               planted_attempt("repeat", "signal", 1, "START", batch = bg, tree_after = "clean"))
+  log <- rbind(planted_log(bs, "star", seq(1149, by = 10, length.out = 21)), planted_log(bg, "signal", seq(1130, by = 10, length.out = 21)))
+  tab <- retime_table(log, att, planted_limits)
+  expect_identical(tab$page, c("sector", "star", "signal", "sector", "star", "signal"))
+  expect_identical(tab$counts, rep("yes", 6))
+  expect_identical(tab$interval_verdict, c("INDETERMINATE", "INDETERMINATE", "INDETERMINATE", "INDETERMINATE", "PASS", "PASS"))
+  counting <- tab[tab$counts == "yes", ]
+  expect_false(retime_rule_allows("repeat", "sector", counting)$allowed)   # Sector's one repeat is spent
+  expect_false(retime_rule_allows("repeat", "star", counting)$allowed)
+  expect_false(retime_rule_allows("first", "sector", counting)$allowed)    # the first batch was begun, though nothing was timed
+})
+
+test_that("a refusal by the rule is logged but is not a result and does not spend a batch", {
+  p <- planted_inputs()
+  disallowed <- planted_attempt("repeat", "signal", 0, "DISALLOWED", reason = "the first verdict was FAIL, which is never re-run")
+  tab <- retime_table(p$log, rbind(p$attempts, disallowed), planted_limits)
+  expect_identical(nrow(tab), 4L)
+  expect_identical(tab$counts, rep("yes", 4))
+  # a page whose first batch was INDETERMINATE can still repeat after a disallowed request for it
+  att <- rbind(p$attempts[1, ], planted_attempt("repeat", "star", 0, "DISALLOWED", reason = "a made-up refusal"))
+  expect_true(retime_rule_allows("repeat", "star", retime_table(p$log, att, planted_limits)[, c("kind", "page", "interval_verdict")])$allowed)
+})
+
+test_that("a listed batch whose runs are not in the run log is an INDETERMINATE row, not a missing one", {
+  p <- planted_inputs()
+  tab <- retime_table(p$log[!grepl("T100000Z", p$log$run) | p$log$step != "page:signal", ], p$attempts, planted_limits)
+  expect_identical(tab$page[1:3], c("sector", "star", "signal"))
+  expect_identical(tab$interval_verdict[3], "INDETERMINATE")
+  expect_match(tab$reason[3], "not in the run log")
+  expect_identical(tab$n[3], "0")
+})
+
 test_that("the committed result table equals the recomputation from the committed run log and attempts file", {
   skip_if(!retime_node_ok(), "node is not available")
   table_file <- file.path(project_root, "plans", "dashboard_retime_0052.csv")
@@ -282,6 +397,14 @@ test_that("the committed result table equals the recomputation from the committe
   fresh <- retime_table(read_run_log(file.path(project_root, "plans", "run_log.csv")),
                         retime_read_attempts(attempts_file), retime_limits(project_root))
   expect_identical(committed, fresh)
+  # the recorded 2026-12-25 run is within the rule: no batch is marked as not counting, Sector's first verdict is INDETERMINATE
+  # and its one repeat is spent, Star and Signal are PASS from their repeat
+  expect_identical(committed$counts, rep("yes", nrow(committed)))
+  sector <- committed[committed$page == "sector", ]
+  expect_identical(sector$kind, c("first", "repeat"))
+  expect_identical(sector$interval_verdict, c("INDETERMINATE", "INDETERMINATE"))
+  expect_false(retime_rule_allows("repeat", "sector", committed[, c("kind", "page", "interval_verdict")])$allowed)
+  expect_identical(committed$interval_verdict[committed$kind == "repeat" & committed$page %in% c("star", "signal")], c("PASS", "PASS"))
   # make it fail once: a changed committed value is caught
   if (nrow(committed) > 0L) {
     tampered <- committed
@@ -299,9 +422,56 @@ test_that("the limits come from the one home, dashboard_timing_judge.mjs", {
 })
 
 # ---- the scripts --------------------------------------------------------------------------------------------------------------
+# Every child process gets a wall-clock limit (seconds); a run cut off by it is status 124.
+RETIME_TEST_TIMEOUT_S <- 120
+
+# The interval script only reads its arguments and writes nothing, so it runs from the project. The two scripts that write tracked
+# files (the wrapper and the table builder) are refused here: they go only through run_retime_script() below.
 run_script <- function(name, args) {
-  out <- suppressWarnings(system2(retime_rscript, c("--vanilla", shQuote(retime_script(name)), args), stdout = TRUE, stderr = TRUE))
+  if (name %in% c("retime_dashboard.R", "build_retime_table.R")) {
+    stop("run ", name, " only through run_retime_script(): it runs a copy of the project in a throwaway folder", call. = FALSE)
+  }
+  out <- suppressWarnings(system2(retime_rscript, c("--vanilla", shQuote(retime_script(name)), args), stdout = TRUE, stderr = TRUE,
+                                  timeout = RETIME_TEST_TIMEOUT_S))
   list(out = out, status = attr(out, "status") %||% 0L)
+}
+
+# The only way a test starts the wrapper or the table builder: in a throwaway copy of the project (config.R, R/, the one script and the
+# limits file; NOT the harness, the recorder or the dashboard), with the attempts file, run log and table planted by the caller, under a
+# timeout, and with git unable to see the real repository. A parser regression then gives a wrong exit code and writes nothing real.
+run_retime_script <- function(script, args = character(), attempts = NULL, run_log = NULL, table = NULL, judge = NULL) {
+  root <- tempfile("retime-safe-")
+  dir.create(file.path(root, "plans"), recursive = TRUE)
+  dir.create(file.path(root, "scripts"))
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  file.copy(file.path(project_root, "R"), root, recursive = TRUE)
+  file.copy(file.path(project_root, "config.R"), root)
+  file.copy(retime_script(script), file.path(root, "scripts"))
+  if (is.null(judge)) {
+    file.copy(retime_script("dashboard_timing_judge.mjs"), file.path(root, "scripts"))
+  } else {
+    writeLines(judge, file.path(root, "scripts", "dashboard_timing_judge.mjs"))
+  }
+  log_file <- file.path(root, "plans", "run_log.csv")
+  full <- if (is.null(run_log)) {
+    as.data.frame(stats::setNames(rep(list(character()), length(RUN_LOG_COLUMNS)), RUN_LOG_COLUMNS))
+  } else {
+    run_log
+  }
+  for (cn in setdiff(RUN_LOG_COLUMNS, names(full))) full[[cn]] <- NA
+  utils::write.csv(full[, RUN_LOG_COLUMNS], log_file, row.names = FALSE, na = "")
+  attempts_file <- file.path(root, "plans", "dashboard_retime_0052_attempts.csv")
+  if (!is.null(attempts)) utils::write.csv(attempts[, RETIME_ATTEMPT_COLUMNS], attempts_file, row.names = FALSE, na = "")
+  table_file <- file.path(root, "plans", "dashboard_retime_0052.csv")
+  if (!is.null(table)) utils::write.csv(table, table_file, row.names = FALSE, na = "")
+  before <- unname(tools::md5sum(log_file))
+  out <- suppressWarnings(system2(retime_rscript, c("--vanilla", shQuote(file.path(root, "scripts", script)), args),
+                                  stdout = TRUE, stderr = TRUE, env = paste0("GIT_CEILING_DIRECTORIES=", dirname(root)),
+                                  timeout = RETIME_TEST_TIMEOUT_S))
+  list(out = paste(out, collapse = "\n"), status = attr(out, "status") %||% 0L,
+       attempts = if (file.exists(attempts_file)) utils::read.csv(attempts_file, colClasses = "character", na.strings = character()) else NULL,
+       log_unchanged = identical(before, unname(tools::md5sum(log_file))),
+       table = if (file.exists(table_file)) utils::read.csv(table_file, colClasses = "character", na.strings = character()) else NULL)
 }
 
 test_that("the interval script exits 0 PASS, 1 FAIL, 3 INDETERMINATE, 2 usage", {
@@ -325,14 +495,140 @@ test_that("the interval script exits 0 PASS, 1 FAIL, 3 INDETERMINATE, 2 usage", 
 })
 
 test_that("the wrapper has no way to skip or loosen a guard: unknown options and a run count are usage errors, and it reads no environment variable", {
-  r1 <- run_script("retime_dashboard.R", c("--kind", "first", "--runs", "3"))
-  expect_identical(r1$status, 2L, info = paste(r1$out, collapse = "\n"))
-  r2 <- run_script("retime_dashboard.R", c("--kind", "first", "--no-guard"))
-  expect_identical(r2$status, 2L, info = paste(r2$out, collapse = "\n"))
-  r3 <- run_script("retime_dashboard.R", c("--kind", "repeat"))   # a repeat names its page
-  expect_identical(r3$status, 2L, info = paste(r3$out, collapse = "\n"))
-  r4 <- run_script("retime_dashboard.R", c("--kind", "first", "--page", "star"))   # a first batch is all three pages
-  expect_identical(r4$status, 2L, info = paste(r4$out, collapse = "\n"))
+  skip_if(!retime_node_ok(), "node is not available")
+  r1 <- run_retime_script("retime_dashboard.R", c("--kind", "first", "--runs", "3"))
+  expect_identical(r1$status, 2L, info = r1$out)
+  r2 <- run_retime_script("retime_dashboard.R", c("--kind", "first", "--no-guard"))
+  expect_identical(r2$status, 2L, info = r2$out)
+  r3 <- run_retime_script("retime_dashboard.R", c("--kind", "repeat"))   # a repeat names its page
+  expect_identical(r3$status, 2L, info = r3$out)
+  r4 <- run_retime_script("retime_dashboard.R", c("--kind", "first", "--page", "star"))   # a first batch is all three pages
+  expect_identical(r4$status, 2L, info = r4$out)
+  for (r in list(r1, r2, r3, r4)) {
+    expect_null(r$attempts)       # a usage error writes nothing
+    expect_true(r$log_unchanged)
+  }
   src <- readLines(retime_script("retime_dashboard.R"))
   expect_false(any(grepl("Sys.getenv|Sys.setenv", src)))
+})
+
+# ---- the wrapper enforces the rule it documents ----------------------------------------------------------------------------------
+# The copy has no git repository and no harness: a request the rule allows goes on to the clean-tree check, finds the tree unreadable,
+# and stops with exit 3 and one REFUSED row (nothing timed, nothing recorded). A request the rule refuses stops with exit 4 and one
+# DISALLOWED row, before any guard.
+only_first <- function() {
+  p <- planted_inputs()
+  list(log = p$log[grepl("T100000Z", p$log$run), ], attempts = p$attempts[1, ])   # first batch: sector PASS, star INDETERMINATE, signal FAIL
+}
+
+test_that("a repeat is refused (exit 4, logged, nothing timed) unless the page's first verdict is INDETERMINATE and no repeat was begun", {
+  skip_if(!retime_node_ok(), "node is not available")
+  f <- only_first()
+  # no first batch at all
+  none <- run_retime_script("retime_dashboard.R", c("--kind", "repeat", "--page", "star"))
+  expect_identical(none$status, 4L, info = none$out)
+  expect_match(none$out, "no first batch")
+  expect_identical(none$attempts$decision, "DISALLOWED")
+  expect_identical(none$attempts$kind, "repeat")
+  expect_true(none$log_unchanged)
+  # the first verdict was PASS or FAIL: it stands and is never re-run
+  for (pg in c("sector", "signal")) {
+    r <- run_retime_script("retime_dashboard.R", c("--kind", "repeat", "--page", pg), attempts = f$attempts, run_log = f$log)
+    expect_identical(r$status, 4L, info = paste(pg, r$out))
+    expect_match(r$out, "never re-run", info = pg)
+    expect_identical(nrow(r$attempts), 2L, info = pg)
+    expect_identical(r$attempts$decision, c("START", "DISALLOWED"), info = pg)
+    expect_true(r$log_unchanged, info = pg)
+  }
+  # the one repeat was already begun
+  p <- planted_inputs()
+  used <- run_retime_script("retime_dashboard.R", c("--kind", "repeat", "--page", "star"), attempts = p$attempts, run_log = p$log)
+  expect_identical(used$status, 4L, info = used$out)
+  expect_match(used$out, "already used")
+  expect_identical(used$attempts$decision, c("START", "START", "DISALLOWED"))
+  expect_true(used$log_unchanged)
+})
+
+test_that("a second first batch is refused (exit 4); an allowed request goes on to the guards (here: the tree cannot be read, exit 3)", {
+  skip_if(!retime_node_ok(), "node is not available")
+  f <- only_first()
+  again <- run_retime_script("retime_dashboard.R", c("--kind", "first"), attempts = f$attempts, run_log = f$log)
+  expect_identical(again$status, 4L, info = again$out)
+  expect_match(again$out, "already begun")
+  expect_identical(again$attempts$decision, c("START", "DISALLOWED"))
+  # allowed: the first batch of an empty history, and the one repeat of a page whose first verdict was INDETERMINATE
+  fresh <- run_retime_script("retime_dashboard.R", c("--kind", "first"))
+  expect_identical(fresh$status, 3L, info = fresh$out)
+  expect_identical(fresh$attempts$decision, "REFUSED")
+  expect_identical(fresh$attempts$attempt, "0")
+  ok <- run_retime_script("retime_dashboard.R", c("--kind", "repeat", "--page", "star"), attempts = f$attempts, run_log = f$log)
+  expect_identical(ok$status, 3L, info = ok$out)
+  expect_identical(ok$attempts$decision, c("START", "REFUSED"))
+  expect_true(ok$log_unchanged)
+})
+
+# ---- an unexpected error is exit 3, never the 1 that means "a page FAIL" or "the table differs" ---------------------------------
+test_that("an unexpected error in the wrapper prints its message and exits 3, not 1", {
+  skip_if(!retime_node_ok(), "node is not available")
+  r <- run_retime_script("retime_dashboard.R", c("--kind", "first"), judge = "export const LIMITS = ;   // not valid JavaScript")
+  expect_identical(r$status, 3L, info = r$out)
+  expect_match(r$out, "unexpected error")
+  expect_match(r$out, "page limits")
+})
+
+test_that("the table builder: an unexpected error exits 3, a real difference exits 1, a match exits 0", {
+  skip_if(!retime_node_ok(), "node is not available")
+  p <- planted_inputs()
+  broken <- run_retime_script("build_retime_table.R", c("--check"), attempts = p$attempts, run_log = p$log,
+                              judge = "export const LIMITS = ;   // not valid JavaScript")
+  expect_identical(broken$status, 3L, info = broken$out)
+  expect_match(broken$out, "unexpected error")
+  written <- run_retime_script("build_retime_table.R", attempts = p$attempts, run_log = p$log)
+  expect_identical(written$status, 0L, info = written$out)
+  expect_identical(nrow(written$table), 4L)
+  same <- run_retime_script("build_retime_table.R", "--check", attempts = p$attempts, run_log = p$log, table = written$table)
+  expect_identical(same$status, 0L, info = same$out)
+  changed <- written$table
+  changed$interval_verdict[1] <- "FAIL"
+  differs <- run_retime_script("build_retime_table.R", "--check", attempts = p$attempts, run_log = p$log, table = changed)
+  expect_identical(differs$status, 1L, info = differs$out)
+})
+
+test_that("the wrapper lists a started batch before it writes anything else about it (source order)", {
+  # A weak check on purpose: the full path needs the real harness and a quiet machine, which a test must not start. It pins the order of the
+  # two writes, so an error in the extra run-log row cannot leave a recorded batch out of the attempts file.
+  src <- readLines(retime_script("retime_dashboard.R"), warn = FALSE)
+  src <- src[!grepl("^\\s*#", src)]
+  listed <- grep("append_attempts\\(retime_attempt_rows\\(kind, pages, decision\\$attempts, utc, batch", src)
+  extra <- grep("append_run_log\\(", src)
+  expect_length(listed, 1L)
+  expect_length(extra, 1L)
+  expect_lt(listed, extra)
+})
+
+# ---- no test starts a script that writes tracked files except through the one safe helper ---------------------------------------
+test_that("no test starts the wrapper or the table builder outside run_retime_script, and every child process has a timeout", {
+  files <- list.files(file.path(project_root, "tests", "testthat"), pattern = "\\.R$", full.names = TRUE)
+  body <- unlist(lapply(files, function(f) {
+    x <- readLines(f, warn = FALSE)
+    x <- x[!grepl("^\\s*#", x)]
+    paste0(basename(f), ": ", x)
+  }))
+  # the names are spelt in two parts so this test does not match itself
+  w <- paste0("retime_dash", "board")
+  b <- paste0("build_retime", "_table")
+  named <- grep(paste0(w, "|", b), body, value = TRUE)
+  expect_true(all(startsWith(named, "test-dashboard-retime.R: ")), info = paste(named, collapse = "\n"))   # no other test file names them
+  # inside this file a script is named only as the argument of run_retime_script(), as a file to READ, or in the helper's refusal list
+  allowed <- grepl("run_retime_script\\(|readLines\\(retime_script\\(|name %in% c\\(", named)
+  expect_true(all(allowed), info = paste(named[!allowed], collapse = "\n"))
+  expect_identical(grep(paste0("run_script\\(\\s*\"(", w, "|", b, ")"), named, value = TRUE), character())
+  # the only ways to start a child process in this file: the two system2() calls, each with a timeout
+  mine <- body[startsWith(body, "test-dashboard-retime.R: ")]
+  expect_length(grep("system2\\(", mine), 2L)
+  expect_length(grep(paste0("timeout = RETIME_TEST_", "TIMEOUT_S"), mine, fixed = TRUE), 2L)
+  expect_identical(grep(paste0("process", "x::|call", "r::|\\bsystem\\(|fut", "ure::"), mine, value = TRUE), character())
+  for (nm in c(paste0(w, ".R"), paste0(b, ".R"))) {
+    expect_error(run_script(nm, character()), "run_retime_script", info = nm)
+  }
 })
