@@ -459,14 +459,17 @@ retime_same_build <- function(page, table, current_hash) {
 # One reading of the load for the person deciding WHEN to start the one further batch (plan 0052): the same guard as the wrapper's, applied
 # once. Starts nothing and writes nothing. status 0 at or under the limit, 1 above it, 3 the load or the core count could not be read.
 retime_precheck <- function(read_load, read_cores, max_per_core = RETIME_LOAD_MAX_PER_CORE) {
-  read <- function(f) tryCatch(f(), error = function(e) NA_real_)
+  read <- function(f) {
+    tryCatch(list(value = f(), why = ""), error = function(e) list(value = NA_real_, why = conditionMessage(e)))
+  }
   l <- read(read_load)
   cr <- read(read_cores)
-  g <- retime_load_guard(l, cr, max_per_core)
+  g <- retime_load_guard(l$value, cr$value, max_per_core)
   if (is.na(g$per_core)) {
-    return(list(status = 3L, line = sprintf("load could not be judged: %s", g$reason)))
+    why <- paste(c(g$reason, l$why, cr$why)[nzchar(c(g$reason, l$why, cr$why))], collapse = "; ")
+    return(list(status = 3L, line = sprintf("load could not be judged: %s", why)))
   }
-  shown <- sprintf("load %.2f on %d cores = %.2f per core, %s the guard's limit of %.2f per core", l, as.integer(cr), g$per_core,
+  shown <- sprintf("load %.2f on %d cores = %.2f per core, %s the guard's limit of %.2f per core", l$value, as.integer(cr$value), g$per_core,
                    if (identical(g$decision, "START")) "at or under" else "above", max_per_core)
   list(status = if (identical(g$decision, "START")) 0L else 1L, line = shown)
 }

@@ -621,8 +621,11 @@ above is not rewritten.
 - **When the attempt starts.** The wrapper is invoked for the further batch only after ONE reading of the 1-minute load, taken by
   `Rscript --vanilla scripts/retime_dashboard.R --precheck`, at or under the load guard's own per-core limit (`RETIME_LOAD_MAX_PER_CORE`
   in `R/dashboard_retime.R`; this text does not repeat the number). `--precheck` prints the reading and whether it is at or under the
-  limit, starts nothing and writes nothing (exit 0 at or under, 1 above, 3 could not read). Once the wrapper is invoked, its outcome
-  is final, three refusals included.
+  limit, starts nothing and writes nothing (exit 0 at or under, 1 above, 3 could not read). An invocation refused by the rule (exit 4)
+  or by the same-build check (exit 5) spends nothing. Once an invocation passes both, its outcome is final, including a refusal by
+  the clean-tree guard (attempt 0) and three refusals by the load guard. For the further batch a change to a hashed dashboard source
+  is caught by the same-build check first and is unspent, so the section 2 case "a dirty tree before the first load uses up the
+  batch" applies only to changes under `dashboard/` that the hash does not cover.
 - **Added to what a reader should discount.** The time of the attempt is chosen by a load pre-check outside the wrapper, and that
   reading is not recorded in the attempts file. The three pages' verdicts are combined only at one build; where the sources have
   moved since Star and Signal were timed, no combined outcome is recorded.
@@ -642,5 +645,9 @@ issue 9 is not recorded as met, and issue 9 is not closed.
 
 **Freshness check, 2026-12-25 (after the review; read-only, nothing timed).** `Rscript --vanilla scripts/check_dashboard_timing_fresh.R`
 printed `STALE: the dashboard sources changed after the newest timing`, recorded `6b9f644b7f61...`, current `fc819b5836d7...`, exit
-code 1. So the source hash HAS already moved since Star and Signal were timed (which change moved it was not looked into). Under the revision above, a further Sector batch started now would be refused by the wrapper (exit 5) with the
+code 1. So the source hash HAS already moved since Star and Signal were timed (when this was first written, which change moved it had not been looked into). Looked into the same day:
+`git diff --stat aa950a3 HEAD -- dashboard` (aa950a3 is the merge that recorded the Star and Signal timings) lists one committed
+file, `dashboard/_models.md`, 8 lines changed. That page cites settings in `config.R` by line number, and a later merge added one
+line to `config.R`, so the page was rebuilt with shifted line references. Nothing a reader of the Star, Signal or Sector page loads
+changed in substance, but the hash covers the file, so the timing is stale by the rule as written. Under the revision above, a further Sector batch started now would be refused by the wrapper (exit 5) with the
 allowance unspent. Whether to re-time all three pages on the current sources is the owner's decision and is not part of this plan.
