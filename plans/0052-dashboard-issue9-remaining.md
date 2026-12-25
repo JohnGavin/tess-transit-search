@@ -783,3 +783,12 @@ not on one build). That expectation was rewritten in the same commit as the code
 here so the change in the further-batch check's answer for that input is visible as a requirement and not only as a test edit.
 - **Scope of exit 5.** The same-build check (exit 5) applies only to a further batch. A first batch or a repeat at a new build is never
 refused by it; the wrapper's header said "a request", and now says "a further batch".
+- **A further correction to the second point (2026-12-25, after the review of these corrections; nothing timed).** "A batch it lets
+through cannot count" is also too general; it holds only for the arrangement named there. The general behaviour: an invocation whose
+build cannot be read writes its attempts row with no start hash, and the result table reads such a batch as belonging to its newest listed
+build. There it counts only if that build's own batches allow it, and if they do, it spends that build's attempt. Example, traced by reading
+and not run: one listed build where Sector's first verdict is INDETERMINATE and no repeat was begun; the sources have moved to a build with
+no listed batch; the hash cannot be read. A Sector repeat is then allowed, and it would spend the listed build's one repeat, whereas the
+rule scoped at the real build would refuse it. So an unreadable build usually refuses more, but it is not a safe state to time in: if
+`dashboard_source_hash()` cannot be read, the cause is fixed first and nothing is timed. That is a rule for whoever runs the timing: the
+wrapper refuses an unreadable hash only for a further batch, not for a first batch or a repeat.

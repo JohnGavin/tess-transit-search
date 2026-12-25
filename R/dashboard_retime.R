@@ -611,7 +611,9 @@ retime_batch_status <- function(verdicts, counts) {
 # table's newest: the table's own "counts" column marks every batch of a build other than its newest as "no: earlier build", so it is not
 # used here. The rows of the requested build (and of unknown build) are re-judged by the rule in file order, a batch being charged at the
 # hash its invocation started on (retime_charged_build()). An unreadable build is not scoped: every listed batch of every build is judged
-# by the rule as written in section 2, which usually refuses more (a batch it lets through that the scoped rule would not is still marked as not counting by the table).
+# by the rule as written in section 2, which usually refuses more. A batch it lets through carries no start hash, so the table reads it as
+# of its newest listed build: there it counts only if that build's own batches allow it, and it can then spend that build's attempt (plan
+# 0052, "Corrections after the review of this revision"). Do not time while the hash cannot be read.
 retime_request_check <- function(kind, pages, table, allowances, build) {
   known <- retime_build_known(build)
   counting <- retime_counting_batches(table, allowances, if (known) build else NULL)
