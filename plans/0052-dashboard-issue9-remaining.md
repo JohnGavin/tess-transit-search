@@ -546,3 +546,44 @@ is dated and the rule of section 2 is not rewritten. What changed:
 - **Text.** "Five levels" is "six levels" (the table lists six); the dirty-tree-before-timing case is clarified in section 2; the
   star-across-sectors design is stated as static markup written at build time; the Results text no longer applies the all-PASS outcome to
   Star, and says what the verdicts rest on.
+
+## Owner decisions and one further Sector timing (2026-12-25)
+
+Written after the results above and before any further timing. The earlier sections are not edited. The owner's reply to the list of
+recommendations at the end of the results was two words, "accept dashboard"; each item below is recorded as his decision on that
+list.
+
+**Decisions**
+
+1. One further Sector page timing is allowed: yes.
+2. The Star-page 2-second options (a faster reader, re-hosting the data, accepting a slower load): not needed, the Star page passed.
+3. Show the control star across Sectors 6, 32 and 98 on its own tab: no for now; revisit after the Sector 110 scoring is recorded.
+4. Run a second sector: not now; decide after the whole-sector run has measured its cost.
+5. Drop Mermaid diagrams and Tippy tooltips from plan 0008; keep the other seven deferred items (Transit page, Cadence page, Schema
+   page, Exceptions page, hosting on a Pages site, the nomenclature check, quality-bit badges) on a list: yes.
+6. Add the search statistic's power and false-alarm probability to the Signal level: not now; it belongs with the sector results.
+7. Issue 9 is to be closed once the Sector timing is run and recorded, with its sector-wide part moved to issue 85 and the seven
+   deferred items in one new issue. The close itself needs the owner's separate "close" verb; the build that records this plan
+   revision closes nothing.
+
+**The rule for the further Sector timing (fixed now; it leaves no choice to the run)**
+
+- Exactly ONE further batch, of the Sector page only, of the repeat size section 2 already fixes (21 cold loads; the numbers live in
+  `R/dashboard_retime.R`, where the batch is named `further` and takes the same size and order statistics as the repeat).
+- It is judged by the SAME interval judge, the same page limit (read from `scripts/dashboard_timing_judge.mjs`), the same load guard
+  and the same clean-tree guard as section 2. The load guard may refuse a start up to the same number of times as before (the
+  attempts, and the wait between them, are those of section 2).
+- Its outcome is PASS, FAIL or INDETERMINATE and is FINAL for the Sector page under this plan, whatever it is. There is no further
+  attempt after it. A batch that is refused at every attempt, or that fails, is recorded as such: it is the final outcome too.
+- The allowance is data, not a flag: one dated row in the committed file `plans/dashboard_retime_0052_allowances.csv` (page, kind,
+  date, authority). The wrapper and the table builder read it through the same rule function as every other batch; without that row
+  the further batch is refused as before, and a row for another page, or the same row twice, allows nothing more.
+- The result table marks this batch in its `counts` column as an owner-allowed further attempt, not as a plain "yes".
+
+**What a reader should discount.** This attempt exists because the owner allowed it after the allowance of the written rule (one
+first batch, one repeat) was spent: both of Sector's earlier batches were refused at the load guard and nothing was ever timed for
+it. It is outside the original pre-written rule, was fixed after the rest of the results were known, and rests on one batch. The table
+shows it as such.
+
+**What happens after, by the outcome table of section 2.** If every page's final verdict is then PASS, item (1) of issue 9 is
+recorded as met for this build ("target met; re-time when `dashboard/` changes"). Otherwise it is not.
