@@ -8,6 +8,16 @@ retime_node_ok <- function() nzchar(Sys.which("node"))
 retime_rscript <- file.path(R.home("bin"), "Rscript")
 retime_script <- function(name) file.path(project_root, "scripts", name)
 
+# Two planted dashboard builds (a build is one source hash of the dashboard sources)
+hash_a <- strrep("a", 64)
+hash_b <- strrep("b", 64)
+hash_c <- strrep("c", 64)
+# one row of the batches that already count, with the build it belongs to
+hash_row <- function(kind, page, verdict, hash) {
+  data.frame(kind = kind, page = page, interval_verdict = verdict, source_hash = hash, stringsAsFactors = FALSE)
+}
+legacy_cols <- function(x) x[, setdiff(names(x), "source_hash"), drop = FALSE]   # a table as the file was before the source_hash column existed
+
 # 11 times with x(3) and x(9) chosen; the other values are filler that cannot change those two order statistics.
 eleven <- function(x3, x9) c(1000, 1100, x3, seq(x3, x9, length.out = 7)[2:6], x9, x9 + 500, x9 + 900)
 
@@ -184,14 +194,16 @@ test_that("the median verdict (kept from plan 0041) is PASS at or under the limi
 })
 
 # ---- the result table, recomputed from the run log ----------------------------------------------------------------------------
-planted_log <- function(batch, page, ms, hash = strrep("a", 64)) {
+planted_log <- function(batch, page, ms, hash = hash_a) {
   data.frame(stage = "dashboard", run = sprintf("%s-r%d", batch, seq_along(ms)), step = paste0("page:", page),
              seconds_sum = ms / 1000, source_hash = hash, stringsAsFactors = FALSE)
 }
-planted_attempt <- function(kind, pages, attempt, decision, reason = "", batch = "", load1 = "2.5", cores = "12", tree_after = "") {
+# `source_hash` is the build the invocation started on (the column the attempts file gained on 2026-12-25, plan 0052 re-time revision)
+planted_attempt <- function(kind, pages, attempt, decision, reason = "", batch = "", load1 = "2.5", cores = "12", tree_after = "",
+                            source_hash = hash_a) {
   data.frame(utc = "2026-12-25T10:00:00Z", kind = kind, pages = pages, attempt = as.character(attempt), load1 = load1, cores = cores,
              per_core = "0.21", decision = decision, reason = reason, batch = batch,
-             load_after = if (nzchar(batch)) "3.1" else "", tree_after = tree_after, stringsAsFactors = FALSE)
+             load_after = if (nzchar(batch)) "3.1" else "", tree_after = tree_after, source_hash = source_hash, stringsAsFactors = FALSE)
 }
 planted_limits <- c(sector = 5000, star = 2000, signal = 2000)
 planted_inputs <- function() {
@@ -572,9 +584,10 @@ test_that("a second first batch is refused (exit 4); an allowed request goes on 
 })
 
 # ---- the owner-allowed further batch (plan 0052, "Owner decisions and one further Sector timing"): the allowance is a committed row ----
+# `source_hash` is the build the allowance was given for; an allowance counts only at that hash
 planted_allowance <- function(page = "sector", kind = "further", date = "2026-12-25",
-                              authority = "owner decision 2026-12-25, plan 0052 revision") {
-  data.frame(page = page, kind = kind, date = date, authority = authority, stringsAsFactors = FALSE)
+                              authority = "owner decision 2026-12-25, plan 0052 revision", source_hash = hash_a) {
+  data.frame(page = page, kind = kind, date = date, authority = authority, source_hash = source_hash, stringsAsFactors = FALSE)
 }
 # Sector as recorded on 2026-12-25: its first batch and its one repeat were each refused at every attempt, so both are begun and spent.
 spent_sector <- function() {
@@ -583,7 +596,7 @@ spent_sector <- function() {
 }
 counting_of <- function(att, allowances = NULL) {
   tab <- retime_table(planted_log("x", "star", 1)[0, ], att, planted_limits, allowances)
-  tab[startsWith(tab$counts, "yes"), c("kind", "page", "interval_verdict")]
+  tab[startsWith(tab$counts, "yes"), c("kind", "page", "interval_verdict", "source_hash")]
 }
 
 test_that("a further batch is allowed once, only for the page named in a committed allowance row, and never without one", {
@@ -597,7 +610,7 @@ test_that("a further batch is allowed once, only for the page named in a committ
   # with the row, exactly one
   one <- retime_rule_allows("further", "sector", counting, planted_allowance())
   expect_true(one$allowed)
-  begun <- rbind(counting, prior_row("further", "sector", "INDETERMINATE"))
+  begun <- rbind(counting, hash_row("further", "sector", "INDETERMINATE", hash_a))
   second <- retime_rule_allows("further", "sector", begun, planted_allowance())
   expect_false(second$allowed)
   expect_match(second$reason, "already begun")
@@ -699,22 +712,21 @@ test_that("the wrapper refuses a further batch without the committed row (exit 4
 })
 
 # ---- code-review fixes on the further batch: one build for the three pages, every page judged, the builder, the precheck -----------
-hash_a <- strrep("a", 64)
-hash_b <- strrep("b", 64)
 # Star and Signal timed at `hash` (both PASS), Sector's first batch INDETERMINATE and its one repeat refused at every attempt (spent), as on 2026-12-25
 timed_others <- function(hash = hash_a) {
   b1 <- "dashboard-timing-20261225T010000Z"
   list(
     log = rbind(planted_log(b1, "sector", c(rep(1000, 5), rep(6000, 6)), hash), planted_log(b1, "star", rep(1500, 11), hash),
                 planted_log(b1, "signal", rep(1500, 11), hash)),
-    attempts = rbind(planted_attempt("first", "sector;star;signal", 1, "START", batch = b1, tree_after = "clean"),
-                     do.call(rbind, lapply(1:3, function(k) planted_attempt("repeat", "sector", k, "REFUSED", reason = "load per core 1.27 is above 1.00"))))
+    attempts = rbind(planted_attempt("first", "sector;star;signal", 1, "START", batch = b1, tree_after = "clean", source_hash = hash),
+                     do.call(rbind, lapply(1:3, function(k) planted_attempt("repeat", "sector", k, "REFUSED", reason = "load per core 1.27 is above 1.00",
+                                                                           source_hash = hash))))
   )
 }
 further_at <- function(hash, times = rep(1500, 21)) {
   bf <- "dashboard-timing-20261225T120000Z"
   list(log = planted_log(bf, "sector", times, hash),
-       attempts = planted_attempt("further", "sector", 1, "START", batch = bf, tree_after = "clean"))
+       attempts = planted_attempt("further", "sector", 1, "START", batch = bf, tree_after = "clean", source_hash = hash))
 }
 table_with_further <- function(hash) {
   o <- timed_others(hash_a)
@@ -728,10 +740,11 @@ test_that("the three pages' verdicts are combined only at one source hash: the f
   expect_identical(fv$verdict, rep("PASS", 3))
   expect_identical(fv$source_hash, rep(hash_a, 3))
   expect_identical(retime_overall_outcome(fv), "met for this build")
-  # every verdict is PASS, but Sector was timed on other sources than Star and Signal
-  fm <- retime_final_verdicts(table_with_further(hash_b))
+  # every verdict is PASS, but Sector was timed on other sources than Star and Signal. CHANGED 2026-12-25 (build-scoped rule): the table can no
+  # longer produce this mix, because only batches of the current build count, so the mixed final verdicts are written out directly here
+  fm <- fv
+  fm$source_hash <- c(hash_b, hash_a, hash_a)
   expect_identical(fm$verdict, rep("PASS", 3))
-  expect_identical(fm$source_hash, c(hash_b, hash_a, hash_a))
   expect_identical(retime_overall_outcome(fm), "not met for this build: verdicts come from different builds")
   # one batch that recorded two hashes is two builds too (the table joins them with ";")
   two <- fv
@@ -803,11 +816,14 @@ test_that("a further batch is timed only on the build the other pages were timed
     expect_false(r$same, info = deparse(bad))
     expect_match(r$reason, "could not be read", info = deparse(bad))
   }
-  # Star and Signal are already on two builds: no hash of the sources matches both
+  # CHANGED 2026-12-25 (build-scoped rule): Signal's batch is of another build than the table's newest one, so it is listed as an earlier
+  # build and does not count; the other pages' final verdicts are Star's alone, at hash_a. (Before, "Star and Signal on two builds" gave no
+  # match for either hash; two counting builds can no longer exist in one table.)
   split <- o$log
   split$source_hash[split$step == "page:signal"] <- hash_b
   tab_split <- retime_table(split, o$attempts, planted_limits, planted_allowance())
-  expect_false(retime_same_build("sector", tab_split, hash_a)$same)
+  expect_match(tab_split$counts[tab_split$page == "signal"], "^no: earlier build")
+  expect_true(retime_same_build("sector", tab_split, hash_a)$same)
   expect_false(retime_same_build("sector", tab_split, hash_b)$same)
   # nothing was ever timed for the other pages (only refusals): there is no build to mix with
   none <- retime_table(planted_log("x", "star", 1)[0, ], spent_sector(), planted_limits, planted_allowance())
@@ -873,6 +889,235 @@ test_that("the wrapper's precheck starts nothing and writes nothing, and takes n
   mixed <- run_retime_script("retime_dashboard.R", c("--precheck", "--kind", "first"))
   expect_identical(mixed$status, 2L, info = mixed$out)
   expect_null(mixed$attempts)
+})
+
+# ---- the re-time of all three pages on the current build (plan 0052, owner decision 2026-12-25) -----------------------------------
+# A round is one build: batches of another source hash neither count for nor against the current build.
+test_that("the rule counts only the current build's batches: a first batch at a new build is allowed, a second at the same build is not", {
+  old <- hash_row("first", "star", "PASS", hash_a)
+  expect_true(retime_rule_allows("first", "star", old, build = hash_b)$allowed)        # an older build has one: still allowed here
+  expect_false(retime_rule_allows("first", "star", old, build = hash_a)$allowed)       # the same build: refused, as before
+  both <- rbind(old, hash_row("first", "star", "PASS", hash_b))
+  expect_false(retime_rule_allows("first", "star", both, build = hash_b)$allowed)      # a second first batch at the new hash
+  expect_match(retime_rule_allows("first", "star", both, build = hash_b)$reason, "already begun")
+  # a repeat: the old build's INDETERMINATE first verdict opens nothing at the new build, and its spent repeat spends nothing there
+  ind_a <- hash_row("first", "star", "INDETERMINATE", hash_a)
+  expect_true(retime_rule_allows("repeat", "star", ind_a, build = hash_a)$allowed)
+  no_first <- retime_rule_allows("repeat", "star", ind_a, build = hash_b)
+  expect_false(no_first$allowed)
+  expect_match(no_first$reason, "no first batch")
+  spent_a <- rbind(ind_a, hash_row("repeat", "star", "INDETERMINATE", hash_a))
+  expect_false(retime_rule_allows("repeat", "star", spent_a, build = hash_a)$allowed)
+  new_first <- rbind(spent_a, hash_row("first", "star", "INDETERMINATE", hash_b))
+  expect_true(retime_rule_allows("repeat", "star", new_first, build = hash_b)$allowed)
+  # a PASS at the old build never blocks the new one, and a PASS at the new one is never re-run
+  expect_false(retime_rule_allows("repeat", "star", rbind(old, hash_row("first", "star", "PASS", hash_b)), build = hash_b)$allowed)
+  # a batch whose build is unknown counts at every build (it can only spend, never grant)
+  expect_false(retime_rule_allows("first", "star", hash_row("first", "star", "PASS", ""), build = hash_b)$allowed)
+  # no build given: no scoping (the rule as before)
+  expect_false(retime_rule_allows("first", "star", old)$allowed)
+  # a build without a hash column in `prior`, and a build that is not one hash, are errors
+  expect_error(retime_rule_allows("first", "star", prior_row("first", "star", "PASS"), build = hash_a), "source_hash")
+  expect_error(retime_rule_allows("first", "star", old, build = NA_character_), "build")
+})
+
+test_that("an allowance counts only at the build it was given for; one for no build, or for another, grants nothing", {
+  counting <- counting_of(spent_sector())
+  al <- planted_allowance()   # given for hash_a
+  expect_true(retime_rule_allows("further", "sector", counting, al, build = hash_a)$allowed)
+  other <- retime_rule_allows("further", "sector", counting, al, build = hash_b)
+  expect_false(other$allowed)
+  expect_match(other$reason, "another build")
+  expect_false(retime_rule_allows("further", "sector", counting, planted_allowance(source_hash = ""), build = hash_a)$allowed)
+  # a file from before the column is malformed, not a quiet allow
+  expect_error(retime_rule_allows("further", "sector", counting, legacy_cols(planted_allowance()), build = hash_a), "allowance")
+  expect_true("source_hash" %in% RETIME_ALLOWANCE_COLUMNS)
+})
+
+test_that("the table shows the build of every batch, marks an earlier build 'no: earlier build', and a round at a new build counts afresh", {
+  o <- timed_others(hash_a)   # sector first INDETERMINATE, star PASS, signal PASS, sector repeat refused at every attempt (spent)
+  tab_old <- retime_table(o$log, o$attempts, planted_limits, planted_allowance())
+  expect_identical(tab_old$source_hash, rep(hash_a, 4))   # the refused row too: it carries the build its invocation started on
+  expect_identical(tab_old$counts, rep("yes", 4))
+  bn <- "dashboard-timing-20261226T100000Z"
+  br <- "dashboard-timing-20261226T101000Z"
+  new_log <- rbind(planted_log(bn, "sector", c(rep(1000, 5), rep(6000, 6)), hash_b), planted_log(bn, "star", rep(1500, 11), hash_b),
+                   planted_log(bn, "signal", rep(1500, 11), hash_b), planted_log(br, "sector", rep(1500, 21), hash_b))
+  new_att <- rbind(planted_attempt("first", "sector;star;signal", 1, "START", batch = bn, tree_after = "clean", source_hash = hash_b),
+                   planted_attempt("repeat", "sector", 1, "START", batch = br, tree_after = "clean", source_hash = hash_b))
+  tab <- retime_table(rbind(o$log, new_log), rbind(o$attempts, new_att), planted_limits, planted_allowance())
+  expect_identical(nrow(tab), 8L)
+  expect_identical(tab$source_hash, c(rep(hash_a, 4), rep(hash_b, 4)))
+  expect_identical(tab$counts[1:4], rep("no: earlier build", 4))
+  expect_identical(tab$interval_verdict[1:4], c("INDETERMINATE", "PASS", "PASS", "INDETERMINATE"))   # listed with their own verdicts
+  # the repeat of the new build is allowed although the earlier build's repeat of Sector was spent
+  expect_identical(tab$counts[5:8], rep("yes", 4))
+  fv <- retime_final_verdicts(tab)
+  expect_identical(fv$verdict, rep("PASS", 3))
+  expect_identical(fv$kind, c("repeat", "first", "first"))
+  expect_identical(fv$source_hash, rep(hash_b, 3))
+  expect_identical(retime_overall_outcome(fv), "met for this build")
+  # the same build's second first batch and second repeat are listed and do not count
+  bx <- "dashboard-timing-20261226T102000Z"
+  by <- "dashboard-timing-20261226T103000Z"
+  extra_log <- rbind(new_log, planted_log(bx, "sector", rep(1500, 11), hash_b), planted_log(by, "sector", rep(1500, 21), hash_b))
+  extra_att <- rbind(new_att, planted_attempt("first", "sector;star;signal", 1, "START", batch = bx, tree_after = "clean", source_hash = hash_b),
+                     planted_attempt("repeat", "sector", 1, "START", batch = by, tree_after = "clean", source_hash = hash_b))
+  tx <- retime_table(rbind(o$log, extra_log), rbind(o$attempts, extra_att), planted_limits, planted_allowance())
+  expect_match(tx$counts[9:11], "^no: .*already begun")
+  expect_match(tx$counts[12], "^no: .*already used")
+  # a round refused at every attempt is that build's final outcome: INDETERMINATE, and the earlier build's PASS is not a second chance
+  busy <- do.call(rbind, lapply(1:3, function(k) planted_attempt("first", "sector;star;signal", k, "REFUSED",
+                                                                reason = "load per core 1.30 is above 1.00", source_hash = hash_b)))
+  tb <- retime_table(o$log, rbind(o$attempts, busy), planted_limits, planted_allowance())
+  expect_identical(tb$counts, c(rep("no: earlier build", 4), rep("yes", 3)))
+  fb <- retime_final_verdicts(tb)
+  expect_identical(fb$verdict, rep("INDETERMINATE", 3))
+  expect_identical(fb$source_hash, rep(hash_b, 3))
+  expect_identical(retime_overall_outcome(fb), "not met for this build: a page is INDETERMINATE")
+})
+
+test_that("the final verdicts are those of the current build, or of the build passed in; a build with nothing counting gives INDETERMINATE", {
+  o <- timed_others(hash_a)
+  tab <- retime_table(o$log, o$attempts, planted_limits, planted_allowance())
+  expect_identical(retime_final_verdicts(tab), retime_final_verdicts(tab, build = hash_a))
+  none <- retime_final_verdicts(tab, build = hash_b)
+  expect_identical(none$verdict, rep("INDETERMINATE", 3))
+  expect_identical(none$kind, rep("", 3))
+  expect_identical(none$source_hash, rep("", 3))
+})
+
+test_that("an attempts file from before the source_hash column: a batch that ran takes its run-log hash, a refused row the next batch's, else the previous", {
+  bs <- "dashboard-timing-20261225T011400Z"
+  bg <- "dashboard-timing-20261225T011456Z"
+  refused <- function(kind, pages, k) planted_attempt(kind, pages, k, "REFUSED", reason = "load per core 1.27 is above 1.00", source_hash = "")
+  full <- rbind(refused("first", "sector;star;signal", 1), refused("first", "sector;star;signal", 2), refused("first", "sector;star;signal", 3),
+                refused("repeat", "sector", 1), refused("repeat", "sector", 2), refused("repeat", "sector", 3), refused("repeat", "star", 1),
+                planted_attempt("repeat", "star", 2, "START", batch = bs, tree_after = "clean", source_hash = ""),
+                planted_attempt("repeat", "signal", 1, "START", batch = bg, tree_after = "clean", source_hash = ""))
+  legacy <- legacy_cols(full)
+  log <- rbind(planted_log(bs, "star", seq(1149, by = 10, length.out = 21), hash_b), planted_log(bg, "signal", seq(1130, by = 10, length.out = 21), hash_b))
+  m <- retime_migrate_attempts(legacy, log)
+  expect_identical(names(m), RETIME_ATTEMPT_COLUMNS)
+  expect_identical(m$source_hash, rep(hash_b, 9))
+  expect_identical(as.list(legacy_cols(m)), as.list(legacy))   # no existing value is edited, only the column is added
+  # a refused row takes the NEXT batch's build; after the last batch it takes the previous one's
+  two <- rbind(full[7, ], full[8, ], full[7, ], full[9, ], full[7, ])
+  two$batch[4] <- "b-second"
+  lg <- rbind(planted_log(bs, "star", rep(1500, 21), hash_a), planted_log("b-second", "signal", rep(1500, 21), hash_b))
+  two$batch[2] <- bs
+  mm <- retime_migrate_attempts(legacy_cols(two), lg)
+  expect_identical(mm$source_hash, c(hash_a, hash_a, hash_b, hash_b, hash_b))
+  # a row that already carries a hash keeps it; nothing known anywhere gives an empty hash, not a guess
+  kept <- two
+  kept$source_hash[1] <- hash_c
+  expect_identical(retime_migrate_attempts(kept, lg)$source_hash[1], hash_c)
+  expect_identical(retime_migrate_attempts(legacy_cols(full[1:3, ]), log)$source_hash, rep("", 3))
+})
+
+test_that("appending to an attempts file from before the column adds the column first and keeps every existing value", {
+  bs <- "dashboard-timing-20261225T011400Z"
+  full <- rbind(planted_attempt("repeat", "star", 1, "REFUSED", reason = "load per core 1.11 is above 1.00", source_hash = ""),
+                planted_attempt("repeat", "star", 2, "START", batch = bs, tree_after = "clean", source_hash = ""))
+  legacy <- legacy_cols(full)
+  log <- planted_log(bs, "star", seq(1149, by = 10, length.out = 21), hash_b)
+  f <- tempfile(fileext = ".csv")
+  on.exit(unlink(f), add = TRUE)
+  utils::write.table(legacy, f, sep = ",", row.names = FALSE, quote = TRUE, qmethod = "double", na = "")
+  att <- data.frame(attempt = 1L, load1 = 2.5, cores = 12, per_core = 0.21, decision = "REFUSED", reason = "x", stringsAsFactors = FALSE)
+  new <- retime_attempt_rows("first", RETIME_PAGES, att, "2026-12-26T10:00:00Z", source_hash = hash_c)
+  retime_append_attempts(f, new, log)
+  back <- retime_read_attempts(f)
+  expect_identical(names(back), RETIME_ATTEMPT_COLUMNS)
+  expect_identical(back$source_hash, c(hash_b, hash_b, hash_c))
+  expect_identical(as.list(legacy_cols(back)[1:2, ]), as.list(legacy_cols(retime_migrate_attempts(legacy, log))[1:2, ]))
+  # a file that already has the column is appended to as it is: an empty hash stays empty (the hash could not be read), nothing is inferred
+  new_empty <- retime_attempt_rows("first", RETIME_PAGES, att, "2026-12-26T11:00:00Z", source_hash = NA_character_)
+  retime_append_attempts(f, new_empty, log)
+  expect_identical(retime_read_attempts(f)$source_hash, c(hash_b, hash_b, hash_c, ""))
+  # no file yet: it is created with the header
+  g <- tempfile(fileext = ".csv")
+  on.exit(unlink(g), add = TRUE)
+  retime_append_attempts(g, new, log)
+  expect_identical(names(retime_read_attempts(g)), RETIME_ATTEMPT_COLUMNS)
+})
+
+test_that("each row of the attempts file carries the build its invocation started on; an unreadable hash is an empty string", {
+  a <- data.frame(attempt = 1:2, load1 = c(15, 3), cores = 12, per_core = c(1.25, 0.25), decision = c("REFUSED", "START"),
+                  reason = c("load per core 1.25 is above 1.00", ""), stringsAsFactors = FALSE)
+  rows <- retime_attempt_rows("repeat", "star", a, "2026-12-26T10:00:00Z", batch = "b", load_after = 4, tree_after = "clean", source_hash = hash_b)
+  expect_identical(names(rows), RETIME_ATTEMPT_COLUMNS)
+  expect_identical(rows$source_hash, rep(hash_b, 2))
+  expect_identical(retime_attempt_rows("repeat", "star", a, "2026-12-26T10:00:00Z", source_hash = NA_character_)$source_hash, rep("", 2))
+  expect_identical(retime_attempt_rows("repeat", "star", a, "2026-12-26T10:00:00Z")$source_hash, rep("", 2))
+})
+
+test_that("a request is judged against the current build's batches: the round's batches are allowed afresh, the old allowance grants nothing", {
+  o <- timed_others(hash_a)
+  tab <- retime_table(o$log, o$attempts, planted_limits, planted_allowance())
+  al <- planted_allowance()   # given for hash_a
+  fresh <- retime_request_check("first", RETIME_PAGES, tab, al, hash_b)
+  expect_identical(fresh$code, 0L)
+  same <- retime_request_check("first", RETIME_PAGES, tab, al, hash_a)   # a second first batch at the same build
+  expect_identical(same$code, 4L)
+  expect_identical(same$decision, "DISALLOWED")
+  expect_match(same$reason, "already begun")
+  # a repeat at the new build needs a first batch there
+  expect_identical(retime_request_check("repeat", "sector", tab, al, hash_b)$code, 4L)
+  # the further batch: on the build the allowance was given for, allowed; on any other, nothing is timed and the allowance stays unspent
+  expect_identical(retime_request_check("further", "sector", tab, al, hash_a)$code, 0L)
+  moved <- retime_request_check("further", "sector", tab, al, hash_b)
+  expect_identical(moved$code, 4L)
+  expect_identical(moved$decision, "DISALLOWED")
+  expect_match(moved$reason, "another build")
+  # nothing was spent: after that refusal the allowance still works at its own build
+  expect_true(retime_rule_allows("further", "sector", counting_of(o$attempts, al), al, build = hash_a)$allowed)
+  # a current hash that cannot be read cannot be shown to be the other pages' build: refused with exit 5, as before
+  unreadable <- retime_request_check("further", "sector", tab, al, NA_character_)
+  expect_identical(unreadable$code, 5L)
+  expect_identical(unreadable$decision, "SOURCE_MOVED")
+  # no allowance row at all
+  expect_identical(retime_request_check("further", "sector", tab, NULL, hash_a)$code, 4L)
+})
+
+test_that("the committed attempts file has a build on every row (derived for the 2026-12-25 rows), and the allowance names the build it was given for", {
+  att <- retime_read_attempts(file.path(project_root, "plans", "dashboard_retime_0052_attempts.csv"))
+  log <- read_run_log(file.path(project_root, "plans", "run_log.csv"))
+  expect_true("source_hash" %in% names(att))
+  expect_true(all(grepl("^[0-9a-f]{64}$", att$source_hash)))
+  legacy_rows <- att$utc <= "2026-12-25T01:14:56Z"   # the nine rows written before the column existed
+  expect_identical(sum(legacy_rows), 9L)
+  # the committed values are what the migration rule derives from the file without the column and the run log (nothing typed)
+  blank <- att[legacy_rows, ]
+  blank$source_hash <- ""
+  expect_identical(as.list(retime_migrate_attempts(legacy_cols(blank), log)), as.list(att[legacy_rows, ]))
+  timed <- log[log$stage %in% "dashboard" & grepl("^dashboard-timing-20261225T0114", log$run) & startsWith(as.character(log$step), "page:"), ]
+  expect_identical(unique(att$source_hash[legacy_rows]), unique(as.character(timed$source_hash)))
+  al <- retime_read_allowances(file.path(project_root, "plans", "dashboard_retime_0052_allowances.csv"))
+  expect_identical(al$source_hash, unique(att$source_hash[legacy_rows]))   # the build the allowance was given for, read from the committed rows
+})
+
+test_that("the six recorded 2026-12-25 rows read 'yes' while theirs is the newest build, and 'no: earlier build' once a batch of another build is listed", {
+  att <- retime_read_attempts(file.path(project_root, "plans", "dashboard_retime_0052_attempts.csv"))
+  log <- read_run_log(file.path(project_root, "plans", "run_log.csv"))
+  att <- att[att$utc <= "2026-12-25T01:14:56Z", ]
+  al <- retime_read_allowances(file.path(project_root, "plans", "dashboard_retime_0052_allowances.csv"))
+  before <- retime_table(log, att, planted_limits, al)
+  expect_identical(nrow(before), 6L)
+  expect_identical(before$counts, rep("yes", 6))
+  expect_length(unique(before$source_hash), 1L)
+  expect_true(nzchar(before$source_hash[1]))
+  bn <- "dashboard-timing-20261230T100000Z"
+  new_log <- rbind(planted_log(bn, "sector", rep(1500, 11), hash_c), planted_log(bn, "star", rep(1500, 11), hash_c),
+                   planted_log(bn, "signal", rep(1500, 11), hash_c))
+  new_att <- planted_attempt("first", "sector;star;signal", 1, "START", batch = bn, tree_after = "clean", source_hash = hash_c)
+  new_att$utc <- "2026-12-30T10:00:00Z"
+  after <- retime_table(rbind(log[, intersect(names(log), names(new_log))], new_log[, intersect(names(log), names(new_log))]),
+                        rbind(att, new_att), planted_limits, al)
+  expect_identical(after$counts, c(rep("no: earlier build", 6), rep("yes", 3)))
+  # the six rows keep their own times and verdicts
+  expect_identical(after$interval_verdict[1:6], before$interval_verdict)
+  expect_identical(after$times_ms[1:6], before$times_ms)
 })
 
 # ---- an unexpected error is exit 3, never the 1 that means "a page FAIL" or "the table differs" ---------------------------------
