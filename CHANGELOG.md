@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-25 (descriptive names for the sector run's stages and gates; refs GitHub #85)
+
+### Completed
+- Owner instruction 2026-12-25: the whole-sector run (plan 0049) names its stages and gates by what they hold, not by letters. One home, `CONFIG_SECTOR$sector_stage_keys` in `config.R`: `one_detector`, `one_camera`, `rest_of_sector`. The prose names derive from the keys ("the one-detector stage"); the gates follow ("the one-detector gate", "the one-camera gate", "the rest-of-sector gate"); gate 0 is "the pre-run gate".
+- The job table's `stage` column holds the keys; the workflow's `stage` input is a choice of the three keys and `scripts/sector_preflight.R` takes them in `--stage=`; the old letters are refused with a usage error. A chunk label now starts with the key written with hyphens (`one-detector-1`), because a run label allows hyphens and not underscores.
+- Renamed in code: `sector_gate_a`, `sector_gate_b`, `sector_gate_c` to `sector_gate_one_detector`, `sector_gate_one_camera`, `sector_gate_rest_of_sector`; `sector_item1_gate_b` to `sector_item1_one_camera_gate`; `sector_gate0` to `sector_pre_run_gate`; `sector_item3()` takes the stage key of its gate. The value of `CONFIG_SECTOR$sector_hf_hosting` is now `new_dataset_free_public_best_effort_one_detector_one_camera`.
+- Not changed: `plans/0049-sector-scale.md` keeps its letters (one dated section at its end maps them to the names); `plans/sector_step0_gate0.csv`, `plans/sector_step0_reads.csv` and their rows (their "gate 0" is the pre-run gate; the part name `gate0` stays as recorded); "stage b110" and the `CONFIG` stage keys (a different meaning of "stage"); `scripts/archive/`; older entries of this file.
+- Tests first: the sector tests were changed to expect the keys and seen red (failed=51 error=12 skipped=1 passed=942, filter `sector`), then the code. Two new tests: the job table's `stage` values are exactly the configured keys in order, and no live sector file labels a stage or a gate by a letter.
+- `VERSION` 0.1.32 to 0.1.33 (patch). `README.md` version line edited by hand (the README render fails on a missing package); no tracked file was added or removed.
+
 ## 2026-12-25 (plan 0052: re-time the dashboard pages under a rule fixed in advance; refs GitHub #9)
 
 ### Completed
