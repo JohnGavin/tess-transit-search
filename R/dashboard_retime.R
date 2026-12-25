@@ -219,6 +219,15 @@ retime_limits <- function(root = getwd()) {
 # build: it can only spend an attempt, never grant one. With `build = NULL` nothing is scoped (the rule as written in section 2).
 retime_build_known <- function(x) is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
 
+# Which hash charges a batch (plan 0052, "Revision after review (2)", 2026-12-25): the hash its invocation STARTED on, the one the attempts
+# row carries. The table cell lists that hash first and then any other hash the run log recorded for the batch, joined with ";", so a batch
+# voided by a change of the sources stays spent at the build it began on, and a joined cell still reads as two builds for the verdicts.
+# Everything that asks "which build is this batch of?" takes the first element (retime_charged_build()).
+retime_batch_hash <- function(start, logged) {
+  paste(unique(c(if (retime_build_known(start)) start, logged)), collapse = ";")
+}
+retime_charged_build <- function(x) sub(";.*$", "", as.character(x))
+
 retime_rule_allows <- function(kind, page, prior, allowances = NULL, build = NULL) {
   if (!is.character(kind) || length(kind) != 1L || !kind %in% names(RETIME_BATCHES)) {
     cli::cli_abort(c("x" = "The batch {.arg kind} must be one of {.val {names(RETIME_BATCHES)}}."))
@@ -374,8 +383,8 @@ retime_batch_label <- function(run) sub("-r[0-9]+$", "", run)
 # counts, says whether the batch is one the rule allows ("yes"; "yes: owner-allowed further attempt" for the one further batch a
 # committed allowance row permits) or one beyond it ("no: <why>", still listed with its own times).
 #
-# The build of every batch is its source_hash column: the hash its run-log rows carry, else the one its invocation recorded in the attempts
-# file (a batch that timed nothing has only the latter). The build of the TABLE is the build of its newest batch (the last row with a hash);
+# The build of every batch is its source_hash column: the hash its invocation started on (recorded in the attempts file), then any other
+# hash its run-log rows carry (retime_batch_hash()); the first one charges the batch (retime_charged_build()). The build of the TABLE is the build of its newest batch (the last row with a hash);
 # a batch of any other build is still listed with its own times and verdict, and its counts is "no: earlier build". The rule of section 2
 # is asked afresh for each build (retime_rule_allows(build =)), so a round at a new build is not limited by what an older build spent. A
 # batch whose build is unknown ("") is read as of the current build, so it can only spend an attempt.
@@ -454,7 +463,7 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
         x_hi_ms = fmt(v$x_hi), slowest_ms = if (length(good) > 0L) fmt(max(good)) else "",
         n_over_limit = as.character(sum(good > lim)), interval_verdict = v$verdict, reason = v$reason,
         median_verdict = retime_median_verdict(times, lim),
-        source_hash = if (length(hashes) > 0L) paste(hashes, collapse = ";") else a$source_hash,
+        source_hash = retime_batch_hash(a$source_hash, hashes),
         load_before = a$load1, load_after = a$load_after, cores = a$cores, tree_after = a$tree_after
       )
     }
@@ -470,16 +479,17 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
   # the table with its own times, marked "no: <why>", so the table cannot be improved by an extra run.
   keys <- c("kind", "page", "interval_verdict", "source_hash")
   counting <- out[0L, keys]
-  known <- out$source_hash[nzchar(out$source_hash)]
+  charged <- retime_charged_build(out$source_hash)
+  known <- charged[nzchar(charged)]
   current <- if (length(known) > 0L) known[[length(known)]] else ""   # the build of the newest batch
   out$counts <- vapply(seq_len(nrow(out)), function(i) {
-    h <- out$source_hash[i]
+    h <- charged[i]
     if (nzchar(h) && nzchar(current) && !identical(h, current)) {
       return("no: earlier build")
     }
     r <- retime_rule_allows(out$kind[i], out$page[i], counting, allowances, build = if (nzchar(h)) h else NULL)
     if (r$allowed) {
-      counting <<- rbind(counting, out[i, keys])
+      counting <<- rbind(counting, transform(out[i, keys], source_hash = h))
       if (identical(out$kind[i], "further")) RETIME_FURTHER_COUNTS else "yes"
     } else {
       paste0("no: ", r$reason)
@@ -500,10 +510,11 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
 retime_final_verdicts <- function(table, build = NULL) {
   yes <- table[startsWith(table$counts, "yes"), , drop = FALSE]
   if (is.null(build)) {
-    known <- as.character(yes$source_hash[!is.na(yes$source_hash) & nzchar(yes$source_hash)])
+    charged <- retime_charged_build(yes$source_hash)
+    known <- charged[!is.na(charged) & nzchar(charged)]
     build <- if (length(known) > 0L) known[[length(known)]] else ""
   }
-  in_build <- if (nzchar(build)) is.na(yes$source_hash) | yes$source_hash %in% c(build, "") else rep(TRUE, nrow(yes))
+  in_build <- if (nzchar(build)) retime_charged_build(yes$source_hash) %in% c(build, "") else rep(TRUE, nrow(yes))
   yes <- yes[in_build, , drop = FALSE]
   rows <- lapply(RETIME_PAGES, function(p) {
     d <- yes[yes$page == p, , drop = FALSE]
@@ -560,15 +571,50 @@ retime_same_build <- function(page, table, current_hash) {
                                       paste(short(unique(others)), collapse = " and "), short(current_hash)))
 }
 
+# The batches that count at `build` (NULL: at no build in particular), from the table's rows in file order: each row is asked of the rule
+# against the rows already counted. The rows are those charged at `build` or at no known build; with `build = NULL` all of them.
+retime_counting_batches <- function(table, allowances, build = NULL) {
+  keys <- c("kind", "page", "interval_verdict", "source_hash")
+  counting <- table[0L, keys]
+  if (nrow(table) == 0L) {
+    return(counting)
+  }
+  rows <- table[, keys]
+  rows$source_hash <- retime_charged_build(rows$source_hash)
+  if (!is.null(build)) {
+    rows <- rows[rows$source_hash %in% c(build, ""), , drop = FALSE]
+  }
+  for (i in seq_len(nrow(rows))) {
+    if (retime_rule_allows(rows$kind[i], rows$page[i], counting, allowances, build = build)$allowed) {
+      counting <- rbind(counting, rows[i, ])
+    }
+  }
+  counting
+}
+
+# The status of one wrapper invocation from the verdicts of its own batch rows and their `counts`: 0 every page PASS, 1 a page FAIL, 3 anything
+# else, including no row at all. A batch the table does not count ("no: ...") is shown with its own times but never decides the outcome:
+# its verdict is read as INDETERMINATE here, so it can neither print PASS with exit 0 nor make a FAIL.
+retime_batch_status <- function(verdicts, counts) {
+  verdicts <- ifelse(startsWith(counts, "yes"), verdicts, "INDETERMINATE")
+  if (length(verdicts) == 0L) 3L else if (any(verdicts == "FAIL")) 1L else if (all(verdicts == "PASS")) 0L else 3L
+}
+
 # The wrapper's first question, before any guard and before any attempt row: is this request allowed by the rule, for the build the
 # dashboard sources are at now? `table` is the recomputed result table, `build` is dashboard_source_hash() (NA when it cannot be read).
 # code 0: allowed. code 4 (DISALLOWED): refused by the rule, which counts only this build's batches, and a further batch only on the build
-# its allowance was given for. code 5 (SOURCE_MOVED): a further batch whose current sources cannot be shown to be those the other pages'
-# final verdicts were timed on. Both refusals time nothing and spend nothing. An unreadable build is not scoped (the rule as written in
-# section 2 applies, which refuses more, never less) and the further-batch check then refuses unless no other page has a recorded build.
+# its allowance was given for (a further batch on sources of another build is refused HERE, "given for another build", not by code 5).
+# code 5 (SOURCE_MOVED): the rule allows the request, but the other pages' final verdicts were timed on other sources than these, or the
+# current hash cannot be read. Both refusals time nothing and spend nothing.
+#
+# The request is judged against the batches of the REQUESTED build itself (plan 0052, "Revision after review (2)"), whichever build is the
+# table's newest: the table's own "counts" column marks every batch of a build other than its newest as "no: earlier build", so it is not
+# used here. The rows of the requested build (and of unknown build) are re-judged by the rule in file order, a batch being charged at the
+# hash its invocation started on (retime_charged_build()). An unreadable build is not scoped: every listed batch of every build is judged
+# by the rule as written in section 2, which refuses more, never less.
 retime_request_check <- function(kind, pages, table, allowances, build) {
   known <- retime_build_known(build)
-  counting <- table[startsWith(table$counts, "yes"), , drop = FALSE]
+  counting <- retime_counting_batches(table, allowances, if (known) build else NULL)
   asked <- lapply(pages, function(p) retime_rule_allows(kind, p, counting, allowances, build = if (known) build else NULL))
   allowed <- vapply(asked, function(r) r$allowed, logical(1))
   if (!all(allowed)) {

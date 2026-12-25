@@ -16,19 +16,23 @@
 #
 # A round is one build (plan 0052, "Re-time of all three pages on the current build", 2026-12-25): the rule counts only the batches
 # of the dashboard sources' current hash, which every row of the attempts file records in its source_hash column, and an allowance
-# counts only at the build it was given for.
+# counts only at the build it was given for. A request is judged against the batches of ITS OWN build (whichever build was listed last),
+# and a batch is charged at the hash its invocation STARTED on, even when the run log later records another (plan 0052, "Revision after
+# review (2)", 2026-12-25).
 #
 # Steps: (0) the rule: read the committed attempts file and run log and refuse a request the rule does not allow (a repeat unless
 # that page's first verdict is INDETERMINATE and no repeat was begun, a second first batch, a further batch without its row in the
-# allowance file for this build): nothing is timed, one DISALLOWED row is logged, exit 4; (0b) a further batch is timed only on the dashboard sources the
-# other pages' final verdicts were timed on (their source hash): if the hash differs or cannot be read, nothing is timed, one SOURCE_MOVED
-# row is logged (it is no batch and spends no attempt), exit 5; (1) `git status --porcelain -- dashboard` must print nothing, else refuse (INDETERMINATE, nothing timed); (2) read
+# allowance file for this build, so a further batch on sources of another build is refused here, "given for another build"): nothing is
+# timed, one DISALLOWED row is logged, exit 4; (0b) a request the rule allows is timed only on the dashboard sources the other pages' final
+# verdicts were timed on (their source hash): if the hash differs or cannot be read, nothing is timed, one SOURCE_MOVED row is logged (it is
+# no batch and spends no attempt), exit 5; (1) `git status --porcelain -- dashboard` must print nothing, else refuse (INDETERMINATE, nothing timed); (2) read
 # the 1-minute load average and the core count; refuse above 1.0 per core, up to 3 attempts 60 s apart, then give up with "machine
 # busy"; (3) run the harness; (4) read the load average and the tree again; (5) list the batch in the attempts file (every attempt,
 # refused ones too); (6) record the runs in plans/run_log.csv; (7) print the verdict of each page.
 # Exit codes: 0 every page PASS, 1 a page FAIL, 3 INDETERMINATE (a page could not be decided, nothing was timed, or an unexpected
-# error: its message is printed), 2 usage, 4 refused by the rule (nothing timed), 5 a further batch refused because the dashboard sources
-# are not those the other pages were timed on (nothing timed, the allowance unspent).
+# error: its message is printed; also a batch the result table does not count), 2 usage, 4 refused by the rule (nothing timed; this
+# includes a further batch on sources whose build its allowance was not given for), 5 a further batch the rule allows but whose sources
+# are not those the other pages' final verdicts were timed on, or whose hash cannot be read (nothing timed, the allowance unspent).
 args <- commandArgs(trailingOnly = TRUE)
 usage <- function(msg) {
   message("retime_dashboard.R: ", msg)
@@ -94,8 +98,11 @@ main <- function() {
       cat(sprintf("%-7s %-13s %s (n %s, x_lo %s, median %s, x_hi %s, limit %s; median rule %s)\n", mine$page[k], mine$interval_verdict[k],
                   mine$reason[k], mine$n[k], mine$x_lo_ms[k], mine$median_ms[k], mine$x_hi_ms[k], mine$limit_ms[k], mine$median_verdict[k]))
     }
-    verdicts <- mine$interval_verdict
-    status <- if (length(verdicts) == 0L) 3L else if (any(verdicts == "FAIL")) 1L else if (all(verdicts == "PASS")) 0L else 3L
+    # a batch the table does not count is shown but never decides the outcome (retime_batch_status())
+    for (k in which(!startsWith(mine$counts, "yes"))) {
+      cat(sprintf("%-7s does not count: %s\n", mine$page[k], sub("^no: ", "", mine$counts[k])))
+    }
+    status <- retime_batch_status(mine$interval_verdict, mine$counts)
     cat(sprintf("overall: %s\n", c("PASS", "FAIL", "", "INDETERMINATE")[status + 1L]))
     # the three pages together, at one build only (the build of the newest batch of the table)
     cat(sprintf("all three pages: %s\n", retime_overall_outcome(retime_final_verdicts(tab))))

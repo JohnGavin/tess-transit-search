@@ -822,8 +822,12 @@ test_that("a further batch is timed only on the build the other pages were timed
   split <- o$log
   split$source_hash[split$step == "page:signal"] <- hash_b
   tab_split <- retime_table(split, o$attempts, planted_limits, planted_allowance())
-  expect_match(tab_split$counts[tab_split$page == "signal"], "^no: earlier build")
-  expect_true(retime_same_build("sector", tab_split, hash_a)$same)
+  # CHANGED again 2026-12-25 (review 2, start-hash charging): the batch STARTED at hash_a, so Signal's row is charged at hash_a and counts
+  # there; its run-log hash is another, so its cell lists both ("a;b") and reads as two builds: the three pages are never one build, and a
+  # further batch is shown to be on no build the other pages were timed on.
+  expect_identical(tab_split$source_hash[tab_split$page == "signal"], paste(hash_a, hash_b, sep = ";"))
+  expect_identical(tab_split$counts[tab_split$page == "signal"], "yes")
+  expect_false(retime_same_build("sector", tab_split, hash_a)$same)
   expect_false(retime_same_build("sector", tab_split, hash_b)$same)
   # nothing was ever timed for the other pages (only refusals): there is no build to mix with
   none <- retime_table(planted_log("x", "star", 1)[0, ], spent_sector(), planted_limits, planted_allowance())
