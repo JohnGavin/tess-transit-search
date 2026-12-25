@@ -12,40 +12,40 @@ test_that("the job list reproduces the plan's shard counts, read from the plan t
   rest_c <- s1_num(s1_plan_grab("Stage C: the other ([0-9,]+) shards"))
   rest_b <- s1_num(s1_plan_grab("stage B ([0-9,]+) new shards [0-9]+ chunks"))
   expect_equal(nrow(jobs), total)
-  expect_equal(sum(jobs$stage == "A"), one_det)
-  expect_equal(sum(jobs$stage %in% c("A", "B")), one_cam) # the plan's 546 includes stage A
-  expect_equal(sum(jobs$stage == "B"), rest_b)
-  expect_equal(sum(jobs$stage == "C"), rest_c)
-  expect_equal(sum(jobs$stage == "C"), total - one_cam)
+  expect_equal(sum(jobs$stage == "one_detector"), one_det)
+  expect_equal(sum(jobs$stage %in% c("one_detector", "one_camera")), one_cam) # the plan's 546 includes the one-detector stage
+  expect_equal(sum(jobs$stage == "one_camera"), rest_b)
+  expect_equal(sum(jobs$stage == "rest_of_sector"), rest_c)
+  expect_equal(sum(jobs$stage == "rest_of_sector"), total - one_cam)
   # the same figure by the plan's own formula over the committed table
   expect_equal(nrow(jobs), sum(ceiling(s1_selection()$n_stars / CONFIG_CCD_FULL$shard_size)))
   expect_equal(nrow(jobs), pilot_sector_shards(s1_selection(), CONFIG_CCD_FULL$shard_size))
 })
 
-test_that("stage A is the smallest detector by n_stars and is chosen by rank, not by name (the plan says camera 3, CCD 2)", {
+test_that("the one-detector stage is the smallest detector by n_stars and is chosen by rank, not by name (the plan says camera 3, CCD 2)", {
   want <- s1_plan_grab("ties broken by the label in the selection table: camera ([0-9]+), CCD ([0-9]+), ([0-9,]+) stars, ([0-9]+) shards")
   jobs <- s1_jobs()
-  a <- unique(jobs[jobs$stage == "A", c("camera", "ccd", "detector")])
+  a <- unique(jobs[jobs$stage == "one_detector", c("camera", "ccd", "detector")])
   expect_identical(nrow(a), 1L)
   expect_equal(c(a$camera, a$ccd), as.numeric(want[1:2]))
   expect_equal(s1_selection()$n_stars[s1_selection()$label == a$detector], s1_num(want[3]))
-  expect_equal(sum(jobs$stage == "A"), s1_num(want[4]))
-  # the stage letter follows the table, not a typed label: a made-up table with another smallest detector moves stage A
+  expect_equal(sum(jobs$stage == "one_detector"), s1_num(want[4]))
+  # the stage follows the table, not a typed label: a made-up table with another smallest detector moves the one-detector stage
   sel <- s1_selection()
   sel$n_stars[sel$label == "1-1"] <- 10L
   moved <- sector_job_list(sel, CONFIG_CCD_FULL$shard_size, CONFIG_SECTOR$sector_matrix_max_jobs)
-  expect_identical(unique(moved$detector[moved$stage == "A"]), "1-1")
+  expect_identical(unique(moved$detector[moved$stage == "one_detector"]), "1-1")
 })
 
 test_that("a tie in n_stars is broken by the label in the selection table", {
   sel <- data.frame(label = c("2-2", "1-4", "3-1"), camera = c(2L, 1L, 3L), ccd = c(2L, 4L, 1L), n_stars = c(100L, 100L, 500L),
                     stringsAsFactors = FALSE)
   j <- sector_job_list(sel, 250L, 256L)
-  expect_identical(unique(j$detector[j$stage == "A"]), "1-4") # "1-4" sorts before "2-2"
+  expect_identical(unique(j$detector[j$stage == "one_detector"]), "1-4") # "1-4" sorts before "2-2"
   expect_identical(sector_detector_order(sel)$label, c("1-4", "2-2", "3-1"))
 })
 
-test_that("stage B is the rest of the smallest camera and stage C is the rest of the sector", {
+test_that("the one-camera stage is the rest of the smallest camera and the rest-of-sector stage is the rest of the sector", {
   jobs <- s1_jobs()
   sel <- s1_selection()
   cams <- tapply(sel$n_stars, sel$camera, sum)
@@ -53,23 +53,23 @@ test_that("stage B is the rest of the smallest camera and stage C is the rest of
   per_cam <- tapply(ceiling(sel$n_stars / CONFIG_CCD_FULL$shard_size), sel$camera, sum)
   want_cams <- s1_num(s1_plan_grab("\\(cameras 1, 2, 3, 4: ([0-9]+), ([0-9]+), ([0-9]+), ([0-9]+)\\)"))
   expect_equal(as.numeric(per_cam), want_cams)
-  expect_true(all(jobs$camera[jobs$stage %in% c("A", "B")] == small))
-  expect_false(any(jobs$camera[jobs$stage == "C"] == small))
+  expect_true(all(jobs$camera[jobs$stage %in% c("one_detector", "one_camera")] == small))
+  expect_false(any(jobs$camera[jobs$stage == "rest_of_sector"] == small))
   # the smallest camera's stars, read from the plan
   stars <- s1_num(s1_plan_grab("([0-9,]+) of [0-9,]+ stars \\(27,283"))
   expect_equal(unname(cams[as.character(small)]), stars)
 })
 
-test_that("the chunks reproduce the plan: stage B in two chunks of 256 and 180, stage C in 8, and the number of dispatches", {
+test_that("the chunks reproduce the plan: the one-camera stage in two chunks of 256 and 180, the rest-of-sector stage in 8, and the number of dispatches", {
   jobs <- s1_jobs()
-  b <- as.numeric(table(jobs$chunk[jobs$stage == "B"]))
+  b <- as.numeric(table(jobs$chunk[jobs$stage == "one_camera"]))
   want_b <- s1_num(s1_plan_grab("each its own dispatch with its own new label: ([0-9]+) and ([0-9]+) shards"))
   expect_equal(b, want_b)
   c_plan <- s1_num(s1_plan_grab("\\(([0-9]+) chunks: ([0-9]+) x ([0-9]+) \\+ ([0-9]+) = [0-9,]+\\)"))
-  cc <- as.numeric(table(jobs$chunk[jobs$stage == "C"]))
+  cc <- as.numeric(table(jobs$chunk[jobs$stage == "rest_of_sector"]))
   expect_equal(length(cc), c_plan[1L])
   expect_equal(cc, c(rep(c_plan[3L], c_plan[2L]), c_plan[4L]))
-  expect_equal(sum(jobs$stage == "A"), as.numeric(table(jobs$chunk[jobs$stage == "A"])))
+  expect_equal(sum(jobs$stage == "one_detector"), as.numeric(table(jobs$chunk[jobs$stage == "one_detector"])))
   stage_counts <- s1_num(s1_plan_grab("stage B [0-9,]+ new shards ([0-9]+) chunks, stage C [0-9,]+ shards ([0-9]+) chunks: ([0-9]+) in all"))
   expect_equal(nrow(sector_chunks(jobs)), stage_counts[3L])
   expect_equal(sector_dispatch_count(jobs), stage_counts[3L])
@@ -83,15 +83,42 @@ test_that("the chunks reproduce the plan: stage B in two chunks of 256 and 180, 
   expect_lte(max(table(paste(jobs$stage, jobs$chunk))), CONFIG_SECTOR$sector_matrix_max_jobs)
 })
 
-test_that("jobs are numbered once, in order A, B, C, and every shard of every detector appears exactly once", {
+test_that("the configured stage keys are the owner's descriptive names, in order, and the job table's stage values are exactly those keys", {
+  expect_identical(CONFIG_SECTOR$sector_stage_keys, c("one_detector", "one_camera", "rest_of_sector"))
+  jobs <- s1_jobs()
+  expect_identical(unique(jobs$stage), CONFIG_SECTOR$sector_stage_keys) # in the configured order, nothing else
+  expect_setequal(jobs$stage, CONFIG_SECTOR$sector_stage_keys)
+  expect_identical(SECTOR_STAGES, CONFIG_SECTOR$sector_stage_keys)
+  expect_identical(unique(sector_chunks(jobs)$stage), CONFIG_SECTOR$sector_stage_keys)
+})
+
+test_that("no live sector file labels a stage or a gate by a letter (the names are the keys and the prose names)", {
+  files <- c(list.files(file.path(project_root, "R"), pattern = "^sector_.*\\.R$", full.names = TRUE),
+             list.files(file.path(project_root, "scripts"), pattern = "^sector_.*\\.R$", full.names = TRUE),
+             file.path(project_root, ".github", "workflows", "sector-run.yml"))
+  expect_true(all(file.exists(files)))
+  expect_gte(length(files), 6L) # the scan found the live files; an empty list would pass anything
+  # "gate0" is kept as the recorded part name of plans/sector_step0_gate0.csv (a committed file whose rows are not rewritten)
+  keep <- "gate0"
+  pat <- "(?i)(stages?[ _-]?[abc]([^a-z]|$)|stages[ _-]?a[ _-]?(and|or|,)[ _-]?b|gates?[ _-]?[0abc]([^a-z0-9]|$)|stages_a_b|A, B or C|gates A, B and C)"
+  for (f in files) {
+    txt <- gsub(keep, "", readLines(f, warn = FALSE), fixed = TRUE)
+    hit <- grep(pat, txt, perl = TRUE, value = TRUE)
+    expect_identical(hit, character(0), info = basename(f))
+  }
+  # the check can fail: a line that labels a stage by a letter is found
+  expect_length(grep(pat, c("stage A needs the owner", "gate C is next", "the one-detector stage"), perl = TRUE), 2L)
+})
+
+test_that("jobs are numbered once, in the configured stage order, and every shard of every detector appears exactly once", {
   jobs <- s1_jobs()
   expect_identical(jobs$job, seq_len(nrow(jobs)))
-  expect_identical(jobs$stage, jobs$stage[order(match(jobs$stage, c("A", "B", "C")), seq_len(nrow(jobs)))])
+  expect_identical(jobs$stage, jobs$stage[order(match(jobs$stage, c("one_detector", "one_camera", "rest_of_sector")), seq_len(nrow(jobs)))])
   expect_identical(anyDuplicated(paste(jobs$detector, jobs$shard)), 0L)
   per_det <- tapply(jobs$shard, jobs$detector, max)
   sel <- s1_selection()
   expect_equal(as.numeric(per_det[sel$label]), ceiling(sel$n_stars / CONFIG_CCD_FULL$shard_size))
-  expect_match(unique(jobs$chunk_label), "^[abc][0-9]+$")
+  expect_match(unique(jobs$chunk_label), "^(one-detector|one-camera|rest-of-sector)-[0-9]+$")
   expect_true(all(vapply(unique(jobs$chunk_label), pilot_label_ok, logical(1)))) # a default chunk label passes the label rule
   r <- sector_job_row(jobs, 111L)
   expect_identical(r$job, 111L)
@@ -124,7 +151,7 @@ test_that("item 2: a chunk over the matrix limit, a shard listed twice, a shard 
   size <- CONFIG_CCD_FULL$shard_size
   chk <- function(j, secs = 1314.8085) sector_job_list_check(j, sel, size, check_cfg(), job_seconds = secs)
   over <- jobs
-  over$chunk[over$stage == "C"] <- 1L # all of stage C in one chunk of 1,977
+  over$chunk[over$stage == "rest_of_sector"] <- 1L # all of the rest-of-sector stage in one chunk of 1,977
   r <- chk(over)
   expect_identical(r$outcome, "FAIL")
   expect_match(r$reason_class, "chunk_over_limit", fixed = TRUE)
@@ -270,7 +297,7 @@ test_that("preflight asks the Hub: a missing dataset and a used folder are refus
 })
 
 # ---- every function that would write refuses while the dataset is empty ---------------------------------------------------------
-write_plan <- function(cfg, label = "a1", jobs = sector_chunk_jobs(s1_jobs(), "A", 1L), used = character()) {
+write_plan <- function(cfg, label = "a1", jobs = sector_chunk_jobs(s1_jobs(), "one_detector", 1L), used = character()) {
   sector_write_plan(cfg, 98L, label, jobs, used, s1_all_configs(), file.path(project_root, c("R", "scripts")))
 }
 
@@ -285,7 +312,7 @@ test_that("with a dataset set, the write plan lists four layer files for every j
   cfg <- s1_cfg_with_repo()
   r <- write_plan(cfg)
   expect_identical(r$state, "PASS")
-  jobs <- sector_chunk_jobs(s1_jobs(), "A", 1L)
+  jobs <- sector_chunk_jobs(s1_jobs(), "one_detector", 1L)
   expect_equal(nrow(r$paths), nrow(jobs) * length(SHARD_LAYERS))
   expect_true(all(startsWith(r$paths$path, paste0(sector_stage_prefix(cfg$sector_prefix_root, 98L, "a1"), "/"))))
   expect_identical(anyDuplicated(r$paths$path), 0L)
