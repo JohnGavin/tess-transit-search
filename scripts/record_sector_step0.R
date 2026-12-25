@@ -1,4 +1,4 @@
-# Record step 0 of plans/0049-sector-scale.md (GitHub #85): the reads and gate 0.
+# Record step 0 of plans/0049-sector-scale.md (GitHub #85): the reads and the pre-run gate (the recorded part is `gate0`).
 #   Rscript --vanilla scripts/record_sector_step0.R --jobs=<json> --cache=<json> --retention=<json> --syntax-html=<html>
 #       --log=<file> --date=<YYYY-MM-DD> [--out=<dir>]
 # The five input files are what read-only calls returned; each call is written into the `source` column of
@@ -10,7 +10,7 @@
 #   --log        gh api repos/<repo>/actions/jobs/<id of shard 1>/logs --allow-escape-sequences
 # Nothing is typed from a reading: R/sector_step0.R parses each file. The account's concurrent-job number and the reserve
 # of jobs are read from the one untracked file (CONFIG_SECTOR$sector_inputs_path) and never written here: the committed
-# tables hold the outcome of gate 0, a reason class and whether each wall time is at most W or above it.
+# tables hold the outcome of the pre-run gate, a reason class and whether each wall time is at most W or above it.
 # Writes plans/sector_step0_reads.csv and plans/sector_step0_gate0.csv; refuses to overwrite either.
 # Exit codes: 0 recorded (the gate outcome is printed; it is not the exit code), 1 an input was malformed or a table already
 # exists, 2 usage.
@@ -107,18 +107,18 @@ res <- tryCatch({
       if (have_limit) "gh api user --jq .plan.name, mapped by sector_plan_job_cap() with the public table of CONFIG_SECTOR$sector_gh_plan_caps (scripts/read_sector_account_limit.R); the number is kept in the untracked inputs file, not here" else
         "not read: scripts/read_sector_account_limit.R has not written a number to the untracked inputs file",
       if (have_limit) "READ_KEPT_OUT" else "NOT READ",
-      if (have_limit) "kept out of this public repository (owner decision 2026-12-24)" else "kept out of this public repository (owner decision 2026-12-24); scripts/read_sector_account_limit.R settles gate 0's first input")
+      if (have_limit) "kept out of this public repository (owner decision 2026-12-24)" else "kept out of this public repository (owner decision 2026-12-24); scripts/read_sector_account_limit.R settles the pre-run gate's first input")
   reads <- do.call(rbind, rows)
 
   s <- sector_scenarios(tabs$verdict, tabs$shards, tabs$full_run, CONFIG_CCD_FULL$shard_size)
   n_shards <- pilot_sector_shards(utils::read.csv(CONFIG_PILOT$pilot_selection_csv), CONFIG_CCD_FULL$shard_size)
   i1 <- sector_item1(inputs, cfg, n_shards, s$lower_s, s$higher_s)
   rc <- sector_reads_check(reads)
-  gate <- sector_gate0(i1, rc)
+  gate <- sector_pre_run_gate(i1, rc)
   outcome <- sector_outcome_table(i1, rc, gate)
   written <- sector_write_tables(reads, outcome, out_dir)
   print(outcome, row.names = FALSE)
-  cat("wrote", basename(written), "\nGATE 0:", gate$outcome, "\n")
+  cat("wrote", basename(written), "\nPRE-RUN GATE:", gate$outcome, "\n")
   0L
 }, error = function(e) {
   message("record_sector_step0.R: ", conditionMessage(e))

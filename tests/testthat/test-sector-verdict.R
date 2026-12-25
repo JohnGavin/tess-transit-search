@@ -189,7 +189,7 @@ test_that("item 4 size: an input not recorded is INDETERMINATE (B, what it count
   expect_identical(outcome(size(stars_left = 1e7, cfg = vc(sector_hf_free_private_gb = NA_real_))), "INDETERMINATE") # without B nothing is over it
 })
 
-test_that("item 4 size at gate C leaves no projection: with no stars left, bytes per star and the repeat share play no part", {
+test_that("item 4 size at the rest-of-sector gate leaves no projection: with no stars left, bytes per star and the repeat share play no part", {
   a <- size(stars_left = 0, shards_left = 0, accepted_bytes = 3e10, accepted_stars = 1e4, repeat_share = 0.5)
   b <- size(stars_left = 0, shards_left = 0, accepted_bytes = 3e10, accepted_stars = 1e9, repeat_share = NA_real_) # a different rate, no repeat share
   expect_equal(a$total_bytes, 3e10 + 5e9)
@@ -323,7 +323,7 @@ test_that("search errors: PASS under the bound with every job reported, FAIL at 
   expect_identical(outcome(sector_search_errors(tab(0L), 4L, vc())), "INDETERMINATE")
 })
 
-test_that("search accounting (gate C): usable stars equal search rows plus search-error stars in every job; a star with neither is FAIL", {
+test_that("search accounting (the rest-of-sector gate): usable stars equal search rows plus search-error stars in every job; a star with neither is FAIL", {
   expect_identical(outcome(sector_search_accounting(tab(), 4L)), "PASS")
   expect_identical(outcome(sector_search_accounting(tab(n_usable = c(201L, 200L, 200L, 200L)), 4L)), "FAIL")
   expect_identical(outcome(sector_search_accounting(tab(n_search_ok = c(199L, 200L, 200L, 200L), n_search_error = c(1L, 0L, 0L, 0L)), 4L)), "PASS")
@@ -335,7 +335,7 @@ test_that("search accounting (gate C): usable stars equal search rows plus searc
 
 # ---- the chunk reading -----------------------------------------------------------------------------------------------------------------
 reading <- function(d = tab(), jobs = 1:4, cfg = vc()) sector_chunk_reading(d, jobs, BASE, cfg)
-test_that("the chunk reading is the gate A rules on the chunk's jobs, named part by part, with FAIL outranking INDETERMINATE", {
+test_that("the chunk reading is the one-detector gate rules on the chunk's jobs, named part by part, with FAIL outranking INDETERMINATE", {
   r <- reading()
   expect_identical(r$outcome, "PASS")
   expect_identical(r$parts$part, c("item6_mast", "item4_commits", "item7_nix_start", "item8_job_seconds", "memory", "completeness", "search_errors"))
@@ -378,19 +378,19 @@ test_that("between chunks: FAIL if the chunk reading FAILs or the projected tota
   expect_identical(sector_between_chunks(reading(), size(stars_left = 1e7))$outcome, "FAIL")
 })
 
-test_that("gate A: the chunk reading and the running size projection, by the precedence", {
-  expect_identical(sector_gate_a(reading(), size())$outcome, "PASS")
-  expect_identical(sector_gate_a(reading(tab(peak_rss_bytes = 3e9)), size())$outcome, "FAIL")
-  expect_identical(sector_gate_a(reading(), size(stars_left = 1e7))$outcome, "FAIL")
-  expect_identical(sector_gate_a(reading(tab(3L)), size())$outcome, "INDETERMINATE")
-  expect_identical(sector_gate_a(reading(), size(cfg = vc(sector_hf_plan = NULL)))$outcome, "INDETERMINATE")
-  expect_identical(sector_gate_a(reading(tab(3L)), size(stars_left = 1e7))$outcome, "FAIL")
+test_that("the one-detector gate: the chunk reading and the running size projection, by the precedence", {
+  expect_identical(sector_gate_one_detector(reading(), size())$outcome, "PASS")
+  expect_identical(sector_gate_one_detector(reading(tab(peak_rss_bytes = 3e9)), size())$outcome, "FAIL")
+  expect_identical(sector_gate_one_detector(reading(), size(stars_left = 1e7))$outcome, "FAIL")
+  expect_identical(sector_gate_one_detector(reading(tab(3L)), size())$outcome, "INDETERMINATE")
+  expect_identical(sector_gate_one_detector(reading(), size(cfg = vc(sector_hf_plan = NULL)))$outcome, "INDETERMINATE")
+  expect_identical(sector_gate_one_detector(reading(tab(3L)), size(stars_left = 1e7))$outcome, "FAIL")
 })
 
 item1b <- function(slots = 40, w = 72, total = 2523, remaining = 1977, job_s = 1000, start_s = 125, cfg = vc(sector_wall_budget_hours = w)) {
-  sector_item1_gate_b(slots, cfg, total, remaining, job_s, start_s)
+  sector_item1_one_camera_gate(slots, cfg, total, remaining, job_s, start_s)
 }
-test_that("item 1 at gate B: ceiling(jobs / J) times (job seconds + start-up seconds) against W; INDETERMINATE when J, W, or a timing is missing", {
+test_that("item 1 at the one-camera gate: ceiling(jobs / J) times (job seconds + start-up seconds) against W; INDETERMINATE when J, W, or a timing is missing", {
   # 2,523 jobs over 40 at a time is 64 rounds of 1,125 s = 20 h exactly
   expect_identical(outcome(item1b(w = 20)), "PASS") # exactly W
   r <- item1b(w = 19.999)
@@ -421,30 +421,30 @@ test_that("the account's number stays private: the public view of item 1 holds w
   }
 })
 
-item3 <- function(...) sector_item3(...)
+item3 <- function(...) sector_item3(..., stages = CONFIG_SECTOR$sector_stage_keys)
 structural <- function(o) list(outcome = o, reason_class = if (o == "PASS") "ok" else "structural")
 reading_of <- function(o) list(outcome = o, reason_class = if (o == "PASS") "ok" else "reading")
-test_that("item 3 at gate B: FAIL if a structural check or a reading FAILs, else INDETERMINATE if any is, else a PARTIAL reading (never PASS)", {
-  expect_identical(item3("B", structural("PASS"), reading_of("PASS"), reading_of("PASS"))$outcome, "PARTIAL")
-  expect_identical(item3("B", structural("FAIL"), reading_of("PASS"), reading_of("PASS"))$outcome, "FAIL")
-  expect_identical(item3("B", structural("PASS"), reading_of("FAIL"), reading_of("PASS"))$outcome, "FAIL")
-  expect_identical(item3("B", structural("PASS"), reading_of("PASS"), reading_of("FAIL"))$outcome, "FAIL") # the size test can fail the gate
-  expect_identical(item3("B", structural("PASS"), reading_of("INDETERMINATE"), reading_of("PASS"))$outcome, "INDETERMINATE")
-  expect_identical(item3("B", structural("INDETERMINATE"), reading_of("PASS"), reading_of("PASS"))$outcome, "INDETERMINATE")
-  expect_identical(item3("B", structural("INDETERMINATE"), reading_of("FAIL"), reading_of("PASS"))$outcome, "FAIL")
-  expect_identical(item3("B", structural("PASS"), NULL, reading_of("PASS"))$outcome, "INDETERMINATE") # a reading not made
-  expect_identical(item3("B", structural("PASS"), reading_of("PASS"), NULL)$outcome, "INDETERMINATE")
+test_that("item 3 at the one-camera gate: FAIL if a structural check or a reading FAILs, else INDETERMINATE if any is, else a PARTIAL reading (never PASS)", {
+  expect_identical(item3("one_camera", structural("PASS"), reading_of("PASS"), reading_of("PASS"))$outcome, "PARTIAL")
+  expect_identical(item3("one_camera", structural("FAIL"), reading_of("PASS"), reading_of("PASS"))$outcome, "FAIL")
+  expect_identical(item3("one_camera", structural("PASS"), reading_of("FAIL"), reading_of("PASS"))$outcome, "FAIL")
+  expect_identical(item3("one_camera", structural("PASS"), reading_of("PASS"), reading_of("FAIL"))$outcome, "FAIL") # the size test can fail the gate
+  expect_identical(item3("one_camera", structural("PASS"), reading_of("INDETERMINATE"), reading_of("PASS"))$outcome, "INDETERMINATE")
+  expect_identical(item3("one_camera", structural("INDETERMINATE"), reading_of("PASS"), reading_of("PASS"))$outcome, "INDETERMINATE")
+  expect_identical(item3("one_camera", structural("INDETERMINATE"), reading_of("FAIL"), reading_of("PASS"))$outcome, "FAIL")
+  expect_identical(item3("one_camera", structural("PASS"), NULL, reading_of("PASS"))$outcome, "INDETERMINATE") # a reading not made
+  expect_identical(item3("one_camera", structural("PASS"), reading_of("PASS"), NULL)$outcome, "INDETERMINATE")
 })
 
-test_that("item 3 at gate C: FAIL if a structural check or the full-size reading FAILs, else INDETERMINATE if any is, else PASS", {
-  expect_identical(item3("C", structural("PASS"), full = reading_of("PASS"))$outcome, "PASS")
-  expect_identical(item3("C", structural("FAIL"), full = reading_of("PASS"))$outcome, "FAIL")
-  expect_identical(item3("C", structural("PASS"), full = reading_of("FAIL"))$outcome, "FAIL")
-  expect_identical(item3("C", structural("PASS"), full = reading_of("INDETERMINATE"))$outcome, "INDETERMINATE")
-  expect_identical(item3("C", structural("INDETERMINATE"), full = reading_of("FAIL"))$outcome, "FAIL")
-  expect_identical(item3("C", structural("PASS"), full = NULL)$outcome, "INDETERMINATE")
-  # the readings of gate B do not count at gate C, and a partial reading cannot stand in for the full one
-  expect_identical(item3("C", structural("PASS"), partial = reading_of("PASS"))$outcome, "INDETERMINATE")
+test_that("item 3 at the rest-of-sector gate: FAIL if a structural check or the full-size reading FAILs, else INDETERMINATE if any is, else PASS", {
+  expect_identical(item3("rest_of_sector", structural("PASS"), full = reading_of("PASS"))$outcome, "PASS")
+  expect_identical(item3("rest_of_sector", structural("FAIL"), full = reading_of("PASS"))$outcome, "FAIL")
+  expect_identical(item3("rest_of_sector", structural("PASS"), full = reading_of("FAIL"))$outcome, "FAIL")
+  expect_identical(item3("rest_of_sector", structural("PASS"), full = reading_of("INDETERMINATE"))$outcome, "INDETERMINATE")
+  expect_identical(item3("rest_of_sector", structural("INDETERMINATE"), full = reading_of("FAIL"))$outcome, "FAIL")
+  expect_identical(item3("rest_of_sector", structural("PASS"), full = NULL)$outcome, "INDETERMINATE")
+  # the readings of the one-camera gate do not count at the rest-of-sector gate, and a partial reading cannot stand in for the full one
+  expect_identical(item3("rest_of_sector", structural("PASS"), partial = reading_of("PASS"))$outcome, "INDETERMINATE")
   expect_error(item3("D", structural("PASS")), "gate")
 })
 
@@ -491,8 +491,8 @@ test_that("structural checks: no path outside the prefix, no path twice, one acc
   expect_identical(chk(planned = c(paths, paths[1]), listing = NULL)$outcome, "FAIL") # FAIL outranks INDETERMINATE
 })
 
-test_that("gate B: the same rules as gate A, item 1 recomputed, item 3 with a partial reading left out of the PASS test; item 5 is not named", {
-  g <- function(chunk = reading(), s = size(), i1 = item1b(w = 20), i3 = list(outcome = "PARTIAL", reason_class = "partial")) sector_gate_b(chunk, s, i1, i3)
+test_that("the one-camera gate: the same rules as the one-detector gate, item 1 recomputed, item 3 with a partial reading left out of the PASS test; item 5 is not named", {
+  g <- function(chunk = reading(), s = size(), i1 = item1b(w = 20), i3 = list(outcome = "PARTIAL", reason_class = "partial")) sector_gate_one_camera(chunk, s, i1, i3)
   expect_identical(g()$outcome, "PASS") # a partial reading of item 3 is not a PASS and not a blocker
   expect_identical(g(i1 = item1b(w = 19))$outcome, "FAIL")
   expect_identical(g(i3 = list(outcome = "FAIL", reason_class = "x"))$outcome, "FAIL")
@@ -517,12 +517,12 @@ test_that("manifest completeness over accepted copies: one row per star is PASS;
   expect_identical(outcome(sector_manifest_check(c(1:6, 99L), manifest_ok())), "FAIL") # a row for a star that is not in the list
 })
 
-test_that("gate C: every chunk, items 3 and 4 over measured bytes, manifest, non-ok share, search errors and the search accounting; FAIL outranks INDETERMINATE", {
+test_that("the rest-of-sector gate: every chunk, items 3 and 4 over measured bytes, manifest, non-ok share, search errors and the search accounting; FAIL outranks INDETERMINATE", {
   chunks <- list(reading(), reading())
   c3 <- list(outcome = "PASS", reason_class = "ok")
   gc <- function(chunks = list(reading(), reading()), i3 = c3, s = size(stars_left = 0, shards_left = 0), man = sector_manifest_check(1:6, manifest_ok()),
                  nonok = sector_nonok_share(tab(), 4L, vc()), serr = sector_search_errors(tab(), 4L, vc()), acct = sector_search_accounting(tab(), 4L)) {
-    sector_gate_c(chunks, i3, s, man, nonok, serr, acct)
+    sector_gate_rest_of_sector(chunks, i3, s, man, nonok, serr, acct)
   }
   expect_identical(gc()$outcome, "PASS")
   expect_identical(gc(chunks = list(reading(), reading(tab(peak_rss_bytes = 3e9))))$outcome, "FAIL")
@@ -536,7 +536,7 @@ test_that("gate C: every chunk, items 3 and 4 over measured bytes, manifest, non
   expect_identical(gc(acct = sector_search_accounting(tab(n_usable = 201L), 4L))$outcome, "FAIL")
   expect_identical(gc(acct = sector_search_accounting(tab(3L), 4L))$outcome, "INDETERMINATE")
   expect_identical(gc(acct = sector_search_accounting(tab(3L), 4L), man = sector_manifest_check(c(1:6, 2L), manifest_ok()))$outcome, "FAIL")
-  expect_error(gc(i3 = list(outcome = "PARTIAL", reason_class = "x")), "outcome") # a partial reading has no place at gate C
+  expect_error(gc(i3 = list(outcome = "PARTIAL", reason_class = "x")), "outcome") # a partial reading has no place at the rest-of-sector gate
   expect_error(gc(chunks = list()), "chunk")
 })
 

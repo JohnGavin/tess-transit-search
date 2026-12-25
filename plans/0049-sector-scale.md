@@ -860,3 +860,23 @@ job records give whole seconds only, so the start-up figures are not finer than 
 **Go for step 1 (2026-12-24).** On 2026-12-24, after gate 0 read PASS, the owner wrote "keep going to clear all issues".
 The session takes that as the GO for step 1 only: code and tests, with nothing run, fetched or uploaded. It is NOT a GO
 for stage A, which needs its own written GO and a dataset the owner has created.
+
+## Stage names (2026-12-25)
+
+On 2026-12-25 the owner asked for descriptive names in place of letters. The letters above are kept as written, because a plan is not
+rewritten after the fact and the tests read some of its sentences. The code, the workflow, later results and all later text use the
+names below; the keys are set once, in `CONFIG_SECTOR$sector_stage_keys` (config.R), and every other use derives from them.
+
+| Letter in this plan | Key (the job table's `stage` value and the workflow's input) | Prose name |
+|---|---|---|
+| stage A | `one_detector` | the one-detector stage |
+| stage B | `one_camera` | the one-camera stage |
+| stage C | `rest_of_sector` | the rest-of-sector stage |
+| gate A | | the one-detector gate |
+| gate B | | the one-camera gate |
+| gate C | | the rest-of-sector gate |
+| gate 0 | | the pre-run gate |
+
+"Gate 0" in `plans/sector_step0_gate0.csv`, in its rows and in the Step 0 results above is the pre-run gate; the file and its rows
+are unchanged. A chunk label now starts with the key written with hyphens (`one-detector-1`, `one-camera-2`, `rest-of-sector-3`),
+because a run label allows hyphens and not underscores.

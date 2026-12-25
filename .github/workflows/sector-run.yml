@@ -2,9 +2,9 @@
 # jobs of a matrix on GitHub-hosted runners, uploaded to a NEW public Hugging Face dataset. Read the plan before starting it.
 #
 # - STARTED BY HAND ONLY (workflow_dispatch). It has no schedule, push or pull_request trigger, and
-#   tests/testthat/test-ci-budget.R fails if one is added. Nothing in the repository starts it, and step 1 starts nothing: stage A needs
+#   tests/testthat/test-ci-budget.R fails if one is added. Nothing in the repository starts it, and step 1 starts nothing: the one-detector stage needs
 #   the owner's written GO first (plan 0049, "Order of running").
-# - INPUTS: stage (A, B or C), chunk (a number: a stage is cut into chunks of at most 256 jobs, each its own dispatch), label (a NEW run
+# - INPUTS: stage (one_detector, one_camera or rest_of_sector), chunk (a number: a stage is cut into chunks of at most 256 jobs, each its own dispatch), label (a NEW run
 #   label for every dispatch), only (optional job numbers of the chunk, to re-run failed shards alone under a new label) and
 #   max_parallel (optional cap on the jobs that run at once; it is a run-time input and is never committed).
 # - BEFORE THE FIRST RUN the owner creates the new dataset and writes its name in config.R (CONFIG_SECTOR$sector_hf_repo, empty until
@@ -30,13 +30,13 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: "Stage of the sector: A (the smallest detector), B (the rest of the smallest camera) or C (the rest of the sector)."
+        description: "Stage of the sector: one_detector (the smallest detector), one_camera (the rest of the smallest camera) or rest_of_sector (the rest of the sector)."
         required: true
         type: choice
         options:
-          - A
-          - B
-          - C
+          - one_detector
+          - one_camera
+          - rest_of_sector
       chunk:
         description: "Chunk number of the stage, from 1. A stage is cut into chunks of at most 256 jobs; each chunk is its own dispatch."
         required: true

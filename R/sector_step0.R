@@ -1,9 +1,9 @@
-# Step 0 of plans/0049-sector-scale.md (GitHub #85): the reads, the owner's budgets and gate 0. Nothing here runs a stage,
+# Step 0 of plans/0049-sector-scale.md (GitHub #85): the reads, the owner's budgets and the pre-run gate (the plan numbers it 0; the recorded part is `gate0`). Nothing here runs a stage,
 # fetches from the archive or touches the Hub. The functions parse what `gh` returned (kept as files by the caller),
-# derive numbers from the committed tables, and decide item 1 and gate 0 by the plan's rules.
+# derive numbers from the committed tables, and decide item 1 and the pre-run gate by the plan's rules.
 #
 # The account's concurrent-job number and the reserve of jobs are kept out of this public repository (owner decision
-# 2026-12-24). They are read from ONE untracked file (CONFIG_SECTOR$sector_inputs_path). Without that file gate 0 is
+# 2026-12-24). They are read from ONE untracked file (CONFIG_SECTOR$sector_inputs_path). Without that file the pre-run gate is
 # INDETERMINATE for a reason of its own (the file is absent), not FAIL and not PASS. Only the outcome and the comparison of
 # the two wall times with W are ever written to a tracked file. No function here reads CONFIG.
 
@@ -367,7 +367,7 @@ sector_held_leaks <- function(root, files, values) {
   unique(hits)
 }
 
-# ---- item 1, the reads and gate 0 --------------------------------------------------------------------------------------------
+# ---- item 1, the reads and the pre-run gate --------------------------------------------------------------------------------------------
 
 sector_join_classes <- function(x) paste(sort(unique(x)), collapse = "+")
 
@@ -405,7 +405,7 @@ sector_item1 <- function(inputs, cfg, shards, lower_s, higher_s) {
   }
 }
 
-# The step-0 reads: each needs a value, a source and a date (plan 0049, gate 0). A NOT READ row has no value. A
+# The step-0 reads: each needs a value, a source and a date (plan 0049, the pre-run gate). A NOT READ row has no value. A
 # READ_KEPT_OUT row holds its value in the untracked file, so its value must be empty here; it still needs source and date.
 sector_reads_check <- function(reads) {
   absent <- setdiff(SECTOR_READ_FIELDS, names(reads))
@@ -428,13 +428,13 @@ sector_reads_check <- function(reads) {
   if (length(why) == 0L) list(outcome = "PASS", reason_class = "ok") else list(outcome = "INDETERMINATE", reason_class = sector_join_classes(why))
 }
 
-# Gate 0 (plan 0049, "Precedence for every gate"): FAIL if item 1 FAILs; else INDETERMINATE if item 1 or the reads are not
+# The pre-run gate (the recorded part `gate0`; plan 0049, "Precedence for every gate"): FAIL if item 1 FAILs; else INDETERMINATE if item 1 or the reads are not
 # PASS; else PASS. The reason names the parts that decided the outcome.
-sector_gate0 <- function(item1, reads_check) {
+sector_pre_run_gate <- function(item1, reads_check) {
   parts <- list(item1, reads_check)
   for (p in parts) {
     if (!p$outcome %in% SECTOR_OUTCOMES) {
-      cli::cli_abort("A part of gate 0 has an unknown outcome {.val {p$outcome}}.")
+      cli::cli_abort("A part of the pre-run gate has an unknown outcome {.val {p$outcome}}.")
     }
   }
   outs <- vapply(parts, function(p) p$outcome, character(1))

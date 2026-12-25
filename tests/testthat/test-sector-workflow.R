@@ -87,7 +87,7 @@ test_that("it can be started only by workflow_dispatch, with the inputs stage, c
   for (k in c("stage", "chunk", "label")) expect_true(isTRUE(inp[[k]]$required), info = k)
   for (k in c("only", "max_parallel")) expect_false(isTRUE(inp[[k]]$required), info = k)
   expect_identical(inp$stage$type, "choice")
-  expect_identical(as.character(inp$stage$options), c("A", "B", "C"))
+  expect_identical(as.character(inp$stage$options), CONFIG_SECTOR$sector_stage_keys)
   expect_identical(as.character(inp$max_parallel$default), "") # no cap by default: the cap is passed at run time and never committed
   expect_identical(as.character(inp$only$default), "")
 })
@@ -205,37 +205,37 @@ test_that("the workflow scripts parse", {
 # ---- the plan of one dispatch -----------------------------------------------------------------------------------------------------------
 test_that("the plan of a dispatch: the jobs of the chunk, a cap that defaults to no cap, a re-run of named jobs only, and usage errors that name the input", {
   jobs <- s1_jobs()
-  p <- function(stage = "B", chunk = "1", only = "", max_parallel = "") sector_dispatch_plan(jobs, stage, chunk, only, max_parallel)
-  a <- p("A", "1")
+  p <- function(stage = "one_camera", chunk = "1", only = "", max_parallel = "") sector_dispatch_plan(jobs, stage, chunk, only, max_parallel)
+  a <- p("one_detector", "1")
   expect_null(a$usage_error)
-  expect_identical(a$jobs, jobs$job[jobs$stage == "A"])
+  expect_identical(a$jobs, jobs$job[jobs$stage == "one_detector"])
   expect_identical(a$max_parallel, length(a$jobs)) # no cap: as many at a time as there are jobs
-  expect_identical(p("B", "1")$jobs, jobs$job[jobs$stage == "B" & jobs$chunk == 1L])
+  expect_identical(p("one_camera", "1")$jobs, jobs$job[jobs$stage == "one_camera" & jobs$chunk == 1L])
   b_chunks <- as.integer(s1_num(s1_plan_grab("each its own dispatch with its own new label: ([0-9]+) and ([0-9]+) shards")))
-  expect_identical(c(length(p("B", "1")$jobs), length(p("B", "2")$jobs)), b_chunks) # the plan's two chunks of stage B
-  expect_identical(p("A", "1", max_parallel = "7")$max_parallel, 7L)
-  expect_identical(p("A", "1", max_parallel = "100000")$max_parallel, length(a$jobs)) # a cap above the jobs is the same as none
-  expect_identical(p("A", "1", only = "3,5")$jobs, c(3L, 5L)) # a re-run of two failed jobs, alone
-  expect_identical(p("A", "1", only = " 5 , 3 ")$jobs, c(3L, 5L))
-  for (bad in list(list("D", "1"), list("a", "1"), list("", "1"), list("A", "0"), list("A", "2"), list("A", "x"), list("A", ""), list("A", "1.5"),
-                   list("A", "1", only = "999"), list("A", "1", only = "3,3"), list("A", "1", only = "x"), list("A", "1", only = "3,"),
-                   list("A", "1", max_parallel = "0"), list("A", "1", max_parallel = "-3"), list("A", "1", max_parallel = "many"),
-                   list("B", "3"), list("A", "1", only = "150"))) {
+  expect_identical(c(length(p("one_camera", "1")$jobs), length(p("one_camera", "2")$jobs)), b_chunks) # the plan's two chunks of the one-camera stage
+  expect_identical(p("one_detector", "1", max_parallel = "7")$max_parallel, 7L)
+  expect_identical(p("one_detector", "1", max_parallel = "100000")$max_parallel, length(a$jobs)) # a cap above the jobs is the same as none
+  expect_identical(p("one_detector", "1", only = "3,5")$jobs, c(3L, 5L)) # a re-run of two failed jobs, alone
+  expect_identical(p("one_detector", "1", only = " 5 , 3 ")$jobs, c(3L, 5L))
+  for (bad in list(list("D", "1"), list("a", "1"), list("A", "1"), list("B", "1"), list("C", "1"), list("", "1"), list("one_detector", "0"), list("one_detector", "2"), list("one_detector", "x"), list("one_detector", ""), list("one_detector", "1.5"),
+                   list("one_detector", "1", only = "999"), list("one_detector", "1", only = "3,3"), list("one_detector", "1", only = "x"), list("one_detector", "1", only = "3,"),
+                   list("one_detector", "1", max_parallel = "0"), list("one_detector", "1", max_parallel = "-3"), list("one_detector", "1", max_parallel = "many"),
+                   list("one_camera", "3"), list("one_detector", "1", only = "150"))) {
     r <- do.call(p, bad)
     expect_false(is.null(r$usage_error), info = paste(unlist(bad), collapse = " / "))
     expect_null(r$jobs)
   }
   expect_match(p("D", "1")$usage_error, "stage")
-  expect_match(p("A", "9")$usage_error, "chunk")
-  expect_match(p("A", "1", only = "999")$usage_error, "only")
-  expect_match(p("A", "1", max_parallel = "many")$usage_error, "max_parallel")
+  expect_match(p("one_detector", "9")$usage_error, "chunk")
+  expect_match(p("one_detector", "1", only = "999")$usage_error, "only")
+  expect_match(p("one_detector", "1", max_parallel = "many")$usage_error, "max_parallel")
 })
 
 # ---- the scripts fail closed while the dataset name is empty ---------------------------------------------------------------------------
 test_that("the preflight refuses (exit 3) while the dataset name is empty, writes no output for the matrix, and asks the Hub nothing", {
   out <- tempfile("gh-output-")
   withr::defer(unlink(out))
-  r <- run_refusing_script("sector_preflight.R", c("--stage=A", "--chunk=1", "--label=a1"), env = paste0("GITHUB_OUTPUT=", out))
+  r <- run_refusing_script("sector_preflight.R", c("--stage=one_detector", "--chunk=1", "--label=a1"), env = paste0("GITHUB_OUTPUT=", out))
   expect_identical(r$status, 3L, info = r$out)
   expect_match(r$out, "REFUSE", fixed = TRUE)
   expect_match(r$out, "dataset", fixed = TRUE)
@@ -243,9 +243,9 @@ test_that("the preflight refuses (exit 3) while the dataset name is empty, write
 })
 
 test_that("the preflight's usage errors are exit 2", {
-  for (args in list(character(), "--stage=A", c("--stage=Z", "--chunk=1", "--label=a1"), c("--stage=A", "--chunk=9", "--label=a1"),
-                    c("--stage=A", "--chunk=1", "--label=Bad Label"), c("--stage=A", "--chunk=1", "--label=a1", "--only=999"),
-                    c("--stage=A", "--chunk=1", "--label=a1", "--bogus=1"))) {
+  for (args in list(character(), "--stage=one_detector", c("--stage=Z", "--chunk=1", "--label=a1"), c("--stage=one_detector", "--chunk=9", "--label=a1"),
+                    c("--stage=one_detector", "--chunk=1", "--label=Bad Label"), c("--stage=one_detector", "--chunk=1", "--label=a1", "--only=999"),
+                    c("--stage=one_detector", "--chunk=1", "--label=a1", "--bogus=1"))) {
     expect_identical(run_refusing_script("sector_preflight.R", args)$status, 2L, info = paste(args, collapse = " "))
   }
 })
@@ -323,7 +323,7 @@ test_that("the refusal tests never read the live dataset name: a non-empty name 
     expect_false(grepl("detector", r$out, fixed = TRUE), info = phase)
     expect_false(grepl(made_up, r$out, fixed = TRUE), info = phase)
   }
-  p <- run_refusing_script("sector_preflight.R", c("--stage=A", "--chunk=1", "--label=a1"), live_name = made_up, env = paste0("GITHUB_OUTPUT=", gh_out))
+  p <- run_refusing_script("sector_preflight.R", c("--stage=one_detector", "--chunk=1", "--label=a1"), live_name = made_up, env = paste0("GITHUB_OUTPUT=", gh_out))
   expect_identical(p$status, 3L, info = p$out)
   expect_match(p$out, "the sector dataset is not set", fixed = TRUE)
   expect_false(file.exists(gh_out))

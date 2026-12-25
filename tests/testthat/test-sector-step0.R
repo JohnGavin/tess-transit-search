@@ -1,4 +1,4 @@
-# Step 0 of plan 0049 (GitHub #85): the reads, the owner's decisions and gate 0. Offline. Nothing runs on GitHub Actions.
+# Step 0 of plan 0049 (GitHub #85): the reads, the owner's decisions and the pre-run gate (the recorded part is gate0). Offline. Nothing runs on GitHub Actions.
 # The account's concurrent-job number and the reserve of jobs are private (owner decision 2026-12-24): they live in one
 # untracked file, and only the gate outcome and the comparison of the wall times with W are committed. Every number the
 # tests plant below (limits, reserves) is made up for the test.
@@ -348,7 +348,7 @@ test_that("sector_record_limit writes the limit row of the private file, keeps t
   expect_identical(readLines(bad), c("a,b", "1,2"))
 })
 
-# ---- item 1 and gate 0 ----------------------------------------------------------------------------------------------------
+# ---- item 1 and the pre-run gate ----------------------------------------------------------------------------------------------------
 sc <- function() sector_scenarios(tables()$verdict, tables()$shards, tables()$full_run, CONFIG_CCD_FULL$shard_size)
 item1 <- function(private, w = 72, shards = 2523) {
   s <- sc()
@@ -431,9 +431,9 @@ test_that("the reads check: complete is PASS; a missing value, source or date, o
   expect_error(sector_reads_check(complete_reads()[, c("read", "value")]), "column")
 })
 
-test_that("gate 0 precedence: FAIL outranks INDETERMINATE, INDETERMINATE outranks PASS, and PASS needs both parts PASS", {
+test_that("the pre-run gate precedence: FAIL outranks INDETERMINATE, INDETERMINATE outranks PASS, and PASS needs both parts PASS", {
   mk <- function(o, r = "ok") list(outcome = o, reason_class = r)
-  g <- function(a, b) sector_gate0(mk(a, if (a == "FAIL") "lower_scenario_above_W" else if (a == "INDETERMINATE") "middle_band" else "ok"),
+  g <- function(a, b) sector_pre_run_gate(mk(a, if (a == "FAIL") "lower_scenario_above_W" else if (a == "INDETERMINATE") "middle_band" else "ok"),
                                   mk(b, if (b == "INDETERMINATE") "not_read" else "ok"))
   expect_identical(g("FAIL", "INDETERMINATE")$outcome, "FAIL") # the measured negative is not hidden by an open read
   expect_identical(g("FAIL", "PASS")$outcome, "FAIL")
@@ -443,22 +443,22 @@ test_that("gate 0 precedence: FAIL outranks INDETERMINATE, INDETERMINATE outrank
   expect_identical(g("PASS", "PASS")$outcome, "PASS")
   expect_identical(g("PASS", "PASS")$reason_class, "ok")
   expect_identical(g("FAIL", "INDETERMINATE")$reason_class, "lower_scenario_above_W") # only the deciding part is named
-  expect_error(sector_gate0(mk("MAYBE"), mk("PASS")), "outcome")
+  expect_error(sector_pre_run_gate(mk("MAYBE"), mk("PASS")), "outcome")
 })
 
-test_that("gate 0 does not depend on B: item 1 and gate 0 are the same whatever the storage figure is", {
+test_that("the pre-run gate does not depend on B: item 1 and the pre-run gate are the same whatever the storage figure is", {
   s <- sc()
   a <- sector_item1(priv(limit = 47, reserve = 7), list(sector_wall_budget_hours = 72, sector_hf_free_private_gb = 100), 2523, s$lower_s, s$higher_s)
   b <- sector_item1(priv(limit = 47, reserve = 7), list(sector_wall_budget_hours = 72, sector_hf_free_private_gb = 1), 2523, s$lower_s, s$higher_s)
   expect_identical(a, b)
   rc <- sector_reads_check(complete_reads())
-  expect_identical(sector_gate0(a, rc), sector_gate0(b, rc))
+  expect_identical(sector_pre_run_gate(a, rc), sector_pre_run_gate(b, rc))
 })
 
 test_that("the outcome table has three columns, five parts, and nothing but outcome words and reason classes", {
   i1 <- item1(priv(limit = 47, reserve = 7), w = 1)
   rc <- sector_reads_check(complete_reads())
-  o <- sector_outcome_table(i1, rc, sector_gate0(i1, rc))
+  o <- sector_outcome_table(i1, rc, sector_pre_run_gate(i1, rc))
   expect_identical(names(o), c("part", "outcome", "reason_class"))
   expect_identical(o$part, c("item1_wall_time", "step0_reads", "gate0", "lower_scenario_vs_W", "higher_scenario_vs_W"))
   expect_identical(o$outcome[o$part == "gate0"], "FAIL")
@@ -521,7 +521,7 @@ test_that("config.R holds the decisions with a date and an issue, and never the 
   expect_identical(CONFIG_SECTOR$sector_storage_counts, "whole_account")
   expect_identical(CONFIG_SECTOR$sector_filter_bound, "none")
   expect_identical(CONFIG_SECTOR$sector_hf_plan, "free") # the owner's statement of 2026-12-24
-  expect_identical(CONFIG_SECTOR$sector_hf_hosting, "new_dataset_free_public_best_effort_stages_a_b") # unchanged by the plan statement
+  expect_identical(CONFIG_SECTOR$sector_hf_hosting, "new_dataset_free_public_best_effort_one_detector_one_camera") # unchanged by the plan statement; stages renamed 2026-12-25
   expect_false(any(grepl("reserve|usable|concurrent|job_limit", names(CONFIG_SECTOR))))
   src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
   from <- grep("^CONFIG_SECTOR <- list\\(", src)
@@ -559,7 +559,7 @@ step0_section <- function() {
   paste(if (length(to)) rest[seq_len(to[1] - 1L)] else rest, collapse = "\n")
 }
 
-test_that("the plan's Step 0 results state the gate 0 outcome the committed table holds, and the Hugging Face plan config.R holds", {
+test_that("the plan's Step 0 results state the pre-run gate outcome the committed table holds, and the Hugging Face plan config.R holds", {
   sec <- step0_section()
   g <- utils::read.csv(file.path(project_root, "plans", "sector_step0_gate0.csv"), stringsAsFactors = FALSE, colClasses = "character")
   gate <- g$outcome[g$part == "gate0"]
@@ -642,7 +642,7 @@ test_that("the tables are written once and never overwritten", {
   d <- withr::local_tempdir()
   i1 <- item1(priv(limit = 47, reserve = 7), w = 1)
   rc <- sector_reads_check(complete_reads())
-  o <- sector_outcome_table(i1, rc, sector_gate0(i1, rc))
+  o <- sector_outcome_table(i1, rc, sector_pre_run_gate(i1, rc))
   paths <- sector_write_tables(complete_reads(), o, d)
   expect_identical(basename(paths), c("sector_step0_reads.csv", "sector_step0_gate0.csv"))
   expect_true(all(file.exists(paths)))
