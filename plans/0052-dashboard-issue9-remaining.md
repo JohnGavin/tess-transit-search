@@ -546,3 +546,283 @@ is dated and the rule of section 2 is not rewritten. What changed:
 - **Text.** "Five levels" is "six levels" (the table lists six); the dirty-tree-before-timing case is clarified in section 2; the
   star-across-sectors design is stated as static markup written at build time; the Results text no longer applies the all-PASS outcome to
   Star, and says what the verdicts rest on.
+
+## Owner decisions and one further Sector timing (2026-12-25)
+
+Written after the results above and before any further timing. The earlier sections are not edited. The owner's reply to the list of
+recommendations at the end of the results was two words, "accept dashboard"; each item below is recorded as his decision on that
+list.
+
+The list the owner replied to with the words "accept dashboard" (the session's message, 2026-12-25):
+
+| # | Question | Recommendation given |
+|---|---|---|
+| 1 | Allow one more Sector page timing? | Yes. It takes about a minute; the only reason it is undecided is that the machine was busy. |
+| 2 | What to do if the Star page misses 2 seconds? | Nothing: it passed. |
+| 3 | Show the control star across Sectors 6, 32 and 98 on its own tab? | No for now, as the plan says. The charter fences "other sectors", the values are already on the FAQ page, and it does not serve the Sector 110 scoring. Revisit after that scoring. |
+| 4 | Run a second sector? | Not now. Decide after this sector run has measured the real cost. |
+| 5 | Drop Mermaid diagrams and Tippy tooltips; keep the other seven deferred items on a list? | Yes. |
+| 6 | Add the search statistic's power and false-alarm probability to the Signal level? | Not now. It is a new statistic on the page and belongs with the sector results, not before them. |
+| 7 | Issue 9 itself? | Close it once question 1 is run and recorded. Its sector-wide part moves to #85 and the seven deferred items go into one new issue. |
+
+That list was the session's message to the owner, not a list in this plan. Items 6 and 7 answer questions on which the plan itself
+made no recommendation (open question 6, section 5, and the review note that the plan proposes no edit to issue 85); the owner's
+acceptance of this list supersedes those for these two items. Closing issue 9 still needs the owner's separate "close" verb, and
+nothing is posted on issue 85 or as a new issue by this PR.
+
+**Decisions**
+
+1. One further Sector page timing is allowed: yes.
+2. The Star-page 2-second options (a faster reader, re-hosting the data, accepting a slower load): not needed, the Star page passed.
+3. Show the control star across Sectors 6, 32 and 98 on its own tab: no for now; revisit after the Sector 110 scoring is recorded.
+4. Run a second sector: not now; decide after the whole-sector run has measured its cost.
+5. Drop Mermaid diagrams and Tippy tooltips from plan 0008; keep the other seven deferred items (Transit page, Cadence page, Schema
+   page, Exceptions page, hosting on a Pages site, the nomenclature check, quality-bit badges) on a list: yes.
+6. Add the search statistic's power and false-alarm probability to the Signal level: not now; it belongs with the sector results.
+7. Issue 9 is to be closed once the Sector timing is run and recorded, with its sector-wide part moved to issue 85 and the seven
+   deferred items in one new issue. The close itself needs the owner's separate "close" verb; the build that records this plan
+   revision closes nothing.
+
+**The rule for the further Sector timing (fixed now; it leaves no choice to the run)**
+
+- Exactly ONE further batch, of the Sector page only, of the repeat size section 2 already fixes (21 cold loads; the numbers live in
+  `R/dashboard_retime.R`, where the batch is named `further` and takes the same size and order statistics as the repeat).
+- It is judged by the SAME interval judge, the same page limit (read from `scripts/dashboard_timing_judge.mjs`), the same load guard
+  and the same clean-tree guard as section 2. The load guard may refuse a start up to the same number of times as before (the
+  attempts, and the wait between them, are those of section 2).
+- Its outcome is PASS, FAIL or INDETERMINATE and is FINAL for the Sector page under this plan, whatever it is. There is no further
+  attempt after it. A batch that is refused at every attempt, or that fails, is recorded as such: it is the final outcome too.
+- The allowance is data, not a flag: one dated row in the committed file `plans/dashboard_retime_0052_allowances.csv` (page, kind,
+  date, authority). The wrapper and the table builder read it through the same rule function as every other batch; without that row
+  the further batch is refused as before, and a row for another page, or the same row twice, allows nothing more.
+- The result table marks this batch in its `counts` column as an owner-allowed further attempt, not as a plain "yes".
+
+**What a reader should discount.** This attempt exists because the owner allowed it after the allowance of the written rule (one
+first batch, one repeat) was spent: both of Sector's earlier batches were refused at the load guard and nothing was ever timed for
+it. It is outside the original pre-written rule, was fixed after the rest of the results were known, and rests on one batch. The table
+shows it as such.
+
+**What happens after, by the outcome table of section 2.** If every page's final verdict is then PASS, item (1) of issue 9 is
+recorded as met for this build ("target met; re-time when `dashboard/` changes"). Otherwise it is not.
+
+**Revision after review (2026-12-25), before any further batch.** Appended after the code review of this plan and its build; the text
+above is not rewritten.
+
+- **One build.** The verdicts of the three pages may be combined ONLY at one source hash (the `source_hash` column of
+  `plans/dashboard_retime_0052.csv`, the hash of the dashboard sources at the time of the runs). Star and Signal count at the hash
+  recorded in that table. On a `further` request the wrapper compares the hash of the dashboard sources as they are now with the hash
+  of the other pages' final verdicts, before it writes any attempt row. If they differ, or the current hash cannot be read, it times
+  nothing, logs one row labelled `SOURCE_MOVED` (a refused request: it is no batch and counts as no attempt, like a `DISALLOWED` row)
+  and exits 5, a code that is neither the rule's refusal (4) nor a spent attempt. At the same hash it behaves as before.
+  `retime_final_verdicts()` returns each page's `source_hash`, and `retime_overall_outcome()` reports "not met for this build:
+  verdicts come from different builds" when the counting rows' hashes differ, whatever the verdicts are.
+- **If the sources have changed.** The Sector attempt is NOT started and stays unspent. Item (1) of issue 9 cannot then be recorded as
+  met without re-timing all three pages on one build, which is outside this plan and the owner's decision to make.
+- **When the attempt starts.** The wrapper is invoked for the further batch only after ONE reading of the 1-minute load, taken by
+  `Rscript --vanilla scripts/retime_dashboard.R --precheck`, at or under the load guard's own per-core limit (`RETIME_LOAD_MAX_PER_CORE`
+  in `R/dashboard_retime.R`; this text does not repeat the number). `--precheck` prints the reading and whether it is at or under the
+  limit, starts nothing and writes nothing (exit 0 at or under, 1 above, 3 could not read). An invocation refused by the rule (exit 4)
+  or by the same-build check (exit 5) spends nothing. Once an invocation passes both, its outcome is final, including a refusal by
+  the clean-tree guard (attempt 0) and three refusals by the load guard. For the further batch a change to a hashed dashboard source
+  is caught by the same-build check first and is unspent, so the section 2 case "a dirty tree before the first load uses up the
+  batch" applies only to changes under `dashboard/` that the hash does not cover.
+- **Added to what a reader should discount.** The time of the attempt is chosen by a load pre-check outside the wrapper, and that
+  reading is not recorded in the attempts file. The three pages' verdicts are combined only at one build; where the sources have
+  moved since Star and Signal were timed, no combined outcome is recorded.
+
+## Not yet timed (2026-12-25)
+
+The further Sector batch was NOT started. The site was rendered (build checks passed, 12 pages, 2,170,958 bytes; `git status --porcelain --
+dashboard` printed nothing), the machine was left alone for 3 minutes and then longer, and the 1-minute load average stayed far above
+the guard's limit of 1.0 per core (12 cores, so 12) for the whole session. Readings by `uptime`, local clock, 1-minute average first:
+16:13 34.11; 16:24 23.47; 16:28 33.38; 16:28 113.77; 16:29 112.65; 16:35 68.82; 16:35 140.52. The load came from other sessions on the
+same machine, not from this build. Starting would only have used the allowance on a refusal, so it was not started.
+
+The allowance is unspent: `plans/dashboard_retime_0052_attempts.csv` has no row for a further batch, and the rule is unchanged. The
+batch is to be run later, when the machine is quiet, by the same wrapper (`scripts/retime_dashboard.R --kind further --page sector`),
+and its results go in a later commit. Until then the Sector page's final verdict stays INDETERMINATE ("machine busy"), item (1) of
+issue 9 is not recorded as met, and issue 9 is not closed.
+
+**Freshness check, 2026-12-25 (after the review; read-only, nothing timed).** `Rscript --vanilla scripts/check_dashboard_timing_fresh.R`
+printed `STALE: the dashboard sources changed after the newest timing`, recorded `6b9f644b7f61...`, current `fc819b5836d7...`, exit
+code 1. So the source hash HAS already moved since Star and Signal were timed (when this was first written, which change moved it had not been looked into). Looked into the same day:
+`git diff --stat aa950a3 HEAD -- dashboard` (aa950a3 is the merge that recorded the Star and Signal timings) lists one committed
+file, `dashboard/_models.md`, 8 lines changed. That page cites settings in `config.R` by line number, and a later merge added one
+line to `config.R`, so the page was rebuilt with shifted line references. Nothing a reader of the Star, Signal or Sector page loads
+changed in substance, but the hash covers the file, so the timing is stale by the rule as written. Under the revision above, a further Sector batch started now would be refused by the wrapper (exit 5) with the
+allowance unspent. Whether to re-time all three pages on the current sources is the owner's decision and is not part of this plan.
+
+## Re-time of all three pages on the current build (owner decision 2026-12-25)
+
+Written after the "Not yet timed" paragraph and the freshness check above, before any code change for it and before any further timing.
+The sections above are not edited. The owner's decision, in his words: "re-time all three dashboard pages."
+
+This is the plan's own line "re-time when `dashboard/` changes" made exact. The rule below is fixed now and leaves no choice to the run.
+Every number it uses lives where section 2 puts it (`R/dashboard_retime.R`, and the page limits in `scripts/dashboard_timing_judge.mjs`);
+none is retyped here.
+
+**The rule**
+
+1. **A round is one build.** The rule of section 2 applies afresh to each source hash of the dashboard (the hash `dashboard_source_hash()`
+   returns, the one the recorder writes into the run log): a first batch of the three pages; one repeat for a page whose first verdict
+   is INDETERMINATE; the same interval judge, the same page limits, the same clean-tree guard and the same load guard, all by reference
+   to section 2. Batches timed at another hash neither count for nor against the current build. A second first batch at the same hash
+   is still refused, and so is a second repeat.
+2. **The three pages' verdicts combine only within one build.** (Already stated in "Revision after review" above; it now follows from
+   item 1, because a batch of another build does not count.)
+3. **The owner-allowed further Sector batch of 2026-12-25 is withdrawn, unspent.** It was given for the build whose hash the result table
+   holds for Star and Signal. It grants nothing on any other build, so on the current build the wrapper refuses a further batch and
+   nothing is spent. The allowance file records the hash of the build the allowance was given for, read from the committed result
+   table by code and not typed a second time; an allowance counts only at that hash.
+4. **When a round starts.** Only after one `Rscript --vanilla scripts/retime_dashboard.R --precheck` reading at or under the load
+   guard's own per-core limit, taken after the machine was left alone for a few minutes and after the site was rendered (a second
+   reading once the render has settled). If the render changes a tracked file under `dashboard/`, nothing is timed and the change is
+   reported. Once a round starts, its outcome under the rule is final for this build, including a refusal by the clean-tree guard or by
+   the load guard. A request refused by the rule or by the same-build check spends nothing. If the machine never reads quiet, no round
+   is started: the rule and code are pushed without results and a dated "Not yet timed" paragraph gives the readings. A round is
+   never started on a busy reading in the hope of a pass.
+5. **How builds are told apart.** Each row of the attempts file gets a column `source_hash`, written when the invocation starts from
+   `dashboard_source_hash()`. The 2026-12-25 rows predate the column. Their hash is derived by code, not typed, and their other values
+   are not edited: a batch that ran takes the hash its run-log rows carry; a refused row, which timed nothing, takes the hash of the
+   next batch in file order that has one, and failing that the hash of the previous one (all nine rows are then of one build, which the
+   Results section of this plan states: "The hashed source set is the same throughout"). The result table lists the build of every
+   batch. The build of the table is the build of its newest batch; a batch of any other build is listed with its own times and marked
+   "no: earlier build" in the `counts` column. The final verdict of a page, and the overall outcome, are those of the current build.
+6. **What the outcomes record for item (1) of issue 9** (the outcome table of section 2, applied to this build):
+   - every page PASS at this build: item (1) is RESOLVED for this build, recorded as "target met; re-time when `dashboard/` changes";
+   - any page FAIL or INDETERMINATE after its one allowed repeat: the build records it and stops, the target stays 2 s, and the options
+     of section 2 are an owner decision. Nothing is restated or accepted in advance.
+
+**What a reader should discount.** This is the second build timed. The earlier build's Star and Signal PASS are history: they are not
+part of this outcome and are not a second chance for it. The new rule was written after the earlier results were known, and
+the decision to time again was made because the sources moved, not because of a verdict. The outcome rests on one batch per page (a
+repeat only where the first was INDETERMINATE), from one laptop and one network, on the site build only; the single-file artifact is
+not covered. Any later change to a hashed source makes it stale again. That includes a rebuild of the Models page after a line is added
+to or removed from `config.R`, because that page cites `config.R` by line number.
+
+### Not yet timed: the re-time of all three pages (2026-12-25, after the rule and code above were pushed)
+
+The round was NOT started. After the rule and code of this section were committed and the tests passed, the machine was left alone for
+3 minutes and the load was read with `Rscript --vanilla scripts/retime_dashboard.R --precheck`; it was read four more times, 5 minutes
+apart, which is all the rule above allows. Every reading was above the guard's own per-core limit (`RETIME_LOAD_MAX_PER_CORE`; the
+`--precheck` line states it). Readings, local clock, 1-minute load average on 12 cores (load per core in brackets):
+
+| Time | Load | Per core |
+|---|---|---|
+| 17:44 | 217.02 | 18.09 |
+| 17:50 | 141.17 | 11.76 |
+| 17:56 | 142.46 | 11.87 |
+| 18:01 | 35.59 | 2.97 |
+| 18:06 | 52.65 | 4.39 |
+
+The load came from other sessions on the same machine, not from this build. A round started on any of these readings would only have used
+its one attempt on refusals (a started round is final), so none was started. Consequences, each checked:
+
+- The site was not rendered (the render is the step that follows the first quiet reading) and `git status --porcelain -- dashboard` prints
+  nothing.
+- Nothing was written to `plans/run_log.csv`, and the attempts file has no new row: `--precheck` writes nothing, so the round and every
+  batch of it are unspent.
+- The freshness check still says STALE (exit 1): recorded `6b9f644b7f61...`, current `fc819b5836d7...`. No page is timed on the current
+  build, so item (1) of issue 9 is not recorded as met and issue 9 is not closed.
+- The result table was rebuilt by its script and `--check` says it matches. Its six rows of 2026-12-25 still read "yes": under the rule
+  they read "no: earlier build" only once a batch of another build is listed in the attempts file, and none is. Their `source_hash` column
+  now shows the build (`6b9f644b7f61...`) for all six, including the four rows that timed nothing, derived by the migration rule of item 5.
+- The allowance of the further Sector batch names that same build, so on the current build it grants nothing; the wrapper refuses a
+  `further` request there, and nothing is spent.
+
+To run the round later: render the site with `Rscript --vanilla scripts/build_dashboard.R`, take one `--precheck` reading at or under
+the limit (another after the render settles), then run `scripts/retime_dashboard.R --kind first` and, for each page left INDETERMINATE,
+`--kind repeat --page <page>`, in the foreground. Its results then go in a later commit under their own dated heading.
+
+
+## Revision after review (2) (2026-12-25, before any timing)
+
+Written after a second code review of the re-time commits, before any further timing; no page was timed, no attempt was spent and no row was
+added to the attempts file or the run log by this revision. The sections above are not edited.
+
+- **A request is judged against the batches of the build it is for.** The review found that the wrapper asked the rule only about batches
+the result table marks as counting, and the table marks every batch whose build is not the newest listed batch's as "no: earlier build". So
+when the sources were at a build B that already had listed batches and a later batch was listed at another build (an attempt logged from an
+uncommitted edit that was then discarded, a hashed file that changed during a batch and was restored, a revert to an earlier timed build),
+B's batches were dropped and a second first batch, or a second repeat, at B would have been allowed. Now the batches of the requested build
+(plus those of unknown build) are re-judged by the rule in file order, whichever build is the newest, so a second first batch and a second
+repeat at the same build are refused whatever was listed after them. A first batch at a build with no listed batches is still allowed, a
+refused request still logs one DISALLOWED row and spends nothing, and a build that cannot be read stays unscoped: then every listed batch
+of every build is judged by the rule of section 2, which refuses more and never less.
+- **Which hash charges a batch: the hash its invocation STARTED on.** The attempts row carries it (`source_hash`, read once before the guards).
+If the run log later records a different hash for the same batch (the sources changed while it ran), the batch stays charged at the start
+hash, so a batch voided by a source change stays spent at the build it began on. The result table lists the start hash first and then the
+run-log hash, joined with ";"; a joined value still reads as two builds, so the three pages' verdicts are never combined across them.
+- **The overall line.** A batch that the table does not count can no longer give `overall: PASS` or exit 0; its own verdict is shown, but the
+outcome of the invocation is INDETERMINATE (exit 3).
+- **Exit 5 (SOURCE_MOVED).** Since an allowance counts only at its own build, a `further` request on sources of another build is refused first
+by the rule: DISALLOWED, exit 4, reason "given for another build". Exit 5 is reached only when the rule allows the request (the allowance names
+this build) but the other pages' final verdicts were timed at a different build, or the current hash cannot be read.
+
+2026-12-25: this paragraph supersedes the statements above (the "Revision after review" bullets on exit 5, and the build item 3 of "Re-time of all
+three pages on the current build") that a further batch on sources of another hash is refused with SOURCE_MOVED and exit 5.
+
+### Corrections after the review of this revision (2026-12-25, before any timing)
+
+Four points from the review of the commits that made this revision. No page was timed; the text above is left as committed.
+
+- **Which passages the note above supersedes.** The note names the wrong passage. The statements it supersedes are: the "One build" and
+"When the attempt starts" bullets of "Revision after review (2026-12-25)", and the "Freshness check" sentence of "Not yet timed
+(2026-12-25)" that says a further Sector batch started then would be refused by the wrapper with exit 5 (it would be refused by the rule,
+exit 4). Item 3 of "Re-time of all three pages on the current build" is NOT superseded: its words "the wrapper refuses a further batch and
+nothing is spent" still hold.
+- **"Refuses more and never less" is too strong.** When the build cannot be read, every listed batch of every build is judged together. In
+one arrangement (an older build's first verdict INDETERMINATE, a newer build's PASS) that lets a repeat through which the scoped rule
+would refuse. The result table then marks that batch as not counting and the invocation ends INDETERMINATE (exit 3), so it cannot give a
+verdict; but an attempt would have run. The honest statement is: an unreadable build usually refuses more, and a batch it lets through
+cannot count.
+- **One changed expectation arrived with the code, not with the red tests.** The older test "a further batch is timed only on the build the
+other pages were timed on" used a batch whose attempts row says one hash and whose run-log rows say another. Charging a batch at its start
+hash changes what that test must expect (the batch counts at its start hash, its table cell lists both hashes, and the other pages are then
+not on one build). That expectation was rewritten in the same commit as the code instead of in the red-test commit before it. It is stated
+here so the change in the further-batch check's answer for that input is visible as a requirement and not only as a test edit.
+- **Scope of exit 5.** The same-build check (exit 5) applies only to a further batch. A first batch or a repeat at a new build is never
+refused by it; the wrapper's header said "a request", and now says "a further batch".
+- **A further correction to the second point (2026-12-25, after the review of these corrections; nothing timed).** "A batch it lets
+through cannot count" is also too general; it holds only for the arrangement named there. The general behaviour: an invocation whose
+build cannot be read writes its attempts row with no start hash, and the result table reads such a batch as belonging to its newest listed
+build. There it counts only if that build's own batches allow it, and if they do, it spends that build's attempt. Example, traced by reading
+and not run: one listed build where Sector's first verdict is INDETERMINATE and no repeat was begun; the sources have moved to a build with
+no listed batch; the hash cannot be read. A Sector repeat is then allowed, and it would spend the listed build's one repeat, whereas the
+rule scoped at the real build would refuse it. So an unreadable build usually refuses more, but it is not a safe state to time in: if
+`dashboard_source_hash()` cannot be read, the cause is fixed first and nothing is timed. That is a rule for whoever runs the timing: the
+wrapper refuses an unreadable hash only for a further batch, not for a first batch or a repeat.
+
+### The start of a round, made exact (2026-12-25, before any round on the current build)
+
+A review of the earlier commits found that item 4 of "Re-time of all three pages on the current build" does not fix how many load
+readings are taken, how far apart, in which order the render and the readings come, or when a repeat may start, although that section
+says the rule leaves no choice to the run. It also found two sentences of "Not yet timed" that disagree with item 4. No round has started
+on the current build, so the procedure is fixed here, before any; the sections above are left as committed and this one supersedes them
+where they differ.
+
+1. **Order.** First render the site (`Rscript --vanilla scripts/build_dashboard.R`). If the render changes a tracked file under
+   `dashboard/`, stop: nothing is timed and the change is reported. Then wait 120 seconds. Then take the first reading with
+   `Rscript --vanilla scripts/retime_dashboard.R --precheck`.
+2. **Readings.** A sitting has at most five readings, each 300 seconds after the one before. The first reading that exits 0 (at or under
+   the guard's own per-core limit) starts the round at once: `--kind first`, with no further reading in between. A reading that exits 1
+   (busy) or 3 (could not be judged) starts nothing. After five readings without an exit 0 the sitting ends and no round is started.
+3. **A later sitting.** A sitting that started no round spent nothing, so another sitting may be held later, by the same procedure from
+   step 1. The number of sittings is not capped. That is a choice a reader should weigh (see below), and every sitting is recorded.
+4. **Repeats.** A page whose first verdict is INDETERMINATE gets its one repeat (`--kind repeat --page <page>`) immediately after the first
+   batch ends, in the page order of `RETIME_PAGES`, with no `--precheck` reading before it. The wrapper's own load guard still applies to
+   each batch, and its refusal is that batch's final result.
+5. **Record.** Every reading of every sitting (local time, 1-minute load, load per core, exit code) is copied from the command's output into
+   a dated paragraph of this plan, whether or not a round starts. `--precheck` writes nothing itself, so these readings are a log kept by
+   hand; no verdict is computed from them. The load readings that the verdicts rest on are the ones the wrapper takes and writes to the
+   attempts file.
+
+**Corrections to "Not yet timed (2026-12-25, after the rule and code above were pushed)".** Its words "which is all the rule above allows"
+are wrong: item 4 fixed no number of readings. The five readings of that sitting happen to fit the procedure above (one, then four more),
+except that the second and third were 6 minutes after the one before, not 5, and that the site had not been rendered first. Its sentence
+"the render is the step that follows the first quiet reading" disagrees with item 4 and with its own last paragraph; under the procedure
+above the render comes first. Neither point changed anything: no round started.
+
+**What a reader should discount, added.** The moment a round starts is chosen by readings taken until the machine is quiet, over as many
+sittings as it takes. That is the purpose of the load guard, and the target is a statement about the dashboard on a quiet machine; but it
+means the timings say nothing about a busy one, and the choice of moment is recorded only in this plan's hand-kept log of readings.
