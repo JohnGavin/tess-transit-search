@@ -44,7 +44,7 @@ which of the deferred pages and components are built, and what closes the issue.
 | (2) Audit every template component | DONE, with contradictions | `plans/0008-dashboard.md`, lines 19 to 54 (status of every component) and 84 to 121 (verdict of every component). Four rows disagree between those two tables; see "Plan 0008 contradictions" below. |
 | (3) Build | PARTLY | See the hierarchy table. |
 
-### The hierarchy (issue 9, five levels)
+### The hierarchy (issue 9, six levels)
 
 | Level (issue 9 wording) | Status | What shows it |
 |---|---|---|
@@ -55,7 +55,7 @@ which of the deferred pages and components are built, and what closes the issue.
 | Star across sectors | NOT DONE as a page; the sectors of the control star are listed on the FAQ page | No page, no chart, no catalogue row. The hosted dataset is one sector: `HF_REPO` is `JohnGavin/tess-qlp-s0098-prototype` (`dashboard/lib/dash.js`, line 22) and `config.R` line 6 sets `sector = 98L`. Plan 0041 (line 43) says the same. The FAQ page already lists the control star's three sectors (6, 32 and 98, with year and cadence; `dashboard/_faq.md`, lines 224 to 226, item "faq-star-sectors") and the Models page already states its sector 6 search result (`dashboard/_models.md`, lines 363 to 368). Both are written at build time by `scripts/build_dashboard.R` (lines 25 to 34) from committed files, with no upload. |
 | Sector across stars | PARTLY | The Sector page (`dashboard/index.qmd`; charts `sector_stars_table`, `sector_snr_dots`, `catalogue.csv`, lines 2 and 3). It shows the hosted 1,000-star sample (`dashboard/lib/charts-sector.js`, lines 54 and 103; `dashboard/lib/dash.js`, `TABLES`, lines 31 to 37; `plans/control_isolation.csv`, row `stars`, 1,000 rows), not a detector and not the sector. The 2026-12-24 review said "one detector only"; the dashboard code reads no detector or shard table (a search of `dashboard/lib` and the pages for `ccd`, `detector`, `shard`, `star_index` finds only prose on the Models page). The whole-sector view waits on the run of plan 0049 (its "Done when", item 4). |
 
-Pages that exist beyond the five levels: Positive control, Predictions, Calibration, FAQ, Models, Quiz, Glossary, Details
+Pages that exist beyond the six levels: Positive control, Predictions, Calibration, FAQ, Models, Quiz, Glossary, Details
 (`dashboard/_nav.html`). They are not part of the issue's hierarchy and are not touched by this plan.
 
 ### Plan 0008 contradictions, resolved by reading the code
@@ -164,6 +164,16 @@ INDETERMINATE with the reason "source changed during timing"; the times are stil
 nothing in the hashed source set (every file under `dashboard/` except `dashboard/tests/`, `.quarto/`, `_artifact/`, `_site/`
 and `*.quarto_ipynb`, `R/dashboard_staleness.R` line 30); the clean-tree check is stricter than the hash (it also sees
 `dashboard/tests/`), which is accepted. FRESH lasts only until the next dashboard change merges.
+
+*Clarification, 2026-12-25 (review round 2; the rule above is unchanged).* The paragraph says what happens to a tree that is dirty
+AFTER the timing, and only that the wrapper checks it again BEFORE the first load. What the wrapper does for a dirty (or unreadable)
+tree before the first load, as the code that produced the 2026-12-25 run was written: nothing is timed; one row is added to the attempts
+file (attempt 0, decision REFUSED, reason "the dashboard tree was not clean before timing"); it is not one of the 3 load attempts, but it
+does use up the batch (it is a batch that was begun and never timed, like three busy-machine refusals), and every page of the batch gets
+INDETERMINATE with the reason "source changed before timing". For a first batch that verdict opens the page's one repeat; for a repeat it
+is the page's final verdict. This case did NOT occur in the 2026-12-25 run (the tree printed nothing before every batch); it is written
+down here after the run, as a clarification of code that already behaved this way, and a test pins it ("a dirty tree before the start is
+a refusal that reaches the table").
 
 **Overall:** FAIL if any page's final verdict is FAIL; else INDETERMINATE if any is; else PASS. The old median verdict (the
 median at or under the limit is PASS, over is FAIL) is computed from the same times and printed beside the interval verdict;
@@ -301,6 +311,12 @@ This is a conditional outline, not a commitment. It adds no fetch, search or sta
 | Tests, red first | A test that the control page's catalogue rows exist (red before they do); a test that the page's values equal the CSVs row for row (red when one value is changed); the browser check opens the new tabs and reads the table (red against a build without it). |
 | Files the build would touch | `dashboard/catalogue.csv`, `dashboard/lib/charts-control.js`, `dashboard/lib/charts.js` (registry), a build step for the body, `glossary/terms.yml`, the glossary build outputs, the tests above, `scripts/check_artifact_browser.mjs`. Size: TO BE MEASURED; the source CSV is 4 rows. |
 
+*Revision, 2026-12-25 (review round 2): which design this is.* It is a build-time page: the table and the dot chart are static markup
+(an HTML table and an inline SVG) written at build time from the two committed CSVs, like the FAQ and Models bodies. So the outline
+above is read without `dashboard/lib/charts-control.js`, without a `charts.js` registry entry and without catalogue chart rows or a
+hosted table (the "Charts", "Catalogue" and "Files the build would touch" rows list those only as the JavaScript-chart alternative,
+which is NOT recommended: it would need the rows embedded at build time and a catalogue test rule for a chart with no hosted table).
+
 ## 4. Separate Transit and Cadence pages, the Schema and Exceptions pages, the hosting line, and the four deferred components
 
 ### Rule
@@ -393,7 +409,7 @@ Checklist, in three groups.
 | `judge_retime_interval()` gives FAIL, PASS and INDETERMINATE on planted arrays; INDETERMINATE (with a reason) for a missing, non-finite or non-numeric time, for the wrong number of times and for indices that need more runs than exist; the boundaries x(3) = 2000 (not FAIL) and x(9) = 2000 (PASS) | a stand-in returning one fixed verdict fails every test that expects another |
 | the interval is x(3), x(9) for 11 runs and x(6), x(16) for 21, and the stated probabilities 0.9346 and 0.9734 are computed by code | a stand-in with the wrong indices or probability |
 | the load guard refuses above 1.0 per core, accepts at 1.0, refuses an unreadable reading; three refusals give INDETERMINATE "machine busy"; the reading is a function argument and the real script has no bypass | a stand-in that always starts |
-| a non-empty `git status --porcelain -- dashboard` after the timing gives INDETERMINATE "source changed during timing" and the same output before the start refuses it | a stand-in that ignores it |
+| a non-empty `git status --porcelain -- dashboard` after the timing gives INDETERMINATE "source changed during timing" and the same output before the start refuses it (attempt 0, REFUSED; the batch is begun and every page INDETERMINATE "source changed before timing"; see the clarification in the clean-tree paragraph) | a stand-in that ignores it |
 | `plans/dashboard_retime_0052.csv` equals the recomputation from the committed `page:*` rows of `plans/run_log.csv` and the attempts file | a stand-in that returns a different table, and a planted changed row |
 | the existing `test-dashboard-timing.R` and `timing.test.mjs` still pass; `check_dashboard_timing_fresh.R` is STALE before the run and FRESH after | n/a (controls) |
 
@@ -473,6 +489,11 @@ Overall (FAIL if any page FAIL, else INDETERMINATE if any page is): INDETERMINAT
 issue 9's 2 s target is about, is PASS: the whole interval for its median (1200 to 1274 ms) lies under 2000 ms; one of its 21 runs
 (the first, 2447 ms) was over the limit; why that run was slow is not known.
 
+**What the verdicts rest on.** The first batch of 11 never ran, because of a defect in the wrapper's load reader (it called a function R
+does not have). The rule was applied literally, so all three verdicts come from 21-load batches (Sector's never started). For those the
+single-stage coverage is the plan's 0.9734 figure (the chance that the interval from x(6) to x(16) holds the true median, under the
+assumptions of section 2); the two-stage bound of 0.0460 was not realised, because the first stage never ran.
+
 **Predictions against outcomes.** Star INDETERMINATE: wrong (PASS, with a median 671 ms lower than on 2026-12-13). Signal PASS:
 right. Sector PASS: not tested (no timing), so neither right nor wrong.
 
@@ -488,11 +509,37 @@ right. Sector PASS: not tested (no timing), so neither right nor wrong.
 - Only the site build was timed; the single-file artifact is not covered.
 
 **Owner decision (nothing is accepted in advance, the target stays 2 s).**
-- Star: no decision is needed for the 2 s target on this timing; item (1) of issue 9 is met for this build ("target met; re-time when
-  `dashboard/` changes", `check_dashboard_timing_fresh.R`). That holds until the next change to the hashed source set merges.
+- Star: the Star page's own verdict is PASS, and no decision about the 2 s target is needed for that page on this timing. Item (1) of
+  issue 9 is NOT recorded as resolved: the outcome table of section 2 gives the record "target met; re-time when `dashboard/` changes"
+  only when EVERY page is PASS, and the overall outcome is INDETERMINATE because of Sector. (Reworded 2026-12-25, review round 2: the
+  first wording applied the all-PASS outcome to a run whose overall outcome is INDETERMINATE.)
 - Sector (final INDETERMINATE: the machine was busy and the rule allowed one repeat, which it spent). The options plan 0008 left open
   are A (a small pure-JavaScript Parquet reader), B (host the light curve as a browser-native binary file) and C (accept a slower cold
   load), with the costs in section 2. None of them addresses what went wrong here (a busy machine, not a slow page). A fourth option
-  is a further Sector timing, which the rule does not allow without the owner. Recommendation, labelled judgement: the further
+  is a further Sector timing: the rule allows no further Sector attempt (its one repeat is spent), and since 2026-12-25 the wrapper
+  refuses one (exit 4), so a further Sector timing is the owner's decision and needs a plan revision first. Recommendation, labelled judgement: the further
   Sector timing, because the data that would settle it is 21 loads (about 1 minute) and the 2026-12-13 median was 1414 ms against
   5000 ms; building A or B for a limit the page met with a margin of three would have no basis.
+
+## Review round 2 and corrections (2026-12-25, after the results)
+
+Four code reviews of the build PR (of its docs revision, tests, code and results commits) were checked against the files; each change
+is dated and the rule of section 2 is not rewritten. What changed:
+
+- **Rule enforcement (code).** The plan fixed "a repeat is allowed once, and only for a page whose first verdict is INDETERMINATE", but
+  the wrapper only checked the shape of its arguments. It now reads the committed attempts file and run log first and refuses, with
+  one DISALLOWED row in the attempts file and exit 4 (nothing timed), a repeat unless that page's first verdict is INDETERMINATE and no
+  repeat was begun, and a second first batch. `retime_table()` also marks any batch beyond the allowed ones in a new column `counts`
+  ("yes" or "no: <why>"), so extra runs stay visible and cannot improve the table. A batch is begun when it started or when its
+  attempts gave up. Checked against the recorded run: all six rows of `plans/dashboard_retime_0052.csv` are "yes" (the first batch was
+  refused three times for the reader defect and counted as "machine busy" by the rule; Sector's repeat was refused three times and is
+  spent; Star's and Signal's repeats started), and no recorded row changed; only the `counts` column was added, by code.
+- **Exit codes.** An unexpected error in the wrapper or the table builder prints its message and exits 3; exit 1 now means only a page FAIL
+  (wrapper) or a real difference (`--check`). The wrapper lists a started batch in the attempts file before it writes the recorder rows,
+  so a recorded batch is always listed; a listed batch with no runs in the run log is an INDETERMINATE row, not a missing one.
+- **Tests.** The wrapper and table-builder tests run in a throwaway copy of the project under a timeout, through one helper, and a
+  static check fails if a test starts either script elsewhere. The repeat-boundary test now has arrays where the indices (6, 16) and
+  (3, 9) disagree.
+- **Text.** "Five levels" is "six levels" (the table lists six); the dirty-tree-before-timing case is clarified in section 2; the
+  star-across-sectors design is stated as static markup written at build time; the Results text no longer applies the all-PASS outcome to
+  Star, and says what the verdicts rest on.

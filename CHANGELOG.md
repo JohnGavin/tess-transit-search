@@ -11,6 +11,15 @@
 - `plans/0008-dashboard.md`: a dated revision at its end (tables untouched) saying that Tippy, Mermaid, the nomenclature check and the quality-bit badges are not in the code, and which verdict stands for each. Plan 0049 and issue 85 are untouched.
 - `VERSION` 0.1.31 to 0.1.32 (patch). `README.md` version line and "Project structure" counts edited by hand, because `quarto render README.qmd` fails in the Nix shell with "there is no package called 'usethis'".
 
+### Review fixes (four code reviews of this PR; one line per finding)
+- Load reader (review 18419, #1): confirmed already fixed at 485ae9b; the reader is `retime_read_load()` and a test calls it and expects one finite non-negative number. No change.
+- Repeat rule (18419, #2): `scripts/retime_dashboard.R` now reads the committed attempts file and run log first and refuses a repeat unless that page's first verdict is INDETERMINATE and no repeat was begun, and a second first batch: one DISALLOWED row, nothing timed, exit 4. `retime_rule_allows()` is the one home of the rule, and `retime_table()` marks any batch beyond it in a new `counts` column ("yes" or "no: why"). The recorded run is within the rule: all six rows are "yes", no recorded value changed (the only change to `plans/dashboard_retime_0052.csv` is the added column, written by code).
+- Exit codes (18419, #3): an unexpected error in `retime_dashboard.R` or `build_retime_table.R` prints its message and exits 3; 1 stays for a judged FAIL or a real `--check` difference. The wrapper lists a started batch in the attempts file before it writes the recorder rows, and a listed batch with no runs in the run log is an INDETERMINATE row.
+- Wrapper tests (18418, #3): run in a throwaway copy of the project (no harness, no recorder, no git) under a timeout, through `run_retime_script()`; a static check fails if a test starts either script elsewhere.
+- Index test (18418, #2): arrays where (6, 16) and (3, 9) disagree; the x(6) boundary case is its own test.
+- README counts (18418, #1; 18417, #1): confirmed to match `git ls-files` at the head and `test-readme-structure.R` passes; no tracked file was added or removed by these fixes, so no change.
+- Plan 0052 (18417 #2, #4, #5; 18421 #1): "six levels"; the dirty-tree-before-timing case clarified (dated, a case that did not occur in the run); the star-across-sectors design stated as static markup written at build time; the Results text no longer applies the all-PASS outcome to Star (item 1 of issue 9 is not recorded as resolved while Sector is INDETERMINATE) and says what the verdicts rest on.
+
 ### Known Limitations
 - The Sector page has no timing under the new rule (INDETERMINATE, machine busy); the owner decides whether to allow a further Sector timing (plan 0052, "Results"). The recorded 2026-12-13 median (1414 ms, 3 runs) is a record, not a verdict.
 - The 11-load first batch was never measured, so the two-stage error bound was not used as designed; the 21-load interval (probability 0.9734) is the whole verdict, for the median load in that minute on this laptop and network (runs are back to back, so independence is an assumption).
