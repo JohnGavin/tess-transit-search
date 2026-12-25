@@ -19,14 +19,17 @@ RETIME_BATCHES <- list(
   # order statistics of the repeat. It runs only when a committed allowance row names its page (retime_rule_allows()).
   further = list(n = 21L, lo = 6L, hi = 16L)
 )
-RETIME_ALLOWANCE_COLUMNS <- c("page", "kind", "date", "authority")
+# source_hash: the build (the hash of the dashboard sources) the allowance was given for; an allowance counts only at that build
+RETIME_ALLOWANCE_COLUMNS <- c("page", "kind", "date", "authority", "source_hash")
 RETIME_FURTHER_COUNTS <- "yes: owner-allowed further attempt"
 RETIME_UNCOUNTED_DECISIONS <- c("DISALLOWED", "SOURCE_MOVED")   # attempts-file rows that are requests refused before any attempt, not batches
 RETIME_LOAD_MAX_PER_CORE <- 1.0   # judgement (plan 0052): refuse to start when the 1-minute load average per core is above this
 RETIME_MAX_ATTEMPTS <- 3L         # attempts to start one batch
 RETIME_WAIT_SECONDS <- 60         # between attempts
+# source_hash: the build (the hash of the dashboard sources) the invocation started on, "" when it could not be read. The nine rows of
+# 2026-12-25 predate the column; retime_migrate_attempts() derives theirs.
 RETIME_ATTEMPT_COLUMNS <- c("utc", "kind", "pages", "attempt", "load1", "cores", "per_core", "decision", "reason", "batch",
-                            "load_after", "tree_after")
+                            "load_after", "tree_after", "source_hash")
 RETIME_TABLE_COLUMNS <- c("utc", "kind", "batch", "page", "n", "limit_ms", "lo_index", "hi_index", "interval_probability",
                           "times_ms", "x_lo_ms", "median_ms", "x_hi_ms", "slowest_ms", "n_over_limit", "interval_verdict",
                           "reason", "median_verdict", "source_hash", "load_before", "load_after", "cores", "tree_after", "counts")
@@ -209,18 +212,38 @@ retime_limits <- function(root = getwd()) {
 # `prior` holds the batches that already count (columns kind, page, interval_verdict). A batch is BEGUN when it started or when its
 # attempts gave up (a refused start is spent too: the rule counts three refusals as the page's INDETERMINATE verdict). This is the one
 # home of the rule: the wrapper asks it before any guard and retime_table() asks it to mark each batch as counting or not.
-retime_rule_allows <- function(kind, page, prior, allowances = NULL) {
+#
+# `build` (plan 0052, "Re-time of all three pages on the current build", 2026-12-25) is the hash of the dashboard sources the request is
+# for: only the batches of THAT build count (`prior` then needs a source_hash column), so a first batch at a new build is allowed although
+# an older build has one, and a second first batch at the same build is still refused. A batch whose build is unknown ("") counts at every
+# build: it can only spend an attempt, never grant one. With `build = NULL` nothing is scoped (the rule as written in section 2).
+retime_build_known <- function(x) is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
+
+retime_rule_allows <- function(kind, page, prior, allowances = NULL, build = NULL) {
   if (!is.character(kind) || length(kind) != 1L || !kind %in% names(RETIME_BATCHES)) {
     cli::cli_abort(c("x" = "The batch {.arg kind} must be one of {.val {names(RETIME_BATCHES)}}."))
   }
   no <- function(why) list(allowed = FALSE, reason = why)
+  if (!is.null(build)) {
+    if (!retime_build_known(build)) {
+      cli::cli_abort(c("x" = "The {.arg build} must be one source hash (a non-empty string), or NULL for no scoping."))
+    }
+    if (!"source_hash" %in% names(prior)) {
+      cli::cli_abort(c("x" = "To judge one build the batches in {.arg prior} need a {.val source_hash} column."))
+    }
+    prior <- prior[is.na(prior$source_hash) | prior$source_hash %in% c(build, ""), , drop = FALSE]
+  }
   mine <- prior[prior$page %in% page, , drop = FALSE]
   if (identical(kind, "further")) {
     # The owner's allowance is data: one committed row per page. A row for another page or kind allows nothing here, and the same row
-    # twice is still one allowance, so the batch is allowed once however many rows say so.
+    # twice is still one allowance, so the batch is allowed once however many rows say so. It counts only at the build it was given for.
     a <- retime_check_allowances(allowances)
-    if (!any(a$page %in% page & a$kind == "further")) {
+    named <- a$page %in% page & a$kind %in% "further"
+    if (!any(named)) {
       return(no("there is no owner allowance in the committed allowance file for a further batch of this page"))
+    }
+    if (!is.null(build) && !any(named & a$source_hash %in% build)) {
+      return(no("the owner allowance for a further batch of this page was given for another build, and grants nothing on this one"))
     }
     if (any(mine$kind == "further")) {
       return(no("the one further batch of this page was already begun"))
@@ -282,16 +305,64 @@ retime_empty_attempts <- function() {
 # One row per attempt for the committed attempts file (all text, so it reads back exactly). `attempts` is the data frame
 # retime_start_decision() returns (or one row built for a refusal before any attempt); `batch`, `load_after` and `tree_after` are
 # filled on the START row only.
-retime_attempt_rows <- function(kind, pages, attempts, utc, batch = "", load_after = NA_real_, tree_after = "") {
+retime_attempt_rows <- function(kind, pages, attempts, utc, batch = "", load_after = NA_real_, tree_after = "", source_hash = "") {
   num <- function(x) ifelse(is.na(x), "", as.character(round(x, 2)))
   start <- attempts$decision == "START"
+  build <- if (retime_build_known(source_hash)) source_hash else ""   # a hash that could not be read is an empty string, never a guess
   data.frame(
     utc = utc, kind = kind, pages = paste(pages, collapse = ";"), attempt = as.character(attempts$attempt),
     load1 = num(attempts$load1), cores = num(attempts$cores), per_core = num(attempts$per_core),
     decision = attempts$decision, reason = attempts$reason,
     batch = ifelse(start, batch, ""), load_after = ifelse(start, num(load_after), ""),
-    tree_after = ifelse(start, tree_after, ""), stringsAsFactors = FALSE
+    tree_after = ifelse(start, tree_after, ""), source_hash = build, stringsAsFactors = FALSE
   )[, RETIME_ATTEMPT_COLUMNS]
+}
+
+# The attempts file from before the source_hash column (the nine rows of 2026-12-25), given the column by code. Their other values are
+# never edited. A batch that ran takes the hash its run-log rows carry (more than one joined with ";"); a row that timed nothing (a refused
+# attempt) takes the hash of the NEXT row in file order that has one, and failing that the one before; with none anywhere it stays "".
+# A row that already has a hash keeps it. This is the one rule; it is used once on the committed file and again by
+# retime_append_attempts() for a file that still lacks the column.
+retime_migrate_attempts <- function(attempts, run_log) {
+  if (!"source_hash" %in% names(attempts)) {
+    attempts$source_hash <- rep("", nrow(attempts))
+  }
+  attempts$source_hash[is.na(attempts$source_hash)] <- ""
+  rows_log <- run_log[run_log$stage %in% "dashboard" & startsWith(as.character(run_log$step), "page:"), , drop = FALSE]
+  rows_log$batch <- retime_batch_label(as.character(rows_log$run))
+  own <- vapply(seq_len(nrow(attempts)), function(i) {
+    if (nzchar(attempts$source_hash[i])) {
+      return(attempts$source_hash[i])
+    }
+    b <- attempts$batch[i]
+    if (is.na(b) || !nzchar(b)) {
+      return("")
+    }
+    h <- as.character(rows_log$source_hash[rows_log$batch == b])
+    paste(unique(h[!is.na(h) & nzchar(h)]), collapse = ";")
+  }, character(1))
+  derived <- own
+  for (i in which(!nzchar(own))) {
+    after <- which(seq_along(own) > i & nzchar(own))
+    before <- which(seq_along(own) < i & nzchar(own))
+    derived[i] <- if (length(after) > 0L) own[after[1L]] else if (length(before) > 0L) own[before[length(before)]] else ""
+  }
+  attempts$source_hash <- derived
+  attempts[, RETIME_ATTEMPT_COLUMNS, drop = FALSE]
+}
+
+# Append rows to the attempts file. A file from before the source_hash column is first rewritten with the column (retime_migrate_attempts);
+# a file that has it is appended to as it is, so an empty hash (one that could not be read) stays empty. No file: created with its header.
+retime_append_attempts <- function(path, rows, run_log) {
+  if (file.exists(path)) {
+    old <- retime_read_attempts(path)
+    if (!"source_hash" %in% names(old)) {
+      utils::write.table(retime_migrate_attempts(old, run_log), path, sep = ",", row.names = FALSE, col.names = TRUE, quote = TRUE,
+                         qmethod = "double", na = "")
+    }
+  }
+  utils::write.table(rows, path, sep = ",", row.names = FALSE, col.names = !file.exists(path), append = file.exists(path),
+                     quote = TRUE, qmethod = "double", na = "")
 }
 
 retime_batch_label <- function(run) sub("-r[0-9]+$", "", run)
@@ -302,14 +373,24 @@ retime_batch_label <- function(run) sub("-r[0-9]+$", "", run)
 # attempts file and never enter. A DISALLOWED row (a request the rule refused) is not a batch and gives no row. The last column,
 # counts, says whether the batch is one the rule allows ("yes"; "yes: owner-allowed further attempt" for the one further batch a
 # committed allowance row permits) or one beyond it ("no: <why>", still listed with its own times).
+#
+# The build of every batch is its source_hash column: the hash its run-log rows carry, else the one its invocation recorded in the attempts
+# file (a batch that timed nothing has only the latter). The build of the TABLE is the build of its newest batch (the last row with a hash);
+# a batch of any other build is still listed with its own times and verdict, and its counts is "no: earlier build". The rule of section 2
+# is asked afresh for each build (retime_rule_allows(build =)), so a round at a new build is not limited by what an older build spent. A
+# batch whose build is unknown ("") is read as of the current build, so it can only spend an attempt.
 retime_table <- function(run_log, attempts, limits, allowances = NULL) {
   allowances <- retime_check_allowances(allowances)
+  if (!"source_hash" %in% names(attempts)) {
+    attempts$source_hash <- rep("", nrow(attempts))   # a file from before the column: the build is unknown
+  }
+  attempts$source_hash[is.na(attempts$source_hash)] <- ""
   fmt <- function(x) ifelse(is.na(x), "", format(x, trim = TRUE, scientific = FALSE))
-  empty <- function(utc, kind, batch, page, reason, tree_after = "", load_before = "", cores = "", load_after = "") {
+  empty <- function(utc, kind, batch, page, reason, tree_after = "", load_before = "", cores = "", load_after = "", source_hash = "") {
     c(utc = utc, kind = kind, batch = batch, page = page, n = "0", limit_ms = "", lo_index = "", hi_index = "",
       interval_probability = "", times_ms = "", x_lo_ms = "", median_ms = "", x_hi_ms = "", slowest_ms = "",
       n_over_limit = "", interval_verdict = "INDETERMINATE", reason = reason, median_verdict = "INDETERMINATE",
-      source_hash = "", load_before = load_before, load_after = load_after, cores = cores, tree_after = tree_after)
+      source_hash = source_hash, load_before = load_before, load_after = load_after, cores = cores, tree_after = tree_after)
   }
   limit_of <- function(page) {
     if (!page %in% names(limits) || !is.finite(limits[[page]])) {
@@ -333,7 +414,7 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
       if (final) {
         why <- if (a$attempt == "0") "source changed before timing" else "machine busy"
         for (p in pages) {
-          rows[[length(rows) + 1L]] <- empty(a$utc, a$kind, "", p, why, load_before = a$load1, cores = a$cores)
+          rows[[length(rows) + 1L]] <- empty(a$utc, a$kind, "", p, why, load_before = a$load1, cores = a$cores, source_hash = a$source_hash)
         }
       }
       next
@@ -341,7 +422,8 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
     if (!nzchar(a$batch)) {
       for (p in pages) {
         rows[[length(rows) + 1L]] <- empty(a$utc, a$kind, "", p, "no timing was produced by the harness",
-                                           tree_after = a$tree_after, load_before = a$load1, cores = a$cores, load_after = a$load_after)
+                                           tree_after = a$tree_after, load_before = a$load1, cores = a$cores, load_after = a$load_after,
+                                           source_hash = a$source_hash)
       }
       next
     }
@@ -350,7 +432,8 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
       d <- in_batch[in_batch$step == paste0("page:", p), , drop = FALSE]
       if (nrow(d) == 0L) {
         rows[[length(rows) + 1L]] <- empty(a$utc, a$kind, a$batch, p, "the batch is listed but its runs are not in the run log",
-                                           tree_after = a$tree_after, load_before = a$load1, cores = a$cores, load_after = a$load_after)
+                                           tree_after = a$tree_after, load_before = a$load1, cores = a$cores, load_after = a$load_after,
+                                           source_hash = a$source_hash)
         next
       }
       d <- d[order(as.integer(sub("^.*-r", "", d$run))), , drop = FALSE]
@@ -360,6 +443,8 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
       v <- retime_page_verdict(a$kind, times, lim, a$tree_after)
       good <- times[is.finite(times)]
       shown <- sort(times, na.last = TRUE)
+      hashes <- as.character(d$source_hash)
+      hashes <- unique(hashes[!is.na(hashes) & nzchar(hashes)])
       rows[[length(rows) + 1L]] <- c(
         utc = a$utc, kind = a$kind, batch = a$batch, page = p, n = as.character(length(times)), limit_ms = fmt(lim),
         lo_index = as.character(spec$lo), hi_index = as.character(spec$hi),
@@ -369,7 +454,7 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
         x_hi_ms = fmt(v$x_hi), slowest_ms = if (length(good) > 0L) fmt(max(good)) else "",
         n_over_limit = as.character(sum(good > lim)), interval_verdict = v$verdict, reason = v$reason,
         median_verdict = retime_median_verdict(times, lim),
-        source_hash = paste(unique(stats::na.omit(as.character(d$source_hash))), collapse = ";"),
+        source_hash = if (length(hashes) > 0L) paste(hashes, collapse = ";") else a$source_hash,
         load_before = a$load1, load_after = a$load_after, cores = a$cores, tree_after = a$tree_after
       )
     }
@@ -383,10 +468,16 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
   rownames(out) <- NULL
   # In file order, each batch is asked of the rule against the batches that already count: one beyond what the rule allows stays in
   # the table with its own times, marked "no: <why>", so the table cannot be improved by an extra run.
-  keys <- c("kind", "page", "interval_verdict")
+  keys <- c("kind", "page", "interval_verdict", "source_hash")
   counting <- out[0L, keys]
+  known <- out$source_hash[nzchar(out$source_hash)]
+  current <- if (length(known) > 0L) known[[length(known)]] else ""   # the build of the newest batch
   out$counts <- vapply(seq_len(nrow(out)), function(i) {
-    r <- retime_rule_allows(out$kind[i], out$page[i], counting, allowances)
+    h <- out$source_hash[i]
+    if (nzchar(h) && nzchar(current) && !identical(h, current)) {
+      return("no: earlier build")
+    }
+    r <- retime_rule_allows(out$kind[i], out$page[i], counting, allowances, build = if (nzchar(h)) h else NULL)
     if (r$allowed) {
       counting <<- rbind(counting, out[i, keys])
       if (identical(out$kind[i], "further")) RETIME_FURTHER_COUNTS else "yes"
@@ -401,9 +492,21 @@ retime_table <- function(run_log, attempts, limits, allowances = NULL) {
 # further batch, once begun, decides its page, and a batch that does not count never improves a page. EVERY page of RETIME_PAGES gets
 # a row: one with no counting batch is INDETERMINATE (kind ""), so an empty table gives three INDETERMINATE rows. source_hash is the
 # source hash of that batch's runs ("" when there is none; the table joins two hashes of one batch with ";").
-retime_final_verdicts <- function(table) {
+#
+# It reports on ONE build (plan 0052, 2026-12-25): `build` if given, else the build of the newest counting batch (the table's own current
+# build). Only counting batches of that build take part; a batch of an earlier build is marked "no: earlier build" in counts and never
+# does, and a build with nothing counting gives INDETERMINATE rows with no hash. A counting batch whose build is unknown ("") takes part
+# at every build and keeps its empty hash, so the overall outcome says that no hash is recorded for it.
+retime_final_verdicts <- function(table, build = NULL) {
+  yes <- table[startsWith(table$counts, "yes"), , drop = FALSE]
+  if (is.null(build)) {
+    known <- as.character(yes$source_hash[!is.na(yes$source_hash) & nzchar(yes$source_hash)])
+    build <- if (length(known) > 0L) known[[length(known)]] else ""
+  }
+  in_build <- if (nzchar(build)) is.na(yes$source_hash) | yes$source_hash %in% c(build, "") else rep(TRUE, nrow(yes))
+  yes <- yes[in_build, , drop = FALSE]
   rows <- lapply(RETIME_PAGES, function(p) {
-    d <- table[table$page == p & startsWith(table$counts, "yes"), , drop = FALSE]
+    d <- yes[yes$page == p, , drop = FALSE]
     if (nrow(d) == 0L) {
       data.frame(page = p, kind = "", verdict = "INDETERMINATE", source_hash = "", stringsAsFactors = FALSE)
     } else {
@@ -439,7 +542,8 @@ retime_overall_outcome <- function(final) {
 # timed on (`table` is the recomputed result table, `current_hash` is dashboard_source_hash()). With no hash recorded for any other page
 # there is no build to mix with, so the answer is yes. A current hash that cannot be read, or other pages on two builds already, is no.
 retime_same_build <- function(page, table, current_hash) {
-  fv <- retime_final_verdicts(table)
+  # only batches that timed something pin a build: a refused start (n = 0) was timed on no sources, though its row records the build it began on
+  fv <- retime_final_verdicts(table[as.character(table$n) != "0", , drop = FALSE])
   others <- fv$source_hash[!fv$page %in% page & !is.na(fv$source_hash) & nzchar(fv$source_hash)]
   if (length(others) == 0L) {
     return(list(same = TRUE, reason = ""))
@@ -454,6 +558,30 @@ retime_same_build <- function(page, table, current_hash) {
   short <- function(x) substr(x, 1L, 12L)
   list(same = FALSE, reason = sprintf("the dashboard sources are not the sources the other pages were timed on (they were timed at %s; now %s)",
                                       paste(short(unique(others)), collapse = " and "), short(current_hash)))
+}
+
+# The wrapper's first question, before any guard and before any attempt row: is this request allowed by the rule, for the build the
+# dashboard sources are at now? `table` is the recomputed result table, `build` is dashboard_source_hash() (NA when it cannot be read).
+# code 0: allowed. code 4 (DISALLOWED): refused by the rule, which counts only this build's batches, and a further batch only on the build
+# its allowance was given for. code 5 (SOURCE_MOVED): a further batch whose current sources cannot be shown to be those the other pages'
+# final verdicts were timed on. Both refusals time nothing and spend nothing. An unreadable build is not scoped (the rule as written in
+# section 2 applies, which refuses more, never less) and the further-batch check then refuses unless no other page has a recorded build.
+retime_request_check <- function(kind, pages, table, allowances, build) {
+  known <- retime_build_known(build)
+  counting <- table[startsWith(table$counts, "yes"), , drop = FALSE]
+  asked <- lapply(pages, function(p) retime_rule_allows(kind, p, counting, allowances, build = if (known) build else NULL))
+  allowed <- vapply(asked, function(r) r$allowed, logical(1))
+  if (!all(allowed)) {
+    why <- paste(sprintf("%s: %s", pages[!allowed], vapply(asked[!allowed], function(r) r$reason, character(1))), collapse = "; ")
+    return(list(code = 4L, decision = "DISALLOWED", reason = why))
+  }
+  if (identical(kind, "further")) {
+    same <- retime_same_build(pages, table, build)
+    if (!same$same) {
+      return(list(code = 5L, decision = "SOURCE_MOVED", reason = same$reason))
+    }
+  }
+  list(code = 0L, decision = "", reason = "")
 }
 
 # One reading of the load for the person deciding WHEN to start the one further batch (plan 0052): the same guard as the wrapper's, applied

@@ -14,9 +14,13 @@
 # foreground. The batch size, the order statistics, the load threshold (1.0 per core), the 3 attempts and the 60 s wait are
 # fixed in R/dashboard_retime.R: there is no option and no environment variable that changes or skips a guard.
 #
+# A round is one build (plan 0052, "Re-time of all three pages on the current build", 2026-12-25): the rule counts only the batches
+# of the dashboard sources' current hash, which every row of the attempts file records in its source_hash column, and an allowance
+# counts only at the build it was given for.
+#
 # Steps: (0) the rule: read the committed attempts file and run log and refuse a request the rule does not allow (a repeat unless
 # that page's first verdict is INDETERMINATE and no repeat was begun, a second first batch, a further batch without its row in the
-# allowance file): nothing is timed, one DISALLOWED row is logged, exit 4; (0b) a further batch is timed only on the dashboard sources the
+# allowance file for this build): nothing is timed, one DISALLOWED row is logged, exit 4; (0b) a further batch is timed only on the dashboard sources the
 # other pages' final verdicts were timed on (their source hash): if the hash differs or cannot be read, nothing is timed, one SOURCE_MOVED
 # row is logged (it is no batch and spends no attempt), exit 5; (1) `git status --porcelain -- dashboard` must print nothing, else refuse (INDETERMINATE, nothing timed); (2) read
 # the 1-minute load average and the core count; refuse above 1.0 per core, up to 3 attempts 60 s apart, then give up with "machine
@@ -75,10 +79,10 @@ main <- function() {
   # The owner's allowance for one further batch is a committed, dated row, read here and nowhere else (an absent file allows nothing).
   allowances <- retime_read_allowances(file.path("plans", "dashboard_retime_0052_allowances.csv"))
   now_utc <- function() format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-  append_attempts <- function(rows) {
-    utils::write.table(rows, attempts_csv, sep = ",", row.names = FALSE, col.names = !file.exists(attempts_csv), append = file.exists(attempts_csv),
-                       quote = TRUE, qmethod = "double", na = "")
-  }
+  # The build: the hash of the dashboard sources as they are now, read once. Every row this invocation writes carries it ("" when it
+  # cannot be read). The rule counts only this build's batches (plan 0052, "Re-time of all three pages on the current build").
+  build <- dashboard_source_hash(root)
+  append_attempts <- function(rows) retime_append_attempts(attempts_csv, rows, read_run_log(CONFIG$run_log_csv))
   spec <- RETIME_BATCHES[[kind]]
   pages <- if (kind == "first") RETIME_PAGES else page
   limits <- retime_limits(root)
@@ -93,38 +97,27 @@ main <- function() {
     verdicts <- mine$interval_verdict
     status <- if (length(verdicts) == 0L) 3L else if (any(verdicts == "FAIL")) 1L else if (all(verdicts == "PASS")) 0L else 3L
     cat(sprintf("overall: %s\n", c("PASS", "FAIL", "", "INDETERMINATE")[status + 1L]))
-    if (identical(kind, "further")) {   # the three pages together, at one build only
-      cat(sprintf("all three pages: %s\n", retime_overall_outcome(retime_final_verdicts(tab))))
-    }
+    # the three pages together, at one build only (the build of the newest batch of the table)
+    cat(sprintf("all three pages: %s\n", retime_overall_outcome(retime_final_verdicts(tab))))
     quit(status = status)
   }
 
-  # (0) the rule, asked before any guard: the batches that already count come from the committed files, recomputed
+  # (0) the rule, asked before any guard: the batches that already count come from the committed files, recomputed, and only those of
+  # THIS build count. (0b) a further batch is timed only on the sources the other pages' verdicts were timed on. Both are asked before
+  # any attempt row is written (a refused request logs one row, is no batch and spends nothing).
   prior <- if (file.exists(attempts_csv)) retime_read_attempts(attempts_csv) else retime_empty_attempts()
   before_table <- retime_table(read_run_log(CONFIG$run_log_csv), prior, limits, allowances)
-  counting <- before_table[startsWith(before_table$counts, "yes"), , drop = FALSE]
-  asked <- lapply(pages, function(p) retime_rule_allows(kind, p, counting, allowances))
-  not_allowed <- !vapply(asked, function(r) r$allowed, logical(1))
-  if (any(not_allowed)) {
-    why <- paste(sprintf("%s: %s", pages[not_allowed], vapply(asked[not_allowed], function(r) r$reason, character(1))), collapse = "; ")
-    cat(sprintf("NOT ALLOWED by the rule of plan 0052 (%s): %s; nothing was timed\n", kind, why))
-    disallowed <- data.frame(attempt = 0L, load1 = NA_real_, cores = NA_real_, per_core = NA_real_, decision = "DISALLOWED",
-                             reason = why, stringsAsFactors = FALSE)
-    append_attempts(retime_attempt_rows(kind, pages, disallowed, utc))
-    quit(status = 4)
+  req <- retime_request_check(kind, pages, before_table, allowances, build)
+  if (identical(req$code, 4L)) {
+    cat(sprintf("NOT ALLOWED by the rule of plan 0052 (%s): %s; nothing was timed\n", kind, req$reason))
+  } else if (identical(req$code, 5L)) {
+    cat(sprintf("REFUSED (further): %s; nothing was timed and the allowance is unspent\n", req$reason))
   }
-
-  # (0b) a further batch counts with the other pages' verdicts only on the same dashboard sources: compared BEFORE any attempt row is
-  # written, so a request on moved sources spends nothing
-  if (identical(kind, "further")) {
-    same <- retime_same_build(page, before_table, dashboard_source_hash(root))
-    if (!same$same) {
-      cat(sprintf("REFUSED (further): %s; nothing was timed and the allowance is unspent\n", same$reason))
-      moved <- data.frame(attempt = 0L, load1 = NA_real_, cores = NA_real_, per_core = NA_real_, decision = "SOURCE_MOVED",
-                          reason = same$reason, stringsAsFactors = FALSE)
-      append_attempts(retime_attempt_rows(kind, pages, moved, utc))
-      quit(status = 5)
-    }
+  if (req$code != 0L) {
+    refused <- data.frame(attempt = 0L, load1 = NA_real_, cores = NA_real_, per_core = NA_real_, decision = req$decision,
+                          reason = req$reason, stringsAsFactors = FALSE)
+    append_attempts(retime_attempt_rows(kind, pages, refused, utc, source_hash = build))
+    quit(status = req$code)
   }
 
   # (1) a clean tree before the first load
@@ -133,7 +126,7 @@ main <- function() {
     cat(sprintf("REFUSED: the dashboard tree is %s before timing (git status --porcelain -- dashboard); nothing was timed\n", before))
     refusal <- data.frame(attempt = 0L, load1 = NA_real_, cores = NA_real_, per_core = NA_real_, decision = "REFUSED",
                           reason = "the dashboard tree was not clean before timing", stringsAsFactors = FALSE)
-    append_attempts(retime_attempt_rows(kind, pages, refusal, utc))
+    append_attempts(retime_attempt_rows(kind, pages, refusal, utc, source_hash = build))
     finish()
   }
 
@@ -144,7 +137,7 @@ main <- function() {
   )
   if (!decision$start) {
     cat(sprintf("REFUSED: %s after %d attempts; nothing was timed\n", decision$outcome, nrow(decision$attempts)))
-    append_attempts(retime_attempt_rows(kind, pages, decision$attempts, utc))
+    append_attempts(retime_attempt_rows(kind, pages, decision$attempts, utc, source_hash = build))
     finish()
   }
   cat(sprintf("PROGRESS: starting %s batch, %d cold loads of %s (load %.2f on %d cores)\n", kind, spec$n, paste(pages, collapse = ", "),
@@ -174,7 +167,8 @@ main <- function() {
   if (!is.null(res)) {
     batch <- retime_batch_label(sprintf("dashboard-timing-%s-r1", gsub("[-:]", "", res$started_utc)))
   }
-  append_attempts(retime_attempt_rows(kind, pages, decision$attempts, utc, batch = batch, load_after = load_after, tree_after = tree_after))
+  append_attempts(retime_attempt_rows(kind, pages, decision$attempts, utc, batch = batch, load_after = load_after, tree_after = tree_after,
+                                      source_hash = build))
 
   # (6) record the runs, then one extra row for the timing invocation
   if (!is.null(res)) {
