@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-26 (the one-detector gate of the whole-sector run is FAIL; refs GitHub #85)
+
+### Completed
+- The one-detector stage (run 51820618795, 110 jobs, all successful) is recorded in `plans/sector_one_detector_gate.csv`, `plans/sector_one_detector_jobs.csv` and seven rows of `plans/run_log.csv`, by `scripts/record_sector_gate.R`; `--check` finds the tables equal to a recomputation.
+- Gate FAIL on two rules: start-up time (the wait for the cap of 10 jobs counts, as the plan words it; owner decision 2026-12-26) and size (the whole sector projects to 173.4 GB against 100 GB). The other rules PASS.
+- Found while recording: the sector jobs keep only counts of their transit searches. The per-star search rows and status rows are not saved anywhere, and no gate rule noticed. The light curves are hosted, so the searches can be run again from them.
+- `plans/0049-sector-scale.md`: dated results section with three proposed changes for the owner. The one-camera stage does not start until they are decided. No code changed.
+- `VERSION` 0.1.38 to 0.1.39 (patch); `README.md` version line and file count edited by hand.
+
 ## 2026-12-25 (all three dashboard pages met their load-time limits on the current build; refs GitHub #9)
 
 ### Completed

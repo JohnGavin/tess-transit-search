@@ -966,3 +966,47 @@ equal is 0, different 1, unreadable 3, with a few reads a few seconds apart (`CO
 **What is not yet shown.** The workflow was parsed and evaluated by tests, never run: that a skipped `preflight` skips `shard` is also stated
 by an explicit `if` on `shard`, because it is not known from a run whether a skipped `needs` alone is enough for a job whose matrix reads the
 skipped job's outputs. The first real dispatch of the card is the test of the upload path.
+
+## Results: the one-detector gate is FAIL (2026-12-26)
+
+Recorded by `scripts/record_sector_gate.R` from the job records and logs of GitHub Actions run 51820618795, in
+`plans/sector_one_detector_gate.csv` (one row per rule) and `plans/sector_one_detector_jobs.csv` (one row per job). `--check` recomputes
+both from the saved logs and they are equal. All 110 jobs finished and every shard was hosted and read back.
+
+**Owner decision before the read (2026-12-26).** The session had suggested judging item 7 without the wait for the cap. The owner wrote
+"queue wait counts as start-up time", so item 7 stays as written. The suggestion was also not open: item 7 allows a change only before
+step 0's read of the pilot's timings, which was made on 2026-12-24.
+
+| Rule | Outcome | What was measured |
+|---|---|---|
+| Archive refusals (item 6), commits (item 4), memory, completeness, search errors, logs | PASS | no refused request, no failed upload, no search error |
+| Job time (item 8, at most 1.25 times the pilot) | PASS | 1.02 times |
+| Start-up at most 10 % of the job (item 7) | FAIL | median start-up 7,341 s against a median job of 1,343 s |
+| Size of the whole sector (item 4, at most 100 GB) | FAIL | projected 173.4 GB, including the 5.6 GB already hosted |
+
+**Item 7 fails because of the cap, as this plan said it could** ("What is written before the results", above). With 110 jobs and 10 at once,
+the later jobs wait for the earlier ones. Restoring the cache and building the shell alone took a median of 53 s, 3.9 % of the job. That is
+reported, not judged, and does not turn the FAIL into a PASS.
+
+**The size FAIL is a real one.** This detector needs 266,801 bytes a star, above the 85,125 to 242,723 range of the two earlier detectors,
+so the prediction about bytes per star is likely to miss too; it is settled at the one-camera stage. The public file listing of the dataset, read on 2026-12-26 (names and
+sizes; its total equals the recorded bytes), splits the bytes as: full cadences 39.9 %, per-star file 38.8 %, 10-minute averages 15.7 %,
+30-minute averages 5.6 %. By the gate's own projection, leaving out one of the two large layers for the stars still to run is not enough (109 or 111 GB);
+leaving out both is (47 GB). These figures are for the decision; a rule will be judged only on numbers computed by committed code.
+
+**Found while recording: the run does not keep its search results.** Each job searches its stars and reports only how many searches succeeded
+and how long they took. The per-star search rows, and the per-star status rows of the fetch (the manifest), are neither uploaded nor
+saved with the run. The rest-of-sector gate and step 5 of this plan need both. No gate rule of the one-detector stage looks for them, so
+the PASS on "search errors" says that the searches ran, not that their results exist. The hosted light curves of this stage are complete, so its
+searches can be run again from them, without the archive.
+
+**What follows.** The gate is FAIL, so the one-camera stage does not start. By this plan it needs a recorded owner GO that names the
+failing readings. Proposed, for the owner to accept or change:
+
+1. Host each shard's search rows and status rows, and add a gate rule at every stage, in the terms of the rest-of-sector gate: every star has exactly
+   one status row, and every usable star has a hosted search row or a recorded search error. A shard with all its status rows and no search row
+   reads FAIL. Run the one-detector searches again from the hosted light curves to fill the gap. The status row of a star with no hosted
+   light curve cannot be rebuilt that way, because the reason it has none was not kept; those few stars need a new fetch.
+2. For the stars still to run, host the two averaged layers only (item 9, option (c)). The full cadences can be fetched again from the
+   archive. The first detector stays hosted in full.
+3. Put several shards in one job (item 2) and start at most 10 jobs in one dispatch, so that no job waits for the cap and item 7 can be met as written.
