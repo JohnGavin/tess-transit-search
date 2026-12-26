@@ -1003,8 +1003,10 @@ searches can be run again from them, without the archive.
 **What follows.** The gate is FAIL, so the one-camera stage does not start. By this plan it needs a recorded owner GO that names the
 failing readings. Proposed, for the owner to accept or change:
 
-1. Host each shard's search rows and status rows, and add a gate rule that every usable star has one or the other. Run the one-detector searches again
-   from the hosted light curves to fill the gap.
+1. Host each shard's search rows and status rows, and add a gate rule at every stage, in the terms of the rest-of-sector gate: every star has exactly
+   one status row, and every usable star has a hosted search row or a recorded search error. A shard with all its status rows and no search row
+   reads FAIL. Run the one-detector searches again from the hosted light curves to fill the gap. The status row of a star with no hosted
+   light curve cannot be rebuilt that way, because the reason it has none was not kept; those few stars need a new fetch.
 2. For the stars still to run, host the two averaged layers only (item 9, option (c)). The full cadences can be fetched again from the
    archive. The first detector stays hosted in full.
 3. Put several shards in one job (item 2) and start at most 10 jobs in one dispatch, so that no job waits for the cap and item 7 can be met as written.
