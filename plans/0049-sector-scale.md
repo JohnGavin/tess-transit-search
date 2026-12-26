@@ -1,25 +1,25 @@
 # Plan 0049: run the search over a whole sector (GitHub #85)
 
-- **What:** search all 628,730 stars of one strip of sky (Sector 98 of the TESS space telescope) for the small repeating dips in brightness that a planet makes when it crosses its star. The work runs on GitHub's computers, not on a laptop.
-- **Status, 2026-12-26:** the first of three stages ran without errors but failed its check, so the second stage has not started.
-- **Failure 1, waiting:** half of the jobs waited 7,341 seconds or more to start, nearly all of it in the queue, because only 10 may run at once. The work itself took about 1,343 seconds a job. The limit is a start-up of 10 % of the job.
-- **Failure 2, size:** the whole sector would take 173 GB of storage. The limit is 100 GB.
-- **Also found:** the jobs saved the light curves (each star's brightness over time) but only counts of the search results, so the first stage's searches have to be run again.
-- **Decision needed from the owner** ([issue #85](https://github.com/JohnGavin/tess-transit-search/issues/85)): accept the three proposed changes, or say which to change.
+- **What:** search 628,730 stars (Sector 98 of the TESS space telescope) for the repeating dips in brightness that a planet makes when it crosses its star. It runs on GitHub's computers.
+- **Status, 2026-12-26:** stage 1 of 3 ran without errors but failed its check, so stage 2 has not started.
+- **You decide** ([issue #85](https://github.com/JohnGavin/tess-transit-search/issues/85)): accept the three changes below, or say which to alter. Stage 2 also needs your written go-ahead, naming both failures.
+- **Failure 1, waiting:** half of the jobs took 2 hours or more to start, for about 22 minutes of work each. The limit is 10 % of the work time. The cause is the queue: 110 jobs, 10 at a time.
+- **Failure 2, size:** the whole sector would take 173 GB. The limit is 100 GB.
+- **Also found:** the jobs saved each star's brightness over time, but not its search result or fetch status.
 
 **Proposed changes**
 
-1. Save every star's search result and fetch status, add a check that they are there, and run the first stage's searches again.
+1. Save every star's search result and fetch status, and check that they are there. Run the stage 1 searches again, and fetch again the few stars that have no saved data.
 2. For the remaining stars, store only the 10-minute and 30-minute averages: about 47 GB for the whole sector. The full data can be fetched again from the archive.
 3. Give each job several batches of stars and start at most 10 jobs at a time, so that no job queues.
 
 | Stage | Stars it adds | State |
 |---|---|---|
-| One detector (one camera chip) | 27,279 | ran 2026-12-25, check failed |
-| The rest of that camera | 108,681 | on hold |
-| The rest of the sector | 492,770 | not started |
+| 1. One detector (one camera chip) | 27,279 | ran 2026-12-25, check failed |
+| 2. The rest of that camera | 108,681 | not started, waits for your decision |
+| 3. The rest of the sector | 492,770 | not started, waits for stage 2 |
 
-The full record is folded below. Its rules were fixed before the run, so their wording is unchanged.
+The full record is folded below; the evidence for this summary is in the last fold. The rules were fixed before the run, so their wording is unchanged.
 
 <details>
 <summary>How and when this plan was written</summary>
@@ -35,7 +35,9 @@ review round 2 (2026-12-24), both made before any stage ran and listed finding b
 </details>
 
 <details>
-<summary>Words used in this plan</summary>
+<summary>Terms used: the words in this plan</summary>
+
+This list replaces three paragraphs that the reviews below call "Terms used".
 
 **The sky and the telescope**
 
@@ -83,6 +85,8 @@ review round 2 (2026-12-24), both made before any stage ran and listed finding b
 - **Matrix:** starts one job per value of a list (here, per shard).
 - **Dispatch:** one manual start of a GitHub Actions workflow run.
 - **Chunk:** the set of at most 256 shards that one dispatch starts.
+- **Stage A, B, C:** the older names of stages 1, 2 and 3 in the table at the top.
+- **Gate:** the check that ends a stage. The next stage starts only on a pass, or on the owner's written go-ahead.
 - **Preflight:** a check run before anything starts.
 - **Concurrent-job number:** how many Actions jobs the account may run at the same time.
 - **Nix:** the package manager that builds this project's R and Python environment.
@@ -887,7 +891,7 @@ It raised one minor finding.
 </details>
 
 <details>
-<summary>Results: the step before the run (2026-12-24)</summary>
+<summary>Results: the checks before the run passed (2026-12-24)</summary>
 
 ## Results
 
