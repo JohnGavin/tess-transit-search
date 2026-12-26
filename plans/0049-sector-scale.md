@@ -1,5 +1,29 @@
 # Plan 0049: run the search over a whole sector (GitHub #85)
 
+- **What:** search 628,730 stars (Sector 98 of the TESS space telescope) for the repeating dips in brightness that a planet makes when it crosses its star. It runs on GitHub's computers.
+- **Status, 2026-12-26:** stage 1 of 3 ran without errors but failed its check, so stage 2 has not started.
+- **You decide** ([issue #85](https://github.com/JohnGavin/tess-transit-search/issues/85)): accept the three changes below, or say which to alter. Stage 2 also needs your written go-ahead, naming both failures.
+- **Failure 1, waiting:** half of the jobs took 2 hours or more to start, for about 22 minutes of work each. The limit is 10 % of the work time. The cause is the queue: 110 jobs, 10 at a time.
+- **Failure 2, size:** the whole sector would take 173 GB. The limit is 100 GB.
+- **Also found:** the jobs saved each star's brightness over time, but not its search result or fetch status.
+
+**Proposed changes**
+
+1. Save every star's search result and fetch status, and check that they are there. Run the stage 1 searches again, and fetch again the few stars that have no saved data.
+2. For the remaining stars, store only the 10-minute and 30-minute averages: about 47 GB for the whole sector. The full data can be fetched again from the archive.
+3. Give each job several batches of stars and start at most 10 jobs at a time, so that no job queues.
+
+| Stage | Stars it adds | State |
+|---|---|---|
+| 1. One detector (one camera chip) | 27,279 | ran 2026-12-25, check failed |
+| 2. The rest of that camera | 108,681 | not started, waits for your decision |
+| 3. The rest of the sector | 492,770 | not started, waits for stage 2 |
+
+The full record is folded below; the evidence for this summary is in the last fold. The rules were fixed before the run, so their wording is unchanged.
+
+<details>
+<summary>How and when this plan was written</summary>
+
 Written 2026-12-23, BEFORE any code, workflow, setting or run for it exists. A plan only: nothing was built, run or
 fetched from MAST or uploaded to Hugging Face to write it, and no star was analysed. Files and rows were read at
 origin/main cf8f3a3 (`VERSION` 0.1.25). Public documentation pages were fetched with `curl` on 2026-12-23; each is cited
@@ -8,39 +32,72 @@ a separate commit, under "Results". The exceptions are the revision after review
 review round 2 (2026-12-24), both made before any stage ran and listed finding by finding in "Review round 1
 (2026-12-23)" and "Review round 2 (2026-12-24)" at the end.
 
-Terms used. TESS is the Transiting Exoplanet Survey Satellite, a space telescope that watches the sky in strips called
-sectors; this project works on Sector 98. A sector is imaged by 4 cameras, each with 4 CCDs (charge-coupled devices, the
-light-sensing chips); one camera-and-CCD pair is a "detector", so a sector has 16 detectors
-(`plans/ccd_slice_selection.csv` has 16 rows). QLP is the Quick-Look Pipeline, the team at MIT (the Massachusetts Institute of Technology) whose light curves (a star's
-brightness against time) we read. MAST is the Mikulski Archive for Space Telescopes, where those files are fetched from.
-A TIC number names a star in the TESS Input Catalog. BLS is box least squares, the search for a repeating flat-bottomed
-dip in a light curve (astropy's implementation, plan 0007). SNR is signal-to-noise ratio. The flipped search runs the
-same search on the light curve turned upside down, so anything it finds is noise; its tail sets the noise cutoff (plan
-0021). A shard is 250 stars processed as one unit (plan 0020). Parquet is a column-oriented file format and DuckDB is the
-query engine that reads it. HF is Hugging Face, where the derived tables are hosted. GitHub Actions is GitHub's job
-runner; a runner is the machine one job runs on; a matrix starts one job per value of a list (here per shard). Nix is the
-package manager that builds this project's R and Python environment; a cold start is a job that has to build that
-environment because no saved copy (cache) of it is available. A commit on HF is one upload action to a dataset. HTTP 429
-is a server's "too many requests" answer.
+</details>
 
-More terms, defined where this plan first needs them. RSS (resident set size) is the memory a running job holds in RAM.
-An IP address is the network address a server sees a request come from. A glob is a file-name pattern with wildcards
-(for example `shard-*.parquet`) that reads many files at once. A cadence is one time sample of a light curve (one
-exposure). A manifest row is the one row per star, in the manifest table, that records whether its file was fetched. The
-Hub is Hugging Face's hosting service. A preflight is a check run before anything starts. A dispatch is one manual
-start of a GitHub Actions workflow run. Injection-recovery means adding fake transits to real light curves and counting
-how many the search finds again; the detection efficiency is the share it finds. The false-alarm rate is how often noise
-alone produces a result as strong as a candidate. TESS magnitude is a star's brightness in the TESS band (a smaller
-number is brighter). The period grid is the list of trial repeat times the search tries. A "lower scenario" and a "higher scenario" below are the two job times that bracket the
-projection (1,005 s and 1,314.8 s).
+<details>
+<summary>Terms used: the words in this plan</summary>
 
-Terms added after review round 2. R.A. (right ascension) and Dec. (declination) are the two sky coordinates of a star,
-like longitude and latitude on the sky. A squash of a Hugging Face repository merges its whole commit history into one
-commit, so old versions stop counting toward storage; it "cannot be undone" (item 5). A chunk is the set of at most 256
-shards that one dispatch starts. A synthetic index is a table with the real columns and made-up values, used only to
-time a read; it holds no real star. The concurrent-job number is how many Actions jobs the account may run at the same
-time. TESSMAG is the keyword in the header of a fetched QLP file that holds the star's TESS magnitude (`R/fetch.R`, line
-29).
+This list replaces three paragraphs that the reviews below call "Terms used".
+
+**The sky and the telescope**
+
+- **TESS:** the Transiting Exoplanet Survey Satellite, a space telescope that watches the sky in strips.
+- **Sector:** one of those strips. This project works on Sector 98.
+- **Detector:** one camera-and-CCD pair. A CCD (charge-coupled device) is a light-sensing chip. A sector has 4 cameras with 4 CCDs each, so 16 detectors ([`ccd_slice_selection.csv`](ccd_slice_selection.csv) has 16 rows).
+- **TIC number:** a star's name in the TESS Input Catalog.
+- **TESS magnitude:** a star's brightness in the TESS band. A smaller number is brighter.
+- **TESSMAG:** the keyword in the header of a fetched QLP file that holds the TESS magnitude ([`R/fetch.R`](../R/fetch.R), line 29).
+- **R.A. and Dec.:** right ascension and declination, a star's two sky coordinates, like longitude and latitude.
+- **Light curve:** a star's brightness against time.
+- **Cadence:** one time sample of a light curve (one exposure).
+
+**Where the data come from and go**
+
+- **QLP:** the Quick-Look Pipeline, the team at MIT (the Massachusetts Institute of Technology) whose light curves we read.
+- **MAST:** the Mikulski Archive for Space Telescopes, where those files are fetched from.
+- **HF, the Hub:** Hugging Face and its hosting service, where the derived tables are stored.
+- **Commit on HF:** one upload action to a dataset.
+- **Squash:** merging a Hugging Face repository's whole history into one commit, so old versions stop counting toward storage. It "cannot be undone" (item 5).
+- **HTTP 429:** a server's "too many requests" answer.
+- **IP address:** the network address a server sees a request come from.
+
+**The search**
+
+- **BLS:** box least squares, the search for a repeating flat-bottomed dip in a light curve (astropy's implementation, plan 0007).
+- **Period grid:** the list of trial repeat times the search tries.
+- **SNR:** signal-to-noise ratio.
+- **Flipped search:** the same search on the light curve turned upside down, so anything it finds is noise. Its tail sets the noise cutoff (plan 0021).
+- **Injection-recovery:** adding fake transits to real light curves and counting how many the search finds again.
+- **Detection efficiency:** the share of those it finds.
+- **False-alarm rate:** how often noise alone gives a result as strong as a candidate.
+
+**The files**
+
+- **Shard:** 250 stars processed as one unit (plan 0020).
+- **Parquet:** a column-oriented file format. **DuckDB** is the query engine that reads it.
+- **Glob:** a file-name pattern with wildcards (for example `shard-*.parquet`) that reads many files at once.
+- **Manifest row:** the one row per star, in the manifest table, that records whether its file was fetched.
+- **Synthetic index:** a table with the real columns and made-up values, used only to time a read. It holds no real star.
+
+**The machines**
+
+- **GitHub Actions:** GitHub's job runner. A **runner** is the machine one job runs on.
+- **Matrix:** starts one job per value of a list (here, per shard).
+- **Dispatch:** one manual start of a GitHub Actions workflow run.
+- **Chunk:** the set of at most 256 shards that one dispatch starts.
+- **Stage A, B, C:** the older names of stages 1, 2 and 3 in the table at the top.
+- **Gate:** the check that ends a stage. The next stage starts only on a pass, or on the owner's written go-ahead.
+- **Preflight:** a check run before anything starts.
+- **Concurrent-job number:** how many Actions jobs the account may run at the same time.
+- **Nix:** the package manager that builds this project's R and Python environment.
+- **Cold start:** a job that has to build that environment because no saved copy (cache) of it is available.
+- **RSS:** resident set size, the memory a running job holds in RAM.
+- **Lower and higher scenario:** the two job times that bracket the projection (1,005 s and 1,314.8 s).
+
+</details>
+
+<details>
+<summary>The question, and why the laptop does not run this</summary>
 
 ## Question
 
@@ -68,6 +125,11 @@ The laptop runs short jobs only. The sector fetch alone was projected at about 4
 0020, "Sector extrapolation"), and a sector run must also not depend on the laptop being on. So every stage below that
 fetches, searches or uploads runs on GitHub Actions. The laptop only does short work: reading pages, writing this plan,
 running tests, and parsing a finished run's logs into committed tables.
+
+</details>
+
+<details>
+<summary>What was already measured, and the projections from it</summary>
 
 ## What is already measured (the inputs of every projection below)
 
@@ -158,10 +220,18 @@ changes is the number of Nix restores, setup downloads and HF commits (items 2, 
 **HF commits.** One commit per shard job is 2,523 commits for the sector, against 32 batch commits for the production
 detector (plan 0020, `plans/ccd_full_upload_log.csv`). 253 commits with 10 shards per job.
 
+</details>
+
+<details>
+<summary>The nine open questions, each with the rule that decides it</summary>
+
 ## The nine open items
 
 Each item gives what is measured, what must be read or measured before the run, the rule fixed now (PASS, FAIL or
 INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a pass.
+
+<details>
+<summary>1. How many jobs can run at once, and so how long it takes</summary>
 
 ### 1. Concurrent Actions jobs, and so the wall time
 
@@ -197,6 +267,11 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   number in the repository; or (ii) keep the number and the reserve outside this public repository and commit only what is
   derived from them (the gate outcome and the wall times as compared with W). The plan proposes neither.
 
+</details>
+
+<details>
+<summary>2. Cutting the sector into jobs</summary>
+
 ### 2. Cutting a sector into jobs
 
 - **Measured.** One shard per job works (plan 0038). Jobs of several shards do not exist yet.
@@ -215,6 +290,11 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   chunks do not cancel each other; `tests/testthat/test-ci-budget.R` still requires a timeout and a cancelling group.
 - **Owner decides.** Who starts the chunks (by hand, one dispatch each, is assumed); whether jobs of several shards are
   worth a code change if stage A asks for it.
+
+</details>
+
+<details>
+<summary>3. Folders, and the index of stars</summary>
 
 ### 3. Layout: per-detector folders and a sector index
 
@@ -286,6 +366,11 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
 - **Owner decides.** Where the sector is hosted: a new dataset, or a new prefix in the production dataset (a separate
   prefix, so nothing already published is touched, as in plan 0038's guard).
 
+</details>
+
+<details>
+<summary>4. Storage: how much, and how many files</summary>
+
 ### 4. Hugging Face storage, file limits and commits
 
 - **Measured.** Production detector hosted 5.40 GB in 1,016 shard files; 32 commits without a rate limit (plan 0020).
@@ -329,6 +414,11 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   on it is a risk the owner accepts or declines in writing; a paid plan has numbers (the page lists them). The plan
   recommends none.
 
+</details>
+
+<details>
+<summary>5. Merging the small files into larger ones</summary>
+
 ### 5. Compaction of the hosted shards
 
 - **Measured.** A `tic_id` filter across 254 shard files took 17.446 s against 1.332 s for the one shard file the index
@@ -350,6 +440,11 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   false the result is NOT RECOMMENDED even when other inputs are open.
 - **Owner decides.** Whether any reader (for example a whole-sector cross-star table) needs it, and whether a squash of
   history is acceptable.
+
+</details>
+
+<details>
+<summary>6. The archive's tolerance of many requests</summary>
 
 ### 6. MAST under many clients
 
@@ -374,6 +469,11 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   hits the archive again after a rate-limit failure; if that fails the owner decides.
 - **No stage may raise J above the highest J that passed the gate before it.**
 - **Owner decides.** Whether to ask MAST (the archive's help desk) about a rate before stage B; the plan does not.
+
+</details>
+
+<details>
+<summary>7. The start-up time of each job</summary>
 
 ### 7. Nix cold start on every job
 
@@ -400,6 +500,11 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   recorded or could not be read. FAIL outranks INDETERMINATE.
 - **Owner decides.** The proposed 10 %, before step 0's read.
 
+</details>
+
+<details>
+<summary>8. Search speed on GitHub against the laptop</summary>
+
 ### 8. Search seconds per star on a runner against the laptop
 
 - **Measured.** Table above: 2.9380 s a star on a 4-core hosted runner (4 shards of one detector) against 0.7564 s on the
@@ -415,6 +520,11 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   stars searched per job and the search seconds per star are reported next to it, never judged.
 - **Owner decides.** Accept a slower sector; or a larger runner (billed even in a public repository, billing page above);
   or the filter of item 9. The plan recommends none.
+
+</details>
+
+<details>
+<summary>9. Which stars to leave out, if the limits need it</summary>
 
 ### 9. The filter that keeps a sector within the measured limits
 
@@ -475,6 +585,13 @@ INDETERMINATE), and what the owner decides. INDETERMINATE is never counted as a 
   outranks INDETERMINATE, except that the missing bound above is never turned into a FAIL.
 - **Owner decides.** Whether to filter at all, which filter, and the wording recorded in the charter (the charter is the
   owner's text).
+
+</details>
+
+</details>
+
+<details>
+<summary>The stages, and the check that ends each one</summary>
 
 ## Stages, each ending in a gate
 
@@ -589,6 +706,11 @@ detectors with `threshold_table()` (plan 0021; the same code as the main pipelin
 verdict. The result is a ranked list of candidate signals with their false-alarm rate; **it claims no detection and adds
 no analysis of any single star.** Any single-star work stays under the charter's bounded side study.
 
+</details>
+
+<details>
+<summary>Predictions, when this plan is done, and what the owner decides</summary>
+
 ## Predictions (judgement, written before any stage; each names what would settle it)
 
 | Prediction | Settled by |
@@ -675,6 +797,11 @@ GitHub #9, per plan 0041). This plan is done when:
     duckdb -c "SELECT sum(n_stars), sum(ceil(n_stars/250.0)) FROM read_csv('plans/ccd_slice_selection.csv')"
     duckdb -c "SELECT * FROM read_csv('plans/actions_pilot_verdict.csv')"
 
+</details>
+
+<details>
+<summary>The three reviews of this plan, finding by finding</summary>
+
 ## Review round 1 (2026-12-23)
 
 A reviewer read the plan at head 040c0dd and returned 5 major and 9 minor findings (review round 1, 2026-12-23). Each
@@ -760,6 +887,11 @@ It raised one minor finding.
   reading, so one failed upload could leave gate C at FAIL for good. Gate A now says completeness is computed over
   accepted copies after re-runs, with the first failure kept on record; the other rules still count every job that ran.
   The alternative (a chunk FAIL is final and the owner decides) is the owner's to choose before stage A.
+
+</details>
+
+<details>
+<summary>Results: the checks before the run passed (2026-12-24)</summary>
 
 ## Results
 
@@ -861,6 +993,11 @@ job records give whole seconds only, so the start-up figures are not finer than 
 The session takes that as the GO for step 1 only: code and tests, with nothing run, fetched or uploaded. It is NOT a GO
 for stage A, which needs its own written GO and a dataset the owner has created.
 
+</details>
+
+<details>
+<summary>Stage names, the dataset, and the start of the first stage (2026-12-25)</summary>
+
 ## Stage names (2026-12-25)
 
 On 2026-12-25 the owner asked for descriptive names in place of letters. The letters above are kept as written, because a plan is not
@@ -926,6 +1063,11 @@ median job, so the owner can see the Nix start without the wait for the cap.
 folders are, the stage table read from the recorded tables) is built by `R/sector_card.R` and written to a local folder by
 `scripts/write_sector_card.R`; it uploads nothing. Whether and when the one file is uploaded is the owner's decision.
 
+</details>
+
+<details>
+<summary>The dataset's description page: how it is uploaded (2026-12-25)</summary>
+
 ## The dataset card: a manual upload (2026-12-25)
 
 On 2026-12-25 the owner asked: "add a manual upload option to the sector workflow", for the dataset card (`README.md`) of the sector's
@@ -966,6 +1108,11 @@ equal is 0, different 1, unreadable 3, with a few reads a few seconds apart (`CO
 **What is not yet shown.** The workflow was parsed and evaluated by tests, never run: that a skipped `preflight` skips `shard` is also stated
 by an explicit `if` on `shard`, because it is not known from a run whether a skipped `needs` alone is enough for a job whose matrix reads the
 skipped job's outputs. The first real dispatch of the card is the test of the upload path.
+
+</details>
+
+<details>
+<summary>Results: the first stage failed its check (2026-12-26)</summary>
 
 ## Results: the one-detector gate is FAIL (2026-12-26)
 
@@ -1010,3 +1157,5 @@ failing readings. Proposed, for the owner to accept or change:
 2. For the stars still to run, host the two averaged layers only (item 9, option (c)). The full cadences can be fetched again from the
    archive. The first detector stays hosted in full.
 3. Put several shards in one job (item 2) and start at most 10 jobs in one dispatch, so that no job waits for the cap and item 7 can be met as written.
+
+</details>

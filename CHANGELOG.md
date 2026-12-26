@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26 (the whole-sector plan opens with a summary; refs GitHub #85)
+
+### Completed
+- `plans/0049-sector-scale.md` opens with a short summary, the decision it needs and the stages. The rest is folded under plain headings, one fold for each of the nine open items, and the three paragraphs of terms are now a list.
+- Layout only: outside the terms, all 863 non-blank lines of text are kept unchanged and in order (checked by a script against the version on `main`), because the plan's rules were fixed before the run.
+- `VERSION` 0.1.39 to 0.1.40 (patch); `README.md` version line edited by hand.
+
 ## 2026-12-26 (the one-detector gate of the whole-sector run is FAIL; refs GitHub #85)
 
 ### Completed
