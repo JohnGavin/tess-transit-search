@@ -1,8 +1,8 @@
 # Plan 0049: run the search over a whole sector (GitHub #85)
 
 - **What:** search 628,730 stars (Sector 98 of the TESS space telescope) for the repeating dips in brightness that a planet makes when it crosses its star. It runs on GitHub's computers.
-- **Status, 2026-12-27:** stage 1 of 3 ran without errors but failed its check. The owner accepted the three changes below, and they are being built ([plan 0053](0053-sector-results-fewer-jobs.md)).
-- **You decide, before stage 2** ([issue #85](https://github.com/JohnGavin/tess-transit-search/issues/85)): a written go-ahead that names both failures, and what to do about time. At 10 jobs at a time the whole sector takes about 96 hours; the limit is 72.
+- **Status, 2026-12-27:** stage 1 of 3 ran without errors but failed its check. The owner accepted the three changes below. They are built, and stage 1's missing search results are now saved and complete ([plan 0053](0053-sector-results-fewer-jobs.md)).
+- **You decide, before stage 2** ([issue #85](https://github.com/JohnGavin/tess-transit-search/issues/85)): a written go-ahead that names both failures, and what to do about time. At 10 jobs at a time the other two stages take about 120 hours; the limit is 72. Proposed: 130.
 - **Failure 1, waiting:** half of the jobs took 2 hours or more to start, for about 22 minutes of work each. The limit is 10 % of the work time. The cause is the queue: 110 jobs, 10 at a time.
 - **Failure 2, size:** the whole sector would take 173 GB. The limit is 100 GB.
 - **Also found:** the jobs saved each star's brightness over time, but not its search result or fetch status.
@@ -15,8 +15,8 @@
 
 | Stage | Stars it adds | State |
 |---|---|---|
-| 1. One detector (one camera chip) | 27,279 | ran 2026-12-25, check failed |
-| 2. The rest of that camera | 108,681 | not started, waits for the changes and your go-ahead |
+| 1. One detector (one camera chip) | 27,279 | ran 2026-12-25, check failed; search results added 2026-12-27 |
+| 2. The rest of that camera | 108,681 | not started, waits for your go-ahead |
 | 3. The rest of the sector | 492,770 | not started, waits for stage 2 |
 
 The full record is folded below; the evidence for this summary is in the last fold. The rules were fixed before the run, so their wording is unchanged.
