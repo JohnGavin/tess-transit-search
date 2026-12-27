@@ -1528,6 +1528,16 @@ test_that("the run log total of a label is empty when any of its batches that ra
   expect_length(total(s, "one-camera-1"), 1L)
   expect_true(is.na(total(s, "one-camera-1"))) # the seconds of batch 4 are unknown: a partial sum is never shown
   expect_false(is.na(total(s, "one-camera-2")))
+  # the same when the batch was stopped before its upload: it stored nothing, but it used seconds nobody read; its log lost, then rejected
+  for (rejected in c(FALSE, TRUE)) {
+    s3 <- rec_batch_setup()
+    rec_make_batch_dir(s3$dir, groups, has_log = function(n) rejected || n != 4L,
+                       log = function(n, u) if (n == 4L) "setup failed" else rec_batch_lines(n, u),
+                       job = function(n, j) if (n == 4L) rec_upload_skipped(n, j) else j)
+    rec_batch_main(s3, rec_cam(), c(rec_one(s3$dir, "one-camera-1"), rec_one(again(s3), "one-camera-2")), chunk = 1L)
+    expect_true(is.na(total(s3, "one-camera-1")))
+    expect_false(is.na(total(s3, "one-camera-2")))
+  }
   # a batch that never started used no seconds: the total stays a number
   s2 <- rec_batch_setup()
   rec_make_batch_dir(s2$dir, groups, has_log = function(n) n != 4L, job = function(n, j) if (n == 4L) rec_never_started(n, j) else j)

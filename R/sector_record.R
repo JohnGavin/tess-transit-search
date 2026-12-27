@@ -319,6 +319,7 @@ sector_run_read_batches <- function(dir, label, job_list, run_id, merged, states
   detail <- character()
   problem <- character()
   unread <- 0L # the batches whose log was never read, except one that cannot have stored anything
+  time_lost <- FALSE # TRUE when a batch that ran has no readable log: its seconds are unknown, whatever it stored
   parts <- list()
   for (i in seq_len(nrow(batches))) {
     f <- file.path(dir, sector_job_log_file("batch", batches$number[i]))
@@ -328,14 +329,16 @@ sector_run_read_batches <- function(dir, label, job_list, run_id, merged, states
       problem <- c(problem, "log_missing")
       if (!is.na(batches$no_log_reason[i])) {
         detail <- c(detail, sprintf("%s: %s", batches$name[i], batches$no_log_reason[i]))
-      } else if (!identical(batches$upload_ran[i], FALSE)) {
-        unread <- unread + 1L # an upload that did not run stored nothing
+      } else {
+        time_lost <- TRUE
+        if (!identical(batches$upload_ran[i], FALSE)) unread <- unread + 1L # an upload that did not run stored nothing
       }
     } else {
       lines <- iconv(readLines(f, warn = FALSE, encoding = "UTF-8"), "UTF-8", "UTF-8", sub = "")
       reject <- function(why) {
         problem <<- c(problem, "log_rejected")
         detail <<- c(detail, sprintf("%s: %s", batches$name[i], gsub("\\s+", " ", why)))
+        time_lost <<- TRUE
         if (!identical(batches$upload_ran[i], FALSE)) unread <<- unread + 1L # an upload that did not run stored nothing
         NULL
       }
@@ -364,7 +367,7 @@ sector_run_read_batches <- function(dir, label, job_list, run_id, merged, states
   list(kind = "batch", label = label, run_id = as.character(run_id),
        outcome = if (length(reasons) == 0L) "OK" else "INDETERMINATE", reason_class = if (length(reasons) == 0L) "ok" else paste(reasons, collapse = "+"),
        tab = tab, running = integer(), running_batches = batches$name[!batches$status %in% "completed"], missing = integer(), rejected = integer(),
-       detail = detail, problem = reasons, unread = unread)
+       detail = detail, problem = reasons, unread = unread, time_lost = time_lost)
 }
 
 # The job table of every run read: the tables bound as they are for one-unit jobs. For batches (plan 0053) a run holds rows only for the
@@ -979,7 +982,7 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
     stamp <- format(now, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
     # the rows of every label are bound and appended in ONE call: append_run_log() checks every (stage, run) key before it writes, so a
     # label the log already holds refuses all of them. The two tables are written only after it, so a refusal leaves nothing behind.
-    unread_labels <- unlist(lapply(rr$reads, function(r) if ((r$unread %||% 0L) > 0L) r$label)) # the labels with a batch log nobody read
+    unread_labels <- unlist(lapply(rr$reads, function(r) if (isTRUE(r$time_lost)) r$label)) # the labels with a batch that ran and whose log nobody read
     logged <- tryCatch({
       log_rows <- dplyr::bind_rows(lapply(unique(tab$label), function(lab) {
         workers <- if (is.na(opts$max_parallel)) sum(tab$label == lab) else opts$max_parallel
