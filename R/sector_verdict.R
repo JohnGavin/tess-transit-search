@@ -385,7 +385,8 @@ sector_search_accounting <- function(tab, n_expected) {
     unsure <- "no_compute_line"
   } else {
     usable <- pilot_num(comp$n_usable)
-    handled <- pilot_num(comp$n_search_ok) + pilot_num(comp$n_search_error)
+    # a table with the results counts: the usable stars against the search rows (a too_few_points star has a row but is in neither count)
+    handled <- if ("results_n_searched" %in% names(comp)) pilot_num(comp$results_n_searched) else pilot_num(comp$n_search_ok) + pilot_num(comp$n_search_error)
     if (anyNA(usable) || anyNA(handled)) unsure <- c(unsure, "search_counts_missing")
     if (any(usable != handled, na.rm = TRUE)) fail <- "search_accounting_mismatch"
   }

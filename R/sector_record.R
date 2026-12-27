@@ -85,7 +85,17 @@ sector_no_log_reason <- function(j) {
   NA_character_
 }
 
-# One row per job of a job list: name, id, status, conclusion, no_log_reason, and `job` (the shard job's number, NA for the preflight job).
+# Whether the upload step of a finished job ran, from its record alone: FALSE when the record lists steps and none named "Upload..." has
+# run (the step is absent or skipped), TRUE when one ran (any other conclusion, a cancelled one included), NA when there is no `steps` list.
+sector_upload_ran <- function(j) {
+  if (!is.list(j$steps)) {
+    return(NA)
+  }
+  up <- Filter(function(s) grepl("^Upload", s$name %||% ""), j$steps)
+  any(vapply(up, function(s) !is.null(s$conclusion) && !identical(s$conclusion, "skipped"), logical(1)))
+}
+
+# One row per job of a job list: name, id, status, conclusion, no_log_reason, upload_ran, and `job` (the shard job's number, NA for the preflight job).
 sector_job_states <- function(text) {
   x <- tryCatch(jsonlite::fromJSON(text, simplifyVector = FALSE), error = function(e) NULL)
   if (!is.list(x) || !is.list(x$jobs)) {
@@ -93,10 +103,11 @@ sector_job_states <- function(text) {
   }
   rows <- lapply(x$jobs, function(j) {
     data.frame(name = as.character(j$name %||% NA), id = as.numeric(j$id %||% NA), status = as.character(j$status %||% NA),
-               conclusion = as.character(j$conclusion %||% NA), no_log_reason = sector_no_log_reason(j), stringsAsFactors = FALSE)
+               conclusion = as.character(j$conclusion %||% NA), no_log_reason = sector_no_log_reason(j),
+               upload_ran = sector_upload_ran(j), stringsAsFactors = FALSE)
   })
   d <- if (length(rows) == 0L) data.frame(name = character(), id = numeric(), status = character(), conclusion = character(),
-                                          no_log_reason = character()) else do.call(rbind, rows)
+                                          no_log_reason = character(), upload_ran = logical()) else do.call(rbind, rows)
   d$job <- NA_integer_
   hit <- grepl("^shard [0-9]+$", d$name)
   d$job[hit] <- as.integer(sub("^shard ", "", d$name[hit]))
@@ -307,6 +318,7 @@ sector_run_read_batches <- function(dir, label, job_list, run_id, merged, states
   records <- sector_job_records(merged)
   detail <- character()
   problem <- character()
+  unread <- 0L # the batches whose log was never read, except one that cannot have stored anything
   parts <- list()
   for (i in seq_len(nrow(batches))) {
     f <- file.path(dir, sector_job_log_file("batch", batches$number[i]))
@@ -314,15 +326,22 @@ sector_run_read_batches <- function(dir, label, job_list, run_id, merged, states
       problem <- c(problem, "job_running")
     } else if (!file.exists(f)) {
       problem <- c(problem, "log_missing")
-      if (!is.na(batches$no_log_reason[i])) detail <- c(detail, sprintf("%s: %s", batches$name[i], batches$no_log_reason[i]))
+      if (!is.na(batches$no_log_reason[i])) detail <- c(detail, sprintf("%s: %s", batches$name[i], batches$no_log_reason[i])) else unread <- unread + 1L
     } else {
       lines <- iconv(readLines(f, warn = FALSE, encoding = "UTF-8"), "UTF-8", "UTF-8", sub = "")
-      parts[[length(parts) + 1L]] <- tryCatch(sector_parse_log(sector_prefix_job_log(batches$name[i], lines), label, job_list = job_list),
-                                               error = function(e) {
-                                                 problem <<- c(problem, "log_rejected")
-                                                 detail <<- c(detail, sprintf("%s: %s", batches$name[i], gsub("\\s+", " ", conditionMessage(e))))
-                                                 NULL
-                                               })
+      reject <- function(why) {
+        problem <<- c(problem, "log_rejected")
+        detail <<- c(detail, sprintf("%s: %s", batches$name[i], gsub("\\s+", " ", why)))
+        if (!identical(batches$upload_ran[i], FALSE)) unread <<- unread + 1L # an upload that did not run stored nothing
+        NULL
+      }
+      part <- tryCatch(sector_parse_log(sector_prefix_job_log(batches$name[i], lines), label, job_list = job_list),
+                       error = function(e) reject(conditionMessage(e)))
+      if (is.data.frame(part) && nrow(part) == 0L) {
+        reject("the log gives no row: it has no setup line, so the units this batch was given are not known")
+      } else if (is.data.frame(part)) {
+        parts[[length(parts) + 1L]] <- part
+      }
     }
   }
   tab <- if (length(parts) == 0L) {
@@ -341,7 +360,7 @@ sector_run_read_batches <- function(dir, label, job_list, run_id, merged, states
   list(kind = "batch", label = label, run_id = as.character(run_id),
        outcome = if (length(reasons) == 0L) "OK" else "INDETERMINATE", reason_class = if (length(reasons) == 0L) "ok" else paste(reasons, collapse = "+"),
        tab = tab, running = integer(), running_batches = batches$name[!batches$status %in% "completed"], missing = integer(), rejected = integer(),
-       detail = detail, problem = reasons, unread = sum(problem %in% c("log_missing", "log_rejected")))
+       detail = detail, problem = reasons, unread = unread)
 }
 
 # The job table of every run read: the tables bound as they are for one-unit jobs. For batches (plan 0053) a run holds rows only for the
@@ -654,7 +673,7 @@ sector_run_log_rows <- function(tab, label, n_workers, timestamp_utc, git_sha) {
     first <- !duplicated(t$runner_job) & !is.na(t$runner_job)
     steps$setup <- if ("batch_setup_seconds" %in% names(t)) pilot_num(t$batch_setup_seconds[first]) else NA_real_
     steps$startup <- jobs$startup_seconds
-    steps$job_total <- jobs$job_seconds
+    steps$job_total <- if (anyNA(jobs$job_seconds)) NA_real_ else jobs$job_seconds # a partial sum is never shown as the total
   }
   stars <- ssum(pilot_num(t$n_stars))
   dplyr::bind_rows(lapply(names(steps), function(s) {
