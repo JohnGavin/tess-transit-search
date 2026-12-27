@@ -2,7 +2,7 @@
 
 - **What:** search 628,730 stars (Sector 98 of the TESS space telescope) for the repeating dips in brightness that a planet makes when it crosses its star. It runs on GitHub's computers.
 - **Status, 2026-12-27:** stage 1 of 3 ran without errors but failed its check. The owner accepted the three changes below, and they are being built ([plan 0053](0053-sector-results-fewer-jobs.md)).
-- **You decide, before stage 2** ([issue #85](https://github.com/JohnGavin/tess-transit-search/issues/85)): a written go-ahead that names both failures, and what to do about time. At 10 jobs at a time the whole sector takes about 93 hours; the limit is 72.
+- **You decide, before stage 2** ([issue #85](https://github.com/JohnGavin/tess-transit-search/issues/85)): a written go-ahead that names both failures, and what to do about time. At 10 jobs at a time the whole sector takes about 96 hours; the limit is 72.
 - **Failure 1, waiting:** half of the jobs took 2 hours or more to start, for about 22 minutes of work each. The limit is 10 % of the work time. The cause is the queue: 110 jobs, 10 at a time.
 - **Failure 2, size:** the whole sector would take 173 GB. The limit is 100 GB.
 - **Also found:** the jobs saved each star's brightness over time, but not its search result or fetch status.
@@ -1171,7 +1171,7 @@ of "What follows" above. How each is built, and how items 7 and 8 read a job of 
 
 - These words accept the changes. They are not the written go-ahead for the one-camera stage, which names the failing readings and is still owed.
 - The one-detector gate stays FAIL as recorded.
-- Found while planning: with 10 jobs at a time the whole sector takes about 93 hours, over W (72 hours, item 1). The owner decides before the
+- Found while planning: with 10 jobs at a time the whole sector takes about 96 hours, over W (72 hours, item 1). The owner decides before the
   one-camera stage.
 
 </details>
