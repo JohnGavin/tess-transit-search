@@ -698,3 +698,97 @@ test_that("the fill's own line is tagged and carries the stars fetched again, ho
   expect_identical(y$state, "indeterminate")
   expect_identical(y$n_refetch_failed, 2L)
 })
+
+# ---- last review round: a star with too few points, the fill's line, the sources of three settings -------------------------------------
+# A search that gives a star the status too_few_points is neither ok nor an error, but it is a search row: the rows of the search file
+# equal the usable stars.
+r_search_mix <- function(too_few = integer(), broken = integer()) {
+  function(item, cfg) {
+    tic <- item$manifest$tic_id
+    if (tic %in% broken) stop("the search broke")
+    r <- fake_search_fn(item, cfg)
+    if (tic %in% too_few) {
+      r$summary$search_status <- "too_few_points"
+      r$summary$n_binned <- NA_integer_
+      r$signals <- NULL
+    }
+    r
+  }
+}
+
+test_that("the compute phase expects one search row for each usable star, so a star with too few points does not make a complete unit FAIL", {
+  ids <- r_ids(5L)
+  usable <- ids[1:4]
+  out <- list(n_stars = 5L, n_usable = 4L, n_search_ok = 3L, n_search_error = 0L) # the compute line: the fifth star has no light curve, one searched star has too few points
+  expect <- sector_compute_expect(out)
+  expect_identical(expect, list(n_stars = 5L, n_usable = 4L, n_searched = 4L))
+  st <- r_status(ids, rows = c(5, 5, 5, 5, 0))
+  se <- r_search(usable, st = c("ok", "ok", "too_few_points", "ok"))
+  expect_identical(sector_results_compare(ids, st, se, r_lc(usable), expect)$outcome, "PASS")
+  expect_identical(sector_results_compare(ids, st, se[-1L, ], r_lc(usable), expect)$outcome, "FAIL") # one row dropped
+})
+
+test_that("the fill expects one search row for each usable star and still compares the ok and error rows with the committed table", {
+  fx <- r_fill_fixture()
+  committed <- utils::modifyList(fx$hosted, list(n_search_ok = 3L, n_search_error = 0L)) # stage 1: three ok, one too_few_points
+  r <- r_fill(fx, committed, search_fn = r_search_mix(too_few = 1003))
+  expect_identical(r$state, "ok")
+  expect_identical(r$counts$n_search_ok, 3L)
+  expect_identical(r$counts$n_search_error, 0L)
+  expect_identical(nrow(r$search), 4L)
+  expect_identical(r$expect$n_searched, 4L)
+  expect_identical(sector_results_compare(1001:1006, r$status, r$search, r_lc4(), r$expect)$outcome, "PASS")
+  # one search row dropped
+  expect_identical(sector_results_compare(1001:1006, r$status, r$search[-1L, ], r_lc4(), r$expect)$outcome, "FAIL")
+  # a search that was ok in stage 1 and now raises an error
+  worse <- r_fill(fx, committed, search_fn = r_search_mix(too_few = 1003, broken = 1002))
+  cmp <- sector_results_compare(1001:1006, worse$status, worse$search, r_lc4(), worse$expect)
+  expect_identical(cmp$outcome, "FAIL")
+  expect_match(cmp$reason_class, "compute_mismatch", fixed = TRUE)
+})
+
+test_that("the committed source of a unit expects as many search rows as it has usable stars", {
+  jl <- s1_jobs()
+  d <- s1_job_table(2L, label = "one-detector-1")
+  d$shard <- jl$shard[match(d$job, jl$job)]
+  d$n_search_ok <- 199L # one usable star had too few points: ok + error is one short of the usable stars
+  src <- sector_fill_sources(d, jl)
+  expect_equal(src$n_usable, c(200, 200))
+  expect_equal(src$n_searched, c(200, 200))
+  expect_equal(src$n_search_ok, c(199, 199))
+})
+
+test_that("the fill's line carries the search seconds and the peak memory of the unit's process, and the parser reads them into the columns of the run log", {
+  fx <- r_fill_fixture()
+  r <- r_fill(fx)
+  expect_true(is.numeric(r$search_seconds) && length(r$search_seconds) == 1L && !is.na(r$search_seconds) && r$search_seconds >= 0)
+  x <- jsonlite::fromJSON(sub(paste0("^", SECTOR_REPORT_TAG, " "), "", sector_fill_line(12L, r, rss_fn = function() 7e8)))
+  expect_equal(x$search_seconds, r$search_seconds)
+  expect_equal(x$peak_rss_bytes, 7e8)
+  r$search_seconds <- 321.5
+  line <- paste0("batch 1\tlog\t", sector_fill_line(12L, r, rss_fn = function() 7e8))
+  row <- sector_unit_row(12L, "f1", line, "batch 1", 80, "unit 12")
+  expect_equal(row$search_seconds, 321.5)
+  expect_equal(row$peak_rss_bytes, 7e8)
+  expect_identical(row$fill_state, "ok")
+  # an old line without the two fields leaves the columns unknown, never zero
+  old <- sector_report_line(c(list(phase = "fill", job = 12L, state = "ok"), r$counts))
+  row_old <- sector_unit_row(12L, "f1", paste0("batch 1\tlog\t", old), "batch 1", 80, "unit 12")
+  expect_true(is.na(row_old$search_seconds))
+  expect_true(is.na(row_old$peak_rss_bytes))
+})
+
+test_that("three settings are the plan's own numbers and say so; the owner's words are quoted only where they name the thing", {
+  src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
+  for (k in c("sector_shards_per_job", "sector_fill_units_per_job", "sector_job_timeout_minutes")) {
+    line <- grep(paste0("(^CONFIG_SECTOR\\$|^  )", k, " (<-|=) "), src, value = TRUE)
+    expect_length(line, 1L)
+    expect_match(line, "the number is the plan's (plans/0053)", fixed = TRUE, info = k)
+    expect_false(grepl("yes to all three", line, fixed = TRUE), info = k)
+    expect_match(line, "MANUAL, WAIVER \\(2026-12-27, #85\\): Source: .*Reason: ", info = k)
+  }
+  for (k in c("sector_max_runner_jobs", "sector_stored_layers")) {
+    line <- grep(paste0("(^CONFIG_SECTOR\\$|^  )", k, " (<-|=) "), src, value = TRUE)
+    expect_match(line, "yes to all three", fixed = TRUE, info = k)
+  }
+})

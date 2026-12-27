@@ -1132,7 +1132,9 @@ rec_make_batch_dir <- function(dir, groups, log = function(n, units) rec_batch_l
 rec_batch_setup <- function(stage1_table = TRUE, frame = parent.frame()) {
   out <- withr::local_tempdir(.local_envir = frame)
   dir.create(file.path(out, "plans"))
-  if (stage1_table) file.copy(file.path(project_root, "plans", "sector_one_detector_jobs.csv"), file.path(out, "plans", "sector_one_detector_jobs.csv"))
+  if (stage1_table) {
+    for (f in c("sector_one_detector_jobs.csv", "sector_one_detector_gate.csv")) file.copy(file.path(project_root, "plans", f), file.path(out, "plans", f))
+  }
   list(out = out, dir = file.path(out, "saved"))
 }
 rec_batch_main <- function(s, stage, runs, chunk = NA_integer_, extra = character()) {
@@ -1191,12 +1193,21 @@ test_that("a batch whose log is missing: the chunk is INDETERMINATE, and each of
   expect_true(all(jobs$unit_state[gone] == "not_reported"))
   expect_true(all(is.na(jobs$n_stars[gone]))) # unknown, never zero
   expect_true(all(jobs$read_state[!gone] == "ok"))
-  # a re-run that covers those units cures them
+  # a re-run that covers those units cures their completeness, results and logs; the lost log may still have stored files nobody counted,
+  # so the size is not decided (unread_batch) and the chunk cannot read PASS
   again <- file.path(s$out, "again")
   rec_make_batch_dir(again, rec_groups(units[31:40], per = 10L), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
   s2 <- rec_batch_setup()
   res2 <- rec_batch_main(s2, rec_cam(), c(rec_one(s$dir, "one-camera-1"), rec_one(again, "one-camera-2")), chunk = 1L)
-  expect_identical(res2$exit, 0L, info = paste(res2$outcome, res2$reason_class, res2$message))
+  expect_identical(res2$exit, 3L, info = paste(res2$outcome, res2$reason_class, res2$message))
+  expect_identical(res2$outcome, "INDETERMINATE")
+  expect_match(res2$reason_class, "unread_batch", fixed = TRUE)
+  gate2 <- rec_read_table(s2, rec_cam(), 1L, "gate")
+  judged2 <- function(part) gate2$outcome[gate2$part == part & gate2$kind == "judged"]
+  for (part in c("completeness", "results", "logs")) expect_identical(judged2(part), "PASS", info = part)
+  expect_identical(judged2("size"), "INDETERMINATE")
+  expect_match(gate2$reason_class[gate2$part == "size" & gate2$kind == "judged"], "unread_batch", fixed = TRUE)
+  expect_equal(as.numeric(gate2$value[gate2$part == "unread_batches"]), 1) # one batch log was never read
 })
 
 test_that("a first run with one unit that crashed plus an `only` re-run of it under a new label is PASS: the re-run adds the one row it was given, not a chunk of unknowns", {
@@ -1269,4 +1280,149 @@ test_that("a fill unit left INDETERMINATE (a star fetched again was not ok) reac
   rec_make_batch_dir(fix, rec_groups(60L), log = function(n, u) rec_batch_lines(n, u, mode = "fill", each = rec_fill_each, when = "2026-12-31"))
   res2 <- rec_batch_main(s, SECTOR_FILL_STAGE, c(rec_one(s$dir, "one-detector-fill-1"), rec_one(fix, "one-detector-fill-2")))
   expect_identical(res2$exit, 0L, info = paste(res2$outcome, res2$reason_class, res2$message))
+})
+
+# ---- last review round: bytes known to be nothing, unread batches, the tables a chunk counted, the run log of batches ----------------------
+rec_judged_row <- function(gate, part) gate[gate$part == part & gate$kind == "judged", ]
+
+test_that("an attempt known to have uploaded nothing counts 0 bytes (a unit that printed nothing, a fill unit that stopped); an unknown stays NA", {
+  jl <- rec_chunk_list()
+  d <- rec_copy_tab(1:4)
+  d$unit_state <- "reported"
+  d$read_state <- "ok"
+  d$fill_state <- NA_character_
+  d$upload_status[2L] <- NA # the fill unit stopped: its fill line says indeterminate, and no upload line follows
+  d$readback_state[2L] <- NA
+  d$upload_bytes[2L] <- NA
+  d$fill_state[2L] <- "indeterminate"
+  d$upload_status[3L] <- NA # a compute line and no upload line: the upload may have happened before the log ended
+  d$upload_bytes[3L] <- NA
+  d$unit_state[4L] <- "not_reported"
+  d$upload_status[4L] <- NA
+  d$upload_bytes[4L] <- NA
+  expect_equal(sector_copy_table(d, jl)$bytes, c(1e6, 0, NA, 0))
+  d$read_state[2L] <- "log_rejected" # a log that was not read says nothing
+  expect_true(is.na(sector_copy_table(d, jl)$bytes[2L]))
+})
+
+test_that("a fill unit left INDETERMINATE and run again uploaded nothing the first time: a later chunk's size is not undecided for orphan_bytes_unknown", {
+  s <- rec_batch_setup()
+  units <- rec_fill_units()
+  each <- function(u) utils::modifyList(rec_fill_each(u), if (u == 60L) list(fill = rec_fill_res("indeterminate", failed = 2L)) else list())
+  rec_make_batch_dir(s$dir, rec_groups(units, 11L), log = function(n, u) rec_batch_lines(n, u, mode = "fill", each = each))
+  fix <- file.path(s$out, "rerun")
+  rec_make_batch_dir(fix, rec_groups(60L), log = function(n, u) rec_batch_lines(n, u, mode = "fill", each = rec_fill_each, when = "2026-12-31"))
+  rf <- rec_batch_main(s, SECTOR_FILL_STAGE, c(rec_one(s$dir, "one-detector-fill-1"), rec_one(fix, "one-detector-fill-2")))
+  expect_identical(rf$exit, 0L, info = paste(rf$outcome, rf$reason_class, rf$message))
+  fill_jobs <- rec_read_table(s, SECTOR_FILL_STAGE)
+  first <- fill_jobs$job == 60L & fill_jobs$label == "one-detector-fill-1"
+  expect_identical(sum(first), 1L)
+  expect_identical(fill_jobs$fill_state[first], "indeterminate")
+  expect_equal(sector_copy_table(fill_jobs, rec_chunk_list())$bytes[first], 0)
+  c1 <- file.path(s$out, "chunk1")
+  rec_make_batch_dir(c1, rec_groups(rec_chunk1()))
+  g <- rec_batch_main(s, rec_cam(), rec_one(c1, "one-camera-1"), chunk = 1L)
+  size <- rec_judged_row(rec_read_table(s, rec_cam(), 1L, "gate"), "size")
+  expect_false(grepl("orphan_bytes_unknown", size$reason_class, fixed = TRUE))
+  expect_identical(size$outcome, "PASS", info = size$reason_class)
+  expect_identical(g$exit, 0L, info = paste(g$outcome, g$reason_class, g$message))
+})
+
+test_that("unread batches: the size rule names them undecided and a known part over the bound is still FAIL", {
+  jl <- rec_chunk_list()
+  cam <- jl$job[jl$stage == rec_cam() & jl$chunk == 1L][1:10]
+  chunk <- rec_copy_tab(cam)
+  prior <- list(stage1 = rec_stage1_table(), missing = character())
+  none <- rec_size_gate(chunk, cam, prior = prior, unread_batches = 0L)
+  expect_identical(rec_judged(none, "size"), "PASS")
+  expect_equal(as.numeric(rec_value(none, "unread_batches")), 0)
+  one <- rec_size_gate(chunk, cam, prior = prior, unread_batches = 1L)
+  expect_identical(rec_judged(one, "size"), "INDETERMINATE")
+  expect_match(one$table$reason_class[one$table$part == "size" & one$table$kind == "judged"], "unread_batch", fixed = TRUE)
+  expect_equal(as.numeric(rec_value(one, "unread_batches")), 1)
+  # an earlier table that had unread batches counts as well
+  earlier <- rec_size_gate(chunk, cam, prior = c(prior, list(unread = 2)), unread_batches = 0L)
+  expect_identical(rec_judged(earlier, "size"), "INDETERMINATE")
+  small <- utils::modifyList(rec_cfg(), list(sector_hf_free_private_gb = 1))
+  over <- rec_size_gate(chunk, cam, cfg = small, prior = prior, unread_batches = 1L)
+  expect_identical(rec_judged(over, "size"), "FAIL")
+  # a table of one-unit jobs (stage 1) has no such row and is not touched
+  expect_false("unread_batches" %in% rec_gate(rec_tab())$table$part)
+})
+
+test_that("the number of unread batches of a chunk survives into the size reading of the next chunk, read from the committed gate table", {
+  s <- rec_batch_setup()
+  jl <- rec_chunk_list()
+  units <- rec_chunk1()
+  rec_make_batch_dir(s$dir, rec_groups(units), has_log = function(n) n != 4L)
+  again <- file.path(s$out, "again")
+  rec_make_batch_dir(again, rec_groups(units[31:40], per = 10L), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
+  r1 <- rec_batch_main(s, rec_cam(), c(rec_one(s$dir, "one-camera-1"), rec_one(again, "one-camera-2")), chunk = 1L)
+  expect_identical(r1$exit, 3L)
+  expect_equal(as.numeric(rec_read_table(s, rec_cam(), 1L, "gate")$value[rec_read_table(s, rec_cam(), 1L, "gate")$part == "unread_batches"]), 1)
+  second <- jl$job[jl$stage == rec_cam() & jl$chunk == 2L]
+  d2 <- file.path(s$out, "chunk2")
+  rec_make_batch_dir(d2, rec_groups(second))
+  r2 <- rec_batch_main(s, rec_cam(), rec_one(d2, "one-camera-3"), chunk = 2L)
+  gate2 <- rec_read_table(s, rec_cam(), 2L, "gate")
+  expect_equal(as.numeric(gate2$value[gate2$part == "unread_batches"]), 0) # this chunk lost none
+  size2 <- rec_judged_row(gate2, "size")
+  expect_identical(size2$outcome, "INDETERMINATE") # the earlier chunk's lost log may hold files nobody counted
+  expect_match(size2$reason_class, "unread_batch", fixed = TRUE)
+  expect_identical(r2$exit, 3L)
+})
+
+test_that("--check of a chunk loads exactly the earlier tables it counted: a table added later does not break it, a changed or an absent counted table does", {
+  s <- rec_batch_setup()
+  st <- CONFIG_SECTOR$sector_stage_keys
+  rec_make_batch_dir(s$dir, rec_groups(rec_chunk1()))
+  res <- rec_batch_main(s, rec_cam(), rec_one(s$dir, "one-camera-1"), chunk = 1L)
+  expect_identical(res$exit, 0L, info = paste(res$outcome, res$reason_class, res$message))
+  gate <- rec_read_table(s, rec_cam(), 1L, "gate")
+  expect_identical(gate$value[gate$part == "prior_tables"], "sector_one_detector_jobs.csv") # the names of the tables counted, a reported row
+  expect_identical(gate$kind[gate$part == "prior_tables"], "reported")
+  chk <- function() {
+    sector_record_main(sector_record_args(c(paste0("--stage=", rec_cam()), "--chunk=1", "--check"), st), rec_ctx(s$out),
+                       gh_fn = function(args) stop("no network in a test"))
+  }
+  expect_identical(chk()$exit, 0L)
+  # the fill is recorded after the chunk: it was not counted, so the check is as before
+  fill <- file.path(s$out, "fill")
+  rec_make_batch_dir(fill, rec_groups(rec_fill_units(), 11L), log = function(n, u) rec_batch_lines(n, u, mode = "fill", each = rec_fill_each))
+  rf <- rec_batch_main(s, SECTOR_FILL_STAGE, rec_one(fill, "one-detector-fill-1"))
+  expect_identical(rf$exit, 0L, info = paste(rf$outcome, rf$reason_class, rf$message))
+  after <- chk()
+  expect_identical(after$exit, 0L, info = paste(after$reason_class, after$message))
+  # the content of a counted table changes: found
+  p1 <- file.path(s$out, "plans", "sector_one_detector_jobs.csv")
+  t1 <- utils::read.csv(p1, stringsAsFactors = FALSE)
+  t1$bytes[1L] <- t1$bytes[1L] + 1e9
+  utils::write.csv(t1, p1, row.names = FALSE)
+  expect_identical(chk()$exit, 1L)
+  file.copy(file.path(project_root, "plans", "sector_one_detector_jobs.csv"), p1, overwrite = TRUE)
+  expect_identical(chk()$exit, 0L)
+  # a counted table that is gone: the check cannot decide
+  unlink(p1)
+  gone <- chk()
+  expect_identical(gone$exit, 3L)
+  expect_identical(gone$outcome, "INDETERMINATE")
+})
+
+test_that("the run log rows of a table of batches count the start-up and the setup once for each runner job, not once for each unit", {
+  s <- rec_batch_setup()
+  rec_make_batch_dir(s$dir, rec_groups(rec_chunk1()))
+  res <- rec_batch_main(s, rec_cam(), rec_one(s$dir, "one-camera-1"), chunk = 1L)
+  expect_identical(res$exit, 0L, info = paste(res$outcome, res$reason_class, res$message))
+  rl <- utils::read.csv(file.path(s$out, "plans", "run_log.csv"))
+  rl <- rl[rl$run == "one-camera-1", ]
+  secs <- function(step) rl$seconds_sum[rl$step == step]
+  expect_equal(secs("setup"), 10 * 80) # ten runner jobs, each with the 80 s its setup line printed
+  expect_equal(secs("startup"), 10 * 63) # the wait, the restore and the build of a job: 3 + 40 + 20 s, once for its ten units
+  jobs <- rec_read_table(s, rec_cam(), 1L)
+  expect_false(is.na(secs("job_total")))
+  expect_equal(secs("job_total"), sum(sector_runner_jobs(jobs)$job_seconds))
+  # the old tables of one-unit jobs are counted as they were
+  old <- sector_run_log_rows(rec_tab(), "one-detector-1", 10L, "2026-12-25T20:00:00Z", "abc123")
+  expect_equal(old$seconds_sum[old$step == "setup"], 90 * 4)
+  expect_equal(old$seconds_sum[old$step == "startup"], 63 * 4)
 })

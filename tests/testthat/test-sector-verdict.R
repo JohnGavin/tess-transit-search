@@ -808,3 +808,23 @@ test_that("item 4 size accepts extra reasons it could not decide, and a known pa
                             extra_unsure = "earlier_chunk_not_recorded")
   expect_identical(over$outcome, "FAIL")
 })
+
+# ---- last review round: item 8's two reported figures come from the accepted attempts, as its ratio does ----------------------------------
+test_that("item 8 reports the stars searched per job and the search seconds per star from the accepted attempts: a crashed first attempt does not make them unknown", {
+  both <- rbind(crashed_first(), rerun_of(10L)) # the first attempt of unit 10 has no counts and no seconds; its re-run is the accepted attempt
+  r <- sector_item8(both, 1061, vc())
+  expect_equal(r$reported$stars_searched_per_job, 200)
+  expect_equal(r$reported$search_seconds_per_star, 600 / 200)
+  # every unit failed its upload in the first run and was run again under a new label: the figures are the re-run's, not a median over both
+  first <- bt(upload_status = "upload_failed", readback_state = NA, n_search_ok = 10L, search_seconds = 50)
+  again <- bt()
+  again$label <- "a2"
+  again$readback_finished_utc <- "2026-12-31T10:22:00Z"
+  r2 <- sector_item8(rbind(first, again), 1061, vc())
+  expect_equal(r2$reported$stars_searched_per_job, 200)
+  expect_equal(r2$reported$search_seconds_per_star, 600 / 200)
+  # an old table of one-unit jobs gives what it gave
+  old <- sector_item8(tab(), 1136, vc())
+  expect_equal(old$reported$stars_searched_per_job, 200)
+  expect_equal(old$reported$search_seconds_per_star, 3)
+})
