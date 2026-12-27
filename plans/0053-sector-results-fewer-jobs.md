@@ -9,7 +9,7 @@
 
 | Step | What happens | Needs from the owner |
 |---|---|---|
-| 1. Build | code and tests, no run | nothing more: merging is approved for this session |
+| 1. Build | code and tests, no run | your merge |
 | 2. Fill the gap in stage 1 | one start, 10 jobs | nothing: it is part of change 1 |
 | 3. Prepare the check that will end stage 2 (time, and speed of finding a star) | code only | nothing more |
 | 4. Stage 2 | 5 starts of about 3.6 hours each | a written go-ahead, and the 72-hour decision |
@@ -50,11 +50,11 @@ A runner job of S units, taken as runs of S consecutive units of stage 1, with t
 
 | S | median job | longest job | starts at 10 jobs (stages 1 + 2 + 3) | hours |
 |---|---|---|---|---|
-| 9 | 3.23 h | 3.57 h | 2 + 5 + 22 = 29 | 94 |
-| 10 | 3.56 h | 3.98 h | 2 + 5 + 20 = 27 | 96 |
-| 11 | 3.96 h | 4.34 h | 1 + 4 + 18 = 23 | 91 |
+| 9 | 3.23 h | 3.58 h | 2 + 5 + 22 = 29 | 94 |
+| 10 | 3.56 h | 3.995 h | 2 + 5 + 20 = 27 | 96 |
+| 11 | 3.97 h | 4.36 h | 1 + 4 + 18 = 23 | 91 |
 
-S = 10 is chosen: its longest job stays under the 4 hours of plan 0049 item 2 (two thirds of GitHub's 6), though by minutes only. S = 11 does not.
+S = 10 is chosen: its longest job stays under the 4 hours of plan 0049 item 2 (two thirds of GitHub's 6), though by about 20 seconds only. S = 11 does not.
 At S = 10, 13 jobs at a time need 21 starts (75 hours) and 14 jobs need 20 (71 hours). These hours use the median job. A start ends with its slowest job, so 27 starts could take up to about 107 hours.
 The 47 GB is the figure of plan 0049, "Results". It is not judged here; the gate judges measured bytes.
 
@@ -76,7 +76,7 @@ Messages pass through `ccd_search_safe_message()`, which withholds local paths. 
 - **usable:** the stars in the hosted 10-minute file (for the fill of stage 1, the hosted full-cadence file), never the status file's own word;
 - **searched:** the stars in the hosted search file.
 
-- FAIL: an assigned star with no status row, or with two; a status row for a star not assigned; a usable star with no search row, or with two; a search row for a star that is not usable; a search row with an empty status; a status row whose rows kept disagree with the light-curve file; counts that differ from the unit's compute line.
+- FAIL: an assigned star with no status row, or with two; a status row for a star not assigned; a usable star with no search row, or with two; a search row for a star that is not usable; a search row with an empty status; a status row whose rows kept differ from the light-curve file (the sum of `n_points` in the 10-minute file; for the fill, the row count of the full file); counts that differ from the unit's compute line.
 - INDETERMINATE: a unit did not report, or the Hub could not be read.
 - PASS: otherwise. FAIL outranks INDETERMINATE.
 
@@ -90,7 +90,7 @@ A search error is a row with the status `search_error`, so it counts as recorded
 4. The other stars are fetched again and get a normal status row.
 5. Upload the two new files only, under the new label `one-detector-fill-1`. Nothing already stored is changed.
 
-Three more conditions, for the fill only. A star fetched again whose download fails makes its unit INDETERMINATE, because stage 1 recorded it as fetched: the status is not written over with a worse reason, and the unit is run again. Search counts that differ from the committed job table are FAIL. A unit that was not run is INDETERMINATE.
+Three more conditions, for the fill only. A star fetched again whose status is not `ok` (a failed download or a file that cannot be read) makes its unit INDETERMINATE, because stage 1 recorded it as fetched: the status is not written over with a worse reason, and the unit is run again. Search counts that differ from the committed job table are FAIL. A unit that was not run is INDETERMINATE.
 
 If a star fetched again now has usable rows, its unit reports it by count and the check reads FAIL (a usable star with no stored light curve). The owner then decides; nothing is added silently.
 
@@ -175,7 +175,7 @@ Tests that must be able to fail, each on made-up data:
 <details>
 <summary>The review of this plan (2026-12-27)</summary>
 
-One review by Opus, before any code: nothing blocking, 7 findings to fix and 7 minor ones. All 14 were taken into the text above.
+One review by Opus and a short second look, before any code: nothing blocking, 7 findings to fix and 10 minor ones. All 17 were taken into the text above.
 
 | Finding | What changed |
 |---|---|
@@ -185,6 +185,7 @@ One review by Opus, before any code: nothing blocking, 7 findings to fix and 7 m
 | F5 the job list holds no star ids | the setup step writes them to a file |
 | F6 units could share a folder | one folder per unit number |
 | F7 size counted files not uploaded | uploaded bytes are used |
-| F8 to F14 | shorter label, item 8's easier reading stated, table and star counts corrected, read back of an empty shard, job names, a stop time for new units |
+| F15 rows kept were compared with a file of averages | compared with the number of points averaged |
+| F8 to F14, F16, F17 | shorter label, item 8's easier reading stated, table and star counts corrected, read back of an empty shard, job names, a stop time for new units |
 
 </details>
