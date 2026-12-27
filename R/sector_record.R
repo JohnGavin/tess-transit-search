@@ -326,7 +326,11 @@ sector_run_read_batches <- function(dir, label, job_list, run_id, merged, states
       problem <- c(problem, "job_running")
     } else if (!file.exists(f)) {
       problem <- c(problem, "log_missing")
-      if (!is.na(batches$no_log_reason[i])) detail <- c(detail, sprintf("%s: %s", batches$name[i], batches$no_log_reason[i])) else unread <- unread + 1L
+      if (!is.na(batches$no_log_reason[i])) {
+        detail <- c(detail, sprintf("%s: %s", batches$name[i], batches$no_log_reason[i]))
+      } else if (!identical(batches$upload_ran[i], FALSE)) {
+        unread <- unread + 1L # an upload that did not run stored nothing
+      }
     } else {
       lines <- iconv(readLines(f, warn = FALSE, encoding = "UTF-8"), "UTF-8", "UTF-8", sub = "")
       reject <- function(why) {
@@ -659,7 +663,7 @@ sector_fill_gate_record <- function(tab, jobs, unread_batches = NULL) {
 # A table of batches (it has a `runner_job` column, plan 0053) pays the setup and the start-up once for each runner job, not once for each
 # unit: its setup rows are the setup seconds of the jobs (from their setup lines), its start-up the start-up of each job once and its whole
 # job the seconds of each job (sector_runner_jobs()). The steps of the units themselves are summed over the units as before.
-sector_run_log_rows <- function(tab, label, n_workers, timestamp_utc, git_sha) {
+sector_run_log_rows <- function(tab, label, n_workers, timestamp_utc, git_sha, unread_labels = character()) {
   t <- tab[tab$label == label, , drop = FALSE]
   if (nrow(t) == 0L) {
     cli::cli_abort("The job table has no row of the label {.val {label}}.")
@@ -673,7 +677,8 @@ sector_run_log_rows <- function(tab, label, n_workers, timestamp_utc, git_sha) {
     first <- !duplicated(t$runner_job) & !is.na(t$runner_job)
     steps$setup <- if ("batch_setup_seconds" %in% names(t)) pilot_num(t$batch_setup_seconds[first]) else NA_real_
     steps$startup <- jobs$startup_seconds
-    steps$job_total <- if (anyNA(jobs$job_seconds)) NA_real_ else jobs$job_seconds # a partial sum is never shown as the total
+    # a partial sum is never shown as the total: not when a runner job's seconds are unknown, nor when a batch of this label that ran was never read
+    steps$job_total <- if (anyNA(jobs$job_seconds) || label %in% unread_labels) NA_real_ else jobs$job_seconds
   }
   stars <- ssum(pilot_num(t$n_stars))
   dplyr::bind_rows(lapply(names(steps), function(s) {
@@ -974,10 +979,11 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
     stamp <- format(now, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
     # the rows of every label are bound and appended in ONE call: append_run_log() checks every (stage, run) key before it writes, so a
     # label the log already holds refuses all of them. The two tables are written only after it, so a refusal leaves nothing behind.
+    unread_labels <- unlist(lapply(rr$reads, function(r) if ((r$unread %||% 0L) > 0L) r$label)) # the labels with a batch log nobody read
     logged <- tryCatch({
       log_rows <- dplyr::bind_rows(lapply(unique(tab$label), function(lab) {
         workers <- if (is.na(opts$max_parallel)) sum(tab$label == lab) else opts$max_parallel
-        sector_run_log_rows(tab, lab, workers, stamp, ctx$git_sha)
+        sector_run_log_rows(tab, lab, workers, stamp, ctx$git_sha, unread_labels = unread_labels)
       }))
       append_run_log(log_rows, ctx$run_log_csv, ctx$data_dir)
       TRUE

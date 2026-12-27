@@ -384,9 +384,12 @@ sector_search_accounting <- function(tab, n_expected) {
   if (nrow(comp) == 0L) {
     unsure <- "no_compute_line"
   } else {
+    # a table with the results counts: the usable stars against the search rows (a too_few_points star has a row but is in neither count),
+    # each unit judged by its accepted attempt (a first attempt that never uploaded has no results line and is cured by its re-run)
+    has_results <- "results_n_searched" %in% names(comp)
+    if (has_results) comp <- sector_comp(sector_judged_rows(tab))
     usable <- pilot_num(comp$n_usable)
-    # a table with the results counts: the usable stars against the search rows (a too_few_points star has a row but is in neither count)
-    handled <- if ("results_n_searched" %in% names(comp)) pilot_num(comp$results_n_searched) else pilot_num(comp$n_search_ok) + pilot_num(comp$n_search_error)
+    handled <- if (has_results) pilot_num(comp$results_n_searched) else pilot_num(comp$n_search_ok) + pilot_num(comp$n_search_error)
     if (anyNA(usable) || anyNA(handled)) unsure <- c(unsure, "search_counts_missing")
     if (any(usable != handled, na.rm = TRUE)) fail <- "search_accounting_mismatch"
   }
