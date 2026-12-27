@@ -543,3 +543,23 @@ test_that("the paths a dispatch would write follow the layers it stores: the ave
   expect_setequal(unique(wp$paths$layer), layers)
   expect_identical(nrow(wp$paths), nrow(jobs) * length(layers))
 })
+
+# ---- review round: a unit of the fill may be run again whichever chunk of stage 1 it is in ---------------------------------------------------
+test_that("with the whole stage as the pool, `only` accepts any unit of the stage, and still refuses a unit of another stage, a repeat and a bad number", {
+  jobs <- s1_jobs()
+  n1 <- sum(jobs$stage == CONFIG_SECTOR$sector_stage_keys[1L])
+  expect_gt(n1, CONFIG_SECTOR$sector_chunk_units) # stage 1 is more than one chunk, so unit 105 is not in chunk 1
+  st1 <- CONFIG_SECTOR$sector_stage_keys[1L]
+  expect_false(is.null(sector_dispatch_plan(jobs, st1, "1", only = "105")$usage_error)) # the chunk reading, as for the ordinary stage
+  p <- sector_dispatch_plan(jobs, st1, "1", only = "105", whole_stage = TRUE)
+  expect_null(p$usage_error)
+  expect_identical(p$jobs, 105L)
+  expect_identical(sector_dispatch_plan(jobs, st1, "1", only = "110,3,50", whole_stage = TRUE)$jobs, c(3L, 50L, 110L))
+  for (bad in c("111", "105,105", "0", "x", "3,", paste0(n1 + 1L))) {
+    expect_false(is.null(sector_dispatch_plan(jobs, st1, "1", only = bad, whole_stage = TRUE)$usage_error), info = bad)
+  }
+  expect_false(is.null(sector_dispatch_plan(jobs, st1, "1", only = as.character(jobs$job[jobs$stage != st1][1L]), whole_stage = TRUE)$usage_error))
+  # with no `only` the whole stage is the pool too; the default (no whole_stage) is the chunk, as before
+  expect_identical(sector_dispatch_plan(jobs, st1, "1", whole_stage = TRUE)$jobs, jobs$job[jobs$stage == st1])
+  expect_identical(sector_dispatch_plan(jobs, st1, "1")$jobs, jobs$job[jobs$stage == st1 & jobs$chunk == 1L])
+})

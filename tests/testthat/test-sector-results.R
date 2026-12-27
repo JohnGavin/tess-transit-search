@@ -48,6 +48,12 @@ test_that("each rule of the check turns red on the input that breaks it, and nam
     rows_mismatch = r_cmp(status = r_status(ids, rows = c(0, rep(5, 9L)))), # a star with a light curve whose status row says 0 rows
     compute_mismatch = r_cmp(expect = list(n_stars = 10L, n_usable = 9L, n_searched = 10L)) # the counts differ from the unit's compute line
   )
+  # each of the three counts of the compute line is a count of its own: planted alone, with everything else matching
+  for (e in list(list(n_stars = 11L, n_usable = 10L, n_searched = 10L), list(n_stars = 10L, n_usable = 10L, n_searched = 9L))) {
+    one <- r_cmp(expect = e)
+    expect_identical(one$outcome, "FAIL", info = deparse(e))
+    expect_identical(one$counts$compute_mismatch, 1L, info = deparse(e))
+  }
   for (nm in names(bad)) {
     expect_identical(bad[[nm]]$outcome, "FAIL", info = nm)
     expect_match(bad[[nm]]$reason_class, nm, fixed = TRUE, info = nm)
@@ -370,7 +376,7 @@ test_that("past the stop time no new unit starts: the finished ones stay, the re
 r_fill_fixture <- function(frame = parent.frame()) {
   fx <- make_ccd_search_fixture(list(list(fixture_star(1001L), fixture_star(1002L), fixture_star(1003L), fixture_star(1004L))), dir = withr::local_tempdir(.local_envir = frame))
   f <- file.path(fx$base, shard_file_path("cadences", 1L))
-  hosted <- list(bytes = as.numeric(file.size(f)), sha256 = file_sha256(f), n_rows = 1600, n_usable = 4L) # the Hub's listing and the committed job table
+  hosted <- list(bytes = as.numeric(file.size(f)), sha256 = file_sha256(f), n_rows = 1600, n_usable = 4L, n_search_ok = 4L, n_search_error = 0L) # the Hub's listing and the committed job table
   list(base = fx$base, hosted = hosted)
 }
 r_refetch <- function(rows = 0L, status = "ok") {
@@ -382,9 +388,9 @@ r_refetch <- function(rows = 0L, status = "ok") {
     list(manifest = man, cadences = cad, quality_bits = NULL, quality_cadences = NULL)
   }
 }
-r_fill <- function(fx, hosted = fx$hosted, fetch_fn = r_refetch(), tic_ids = 1001:1006, frame = parent.frame()) {
+r_fill <- function(fx, hosted = fx$hosted, fetch_fn = r_refetch(), tic_ids = 1001:1006, search_fn = fake_search_fn, frame = parent.frame()) {
   sector_fill_unit(1L, tic_ids, hosted, fetch_fn, list(), c(list(base = fx$base), r_src()), withr::local_tempdir(.local_envir = frame),
-                   search_fn = fake_search_fn)
+                   search_fn = search_fn)
 }
 
 test_that("the fill rebuilds the stars of the hosted file from it and fetches the others again; what the file does not hold is empty, not guessed", {
@@ -467,6 +473,8 @@ test_that("the hosted source of each unit is its accepted copy in the committed 
   expect_equal(src$n_usable, rep(200, 3L))
   expect_equal(src$n_stars, rep(250, 3L))
   expect_equal(src$n_searched, rep(200, 3L))
+  expect_equal(src$n_search_ok, rep(200, 3L)) # the two counts of the search, kept apart: their sum hides a search that broke
+  expect_equal(src$n_search_error, rep(0, 3L))
   expect_identical(src$camera, jl$camera[1:3])
   none <- sector_fill_sources(d[0L, ], jl)
   expect_identical(nrow(none), 0L)
@@ -532,4 +540,161 @@ test_that("the settings of change 3 are in CONFIG_SECTOR with a source, and the 
     expect_length(line, 1L)
     expect_match(line, "# derived", info = k)
   }
+})
+
+# ---- review round: a unit that dies after its files are written, and the loops over the units of a job -----------------------------------
+# A unit's files are written (and its marker says finished) BEFORE its search runs. A unit is ready to upload only when its results were
+# staged too. The upload and read back loops take the upload, listing and reading functions as arguments, so three units are run end to end
+# here with fakes.
+r_unit <- function(root, unit, staged = TRUE) {
+  ids <- fake_ids()
+  dirs <- sector_unit_dirs(root, unit)
+  job <- make_shard_jobs(ids, 10L)[[1L]]
+  out <- pilot_compute(job, fake_fetch(), fake_positions(ids), dirs, row_group = 1000L, star_columns = c("time", "flux", "flux_err"),
+                       cfg_search = list(), source_opts = r_src(), search_fn = fake_search_fn, rss_fn = function() 4e8, search_rows = TRUE)
+  if (staged) {
+    man <- shard_read_done(dirs, 1L)$manifest
+    sector_results_stage(dirs, 1L, sector_status_table(man, 1L), attr(out, "search_stars"), CONFIG_SECTOR$sector_stored_layers, row_group = 1000L)
+    sector_save_expect(dirs, 1L, list(n_stars = out$n_stars, n_usable = out$n_usable, n_searched = out$n_search_ok + out$n_search_error))
+  }
+  list(dirs = dirs, out = out)
+}
+# a fake Hub with one folder per prefix, so two units of one job can be told apart
+r_hub_by_prefix <- function(frame = parent.frame()) {
+  hub <- withr::local_tempdir(.local_envir = frame)
+  upload_fn_of <- function(prefix) {
+    function(dir, message, append) {
+      for (f in setdiff(list.files(dir, recursive = TRUE), "MANIFEST.csv")) {
+        dir.create(file.path(hub, prefix, dirname(f)), showWarnings = FALSE, recursive = TRUE)
+        file.copy(file.path(dir, f), file.path(hub, prefix, f), overwrite = TRUE)
+      }
+      list(status = 0L, stdout = "", stderr = "")
+    }
+  }
+  list_fn <- function(path) {
+    f <- list.files(file.path(hub, path), full.names = TRUE)
+    data.frame(path = if (length(f)) file.path(path, basename(f)) else character(), size = as.numeric(file.size(f)),
+               sha256 = vapply(f, file_sha256, character(1), USE.NAMES = FALSE), stringsAsFactors = FALSE)
+  }
+  list(hub = hub, upload_fn_of = upload_fn_of, list_fn = list_fn)
+}
+r_say <- function() {
+  env <- new.env()
+  env$lines <- character()
+  list(env = env, say = function(x) env$lines <- c(env$lines, x))
+}
+
+test_that("a unit whose files are written but whose results were never staged is not ready: the marker alone says finished", {
+  root <- withr::local_tempdir()
+  good <- r_unit(root, 1L)
+  crashed <- r_unit(root, 2L, staged = FALSE) # the process died during the search
+  expect_true(shard_is_done(crashed$dirs, 1L))
+  expect_true(sector_unit_ready(good$dirs, 1L))
+  expect_false(sector_unit_ready(crashed$dirs, 1L))
+  expect_false(sector_unit_ready(sector_unit_dirs(root, 3L), 1L)) # nothing written at all
+})
+
+test_that("three units, the middle one crashed: the other two are uploaded and read back, the third is skipped with a line, and the exit says something failed", {
+  root <- withr::local_tempdir()
+  r_unit(root, 1L)
+  r_unit(root, 2L, staged = FALSE)
+  r_unit(root, 3L)
+  h <- r_hub_by_prefix()
+  rows <- data.frame(job = 1:3, shard = 1L)
+  dirs_of <- function(u) sector_unit_dirs(root, u)
+  s <- r_say()
+  exit <- sector_upload_phase(rows, dirs_of, function(r) paste0("p", r$job), h$upload_fn_of, h$list_fn, tries = 1L, wait_s = 0, say = s$say,
+                              rss_fn = function() 5e8)
+  expect_identical(exit, 1L)
+  expect_true(any(grepl("unit 2: not finished", s$env$lines, fixed = TRUE)))
+  expect_identical(sort(list.files(h$hub)), c("p1", "p3")) # nothing of unit 2 reached the Hub
+  expect_identical(sort(list.files(file.path(h$hub, "p1"))), c("cadences_10min", "cadences_30min", "search", "status"))
+  expect_false(any(grepl("cadences/|by_star", list.files(h$hub, recursive = TRUE)))) # the full cadences are never in the upload
+  expect_true(any(grepl("^PILOT_TIMING .*\"unit\":1,", s$env$lines)))
+  expect_true(any(grepl("^PILOT_TIMING .*\"unit\":3,", s$env$lines)))
+  # the read back covers the uploaded units and skips the third the same way
+  s2 <- r_say()
+  ok <- list(counts = r_cmp()$counts, outcome = "PASS", detail = NA_character_)
+  exit2 <- sector_readback_phase(rows, dirs_of, function(r) paste0("hf://datasets/x/p", r$job),
+                                 readback_fn = function(base, row) list(state = "PASS", detail = "", seconds = 0.5),
+                                 results_fn = function(r, layer, expect) ok, say = s2$say, rss_fn = function() 4e8)
+  expect_identical(exit2, 1L)
+  expect_true(any(grepl("unit 2: not uploaded", s2$env$lines, fixed = TRUE)))
+  expect_identical(sum(grepl(paste0("^", SECTOR_REPORT_TAG, " .*\"phase\":\"results\""), s2$env$lines)), 2L)
+  # with every unit finished the exit is 0
+  root2 <- withr::local_tempdir()
+  for (u in 1:3) r_unit(root2, u)
+  h2 <- r_hub_by_prefix()
+  d2 <- function(u) sector_unit_dirs(root2, u)
+  expect_identical(sector_upload_phase(rows, d2, function(r) paste0("p", r$job), h2$upload_fn_of, h2$list_fn, tries = 1L, wait_s = 0,
+                                       say = r_say()$say, rss_fn = function() 5e8), 0L)
+})
+
+test_that("an error in one unit's upload or read back never stops the units after it, and it sets the exit code", {
+  root <- withr::local_tempdir()
+  for (u in 1:3) r_unit(root, u)
+  h <- r_hub_by_prefix()
+  rows <- data.frame(job = 1:3, shard = 1L)
+  dirs_of <- function(u) sector_unit_dirs(root, u)
+  s <- r_say()
+  exit <- sector_upload_phase(rows, dirs_of, function(r) if (r$job == 1L) stop("a made-up error") else paste0("p", r$job), h$upload_fn_of, h$list_fn,
+                              tries = 1L, wait_s = 0, say = s$say, rss_fn = function() 5e8)
+  expect_identical(exit, 1L)
+  expect_true(any(grepl("unit 1: the upload stopped: a made-up error", s$env$lines, fixed = TRUE)))
+  expect_identical(sort(list.files(h$hub)), c("p2", "p3")) # the second and third are uploaded
+  s2 <- r_say()
+  ok <- list(counts = r_cmp()$counts, outcome = "PASS", detail = NA_character_)
+  exit2 <- sector_readback_phase(rows[2:3, ], dirs_of, function(r) paste0("hf://datasets/x/p", r$job),
+                                 readback_fn = function(base, row) list(state = "PASS", detail = "", seconds = 0.5),
+                                 results_fn = function(r, layer, expect) if (r$job == 2L) stop("the Hub answered HTTP 503") else ok, say = s2$say,
+                                 rss_fn = function() 4e8)
+  expect_identical(exit2, 1L)
+  expect_true(any(grepl("unit 2: the read back stopped: the Hub answered HTTP 503", s2$env$lines, fixed = TRUE)))
+  expect_true(any(grepl("\"phase\":\"results\",\"job\":3", s2$env$lines))) # unit 3 was still read back and checked
+})
+
+# ---- review round: the fill compares the search counts of the committed job table, ok and error apart -------------------------------------
+r_lc4 <- function() data.frame(tic_id = 1001:1004, n = 400) # the hosted full file holds four stars
+r_broken <- function(tic_bad) function(item, cfg) if (item$manifest$tic_id == tic_bad) stop("the search broke") else fake_search_fn(item, cfg)
+
+test_that("the fill's unit result carries the committed counts it is checked against, and the committed table gives ok and error apart", {
+  fx <- r_fill_fixture()
+  r <- r_fill(fx)
+  expect_identical(r$expect, list(n_stars = 6L, n_usable = 4L, n_searched = 4L, n_search_ok = 4L, n_search_error = 0L))
+  expect_error(r_fill(fx, utils::modifyList(fx$hosted, list(n_search_ok = NULL))), "n_search_ok")
+  expect_error(r_fill(fx, utils::modifyList(fx$hosted, list(n_search_error = NA_integer_))), "n_search_error")
+})
+
+test_that("a search that raises an error for a star stage 1 searched ok makes the unit FAIL, with the same total of rows; the same recorded error is PASS", {
+  fx <- r_fill_fixture()
+  broken <- r_fill(fx, search_fn = r_broken(1002))
+  expect_identical(broken$state, "ok") # the unit itself finishes: it is the results rule that reads the counts
+  expect_identical(broken$counts$n_search_error, 1L)
+  cmp <- sector_results_compare(1001:1006, broken$status, broken$search, r_lc4(), broken$expect)
+  expect_identical(nrow(broken$search), 4L) # the sum of ok and error is the number of usable stars: it cannot tell
+  expect_identical(cmp$outcome, "FAIL")
+  expect_match(cmp$reason_class, "compute_mismatch", fixed = TRUE)
+  expect_gt(cmp$counts$compute_mismatch, 0L)
+  # equal counts, errors included, are not a failure
+  same <- r_fill(fx, hosted = utils::modifyList(fx$hosted, list(n_search_ok = 3L, n_search_error = 1L)), search_fn = r_broken(1002))
+  expect_identical(sector_results_compare(1001:1006, same$status, same$search, r_lc4(), same$expect)$outcome, "PASS")
+  # and the other way round: stage 1 recorded an error that the search no longer raises
+  fixed <- r_fill(fx, hosted = utils::modifyList(fx$hosted, list(n_search_ok = 3L, n_search_error = 1L)))
+  expect_identical(sector_results_compare(1001:1006, fixed$status, fixed$search, r_lc4(), fixed$expect)$outcome, "FAIL")
+})
+
+test_that("the fill's own line is tagged and carries the stars fetched again, how many failed, how many now have rows, and the state of the unit", {
+  fx <- r_fill_fixture()
+  r <- r_fill(fx, fetch_fn = r_refetch(rows = 12L))
+  line <- sector_fill_line(12L, r)
+  expect_match(line, paste0("^", SECTOR_REPORT_TAG, " \\{\"phase\":\"fill\",\"job\":12"))
+  x <- jsonlite::fromJSON(sub(paste0("^", SECTOR_REPORT_TAG, " "), "", line))
+  expect_identical(x$state, "ok")
+  expect_identical(x$n_refetched, 2L)
+  expect_identical(x$n_refetch_failed, 0L)
+  expect_identical(x$n_refetch_usable, 2L)
+  bad <- r_fill(fx, fetch_fn = r_refetch(status = "download_failed"))
+  y <- jsonlite::fromJSON(sub(paste0("^", SECTOR_REPORT_TAG, " "), "", sector_fill_line(13L, bad)))
+  expect_identical(y$state, "indeterminate")
+  expect_identical(y$n_refetch_failed, 2L)
 })

@@ -233,21 +233,34 @@ test_that("the steps the log parser and the Nix check look for exist under their
   expect_match(env$SECTOR_UNITS, "matrix.batch.units", fixed = TRUE)
 })
 
+# The names of the steps of the batch job, other than the upload step, whose environment, command or inputs mention a token: none in the
+# real workflow. A function of the parsed steps, so the same check can be pointed at a copy with a token planted in it.
+wf_token_leaks <- function(steps) {
+  hit <- Filter(function(st) {
+    identical(st$job, "batch") && !identical(st$name, SHARD_UPLOAD_STEP) &&
+      ("HF_TOKEN" %in% names(st$env) || grepl("TOKEN|secrets", paste(unlist(st[c("env", "run", "with")]), collapse = " "), ignore.case = TRUE))
+  }, steps)
+  vapply(hit, function(st) st$name, character(1))
+}
+
 test_that("the token is in the upload step only, and the steps that fetch, search and read back never name it", {
   wf <- read_wf()
-  for (st in wf_steps(wf)) {
-    if (identical(st$job, "batch") && !identical(st$name, SHARD_UPLOAD_STEP)) {
-      expect_false("HF_TOKEN" %in% names(st$env), info = st$name)
-      expect_false(grepl("TOKEN|secrets", paste(unlist(st[c("env", "run", "with")]), collapse = " "), ignore.case = TRUE), info = st$name)
-    }
-  }
-  up <- Filter(function(s) identical(s$job, "batch") && identical(s$name, SHARD_UPLOAD_STEP), wf_steps(wf))
+  steps <- wf_steps(wf)
+  expect_identical(wf_token_leaks(steps), character())
+  up <- Filter(function(s) identical(s$job, "batch") && identical(s$name, SHARD_UPLOAD_STEP), steps)
   expect_length(up, 1L)
   expect_identical(names(up[[1L]]$env), "HF_TOKEN")
-  # falsification, on a parsed copy: a token put into the compute step is found by the same check
-  comp <- Filter(function(s) identical(s$job, "batch") && grepl("--phase=compute", s$run, fixed = TRUE), wf_steps(wf))[[1L]]
-  comp$env <- list(HF_TOKEN = "${{ secrets.X }}")
-  expect_true("HF_TOKEN" %in% names(comp$env))
+  # falsification, on a copy of the parsed steps: the same check finds a token planted in the compute step, in its env or in its command
+  at <- which(vapply(steps, function(s) identical(s$job, "batch") && grepl("--phase=compute", s$run, fixed = TRUE), logical(1)))
+  expect_length(at, 1L)
+  planted <- steps
+  planted[[at]]$env <- list(HF_TOKEN = "${{ secrets.X }}")
+  expect_identical(wf_token_leaks(planted), steps[[at]]$name)
+  in_run <- steps
+  in_run[[at]]$run <- paste(in_run[[at]]$run, "--token=$ASTRO_SECTOR_HF_TOKEN")
+  expect_identical(wf_token_leaks(in_run), steps[[at]]$name)
+  # a step renamed so the filters no longer match anything would make the check vacuous: the real workflow has batch steps to look at
+  expect_gt(sum(vapply(steps, function(s) identical(s$job, "batch"), logical(1))), 3L)
 })
 
 # ---- the dataset card: a fourth choice of the stage input, its own job ----------------------------------------------------------------------
@@ -578,4 +591,39 @@ test_that("the workflow scripts of plan 0053 parse, and the shard script no long
   txt <- paste(readLines(file.path(project_root, "scripts", "sector_shard.R"), warn = FALSE), collapse = "\n")
   expect_false(grepl("--job=", txt, fixed = TRUE))
   expect_match(txt, "--units=", fixed = TRUE)
+})
+
+# ---- review round: the fill's `only`, one home for the committed table path, and the wording of the settings --------------------------------
+test_that("the fill can be run again for any one unit of stage 1: the preflight accepts a unit past the first chunk (it is then refused by the guard, not by usage), and refuses a unit of no stage", {
+  for (u in c("1", "105", "110")) {
+    r <- run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=1", "--label=a1", paste0("--only=", u)))
+    expect_identical(r$status, 3L, info = paste(u, r$out)) # past the usage checks: the guard stops it while the dataset name is empty
+  }
+  expect_identical(run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=1", "--label=a1", "--only=111"))$status, 2L)
+  expect_identical(run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=1", "--label=a1", "--only=105,105"))$status, 2L)
+  expect_identical(run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=2", "--label=a1"))$status, 2L) # the fill is one dispatch
+})
+
+test_that("the path of the committed stage 1 job table is not typed in the unit script: it comes from sector_record_paths()", {
+  txt <- paste(readLines(file.path(project_root, "scripts", "sector_shard.R"), warn = FALSE), collapse = "\n")
+  expect_false(grepl("sector_one_detector_jobs", txt, fixed = TRUE))
+  expect_false(grepl("one_detector_jobs.csv", txt, fixed = TRUE))
+  expect_match(txt, "sector_record_paths(", fixed = TRUE)
+})
+
+test_that("no home-folder path, private repository name, account plan or number of the account's own jobs is written in the workflow, the scripts, the code or the settings of plan 0053, and a setting states only the reason the plan gives", {
+  files <- c(file.path(project_root, ".github", "workflows", "sector-run.yml"), file.path(project_root, "scripts", c("sector_shard.R", "sector_preflight.R")),
+             file.path(project_root, "R", c("sector_results.R", "sector_record.R", "sector_verdict.R", "sector_logs.R", "sector_jobs.R")))
+  txt <- unlist(lapply(files, function(f) paste0(basename(f), ": ", readLines(f, warn = FALSE))))
+  words <- paste(c("/Users/", "/home/", "[A-Za-z0-9]_private\\b", "[a-z]-private\\b", "concurrent", "\\b(free|pro|team|enterprise) plan\\b"), collapse = "|")
+  expect_identical(grep(words, txt, value = TRUE, ignore.case = TRUE), character())
+  cfg <- readLines(file.path(project_root, "config.R"), warn = FALSE)
+  runner <- grep("(^|  )sector_max_runner_jobs (<-|=) ", cfg, value = TRUE)
+  expect_length(runner, 1L)
+  expect_match(runner, "A round number unrelated to your limit, 10", fixed = TRUE) # the owner's words of 2026-12-25, in plans/0049
+  expect_true(any(grepl("A round number unrelated to your limit, 10", readLines(file.path(project_root, "plans", "0049-sector-scale.md"), warn = FALSE), fixed = TRUE)))
+  per_job <- grep("(^|  )sector_shards_per_job (<-|=) ", cfg, value = TRUE)
+  expect_length(per_job, 1L)
+  expect_no_match(per_job, "measured the start-up share", fixed = TRUE) # a reason the plan does not give
+  expect_match(per_job, "plans/0053", fixed = TRUE)
 })

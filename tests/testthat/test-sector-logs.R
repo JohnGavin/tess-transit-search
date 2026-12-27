@@ -231,3 +231,34 @@ test_that("job records of a batch are keyed by its name, and the table joins eac
   old <- sector_job_table(sector_parse_log(job_lines(9L), label = "a1"), r)
   expect_equal(old$startup_seconds, 25)
 })
+
+# ---- review round: the fill's own line --------------------------------------------------------------------------------------------------
+fill_res <- function(state = "ok", failed = 0L, usable = 0L) {
+  list(state = state, counts = list(n_stars = 6L, n_usable = 4L, n_search_ok = 4L, n_search_error = 0L, n_refetched = 2L,
+                                    n_refetch_usable = usable, n_refetch_failed = failed))
+}
+
+test_that("the fill's line is read into the unit's row: stars fetched again, how many failed, how many now have rows, and the unit's state", {
+  lines <- c(paste0(b_pre(1L, "Setup"), sector_setup_line(1L, 1:3, 80)),
+             paste0(b_pre(1L), sector_fill_line(1L, fill_res(usable = 2L))), b_unit_lines(1L, 1L, 1L),
+             b_unit_lines(1L, 3L, 1L)) # unit 3 printed no fill line; unit 2 printed nothing
+  d <- sector_parse_log(lines, label = "a1")
+  expect_identical(d$job, 1:3)
+  expect_identical(d$fill_state, c("ok", NA, NA))
+  expect_identical(d$fill_n_refetched, c(2, NA, NA))
+  expect_identical(d$fill_n_refetch_failed, c(0, NA, NA))
+  expect_identical(d$fill_n_refetch_usable, c(2, NA, NA))
+  expect_identical(d$unit_state, c("reported", "not_reported", "reported"))
+})
+
+test_that("a unit that stopped INDETERMINATE (a star fetched again was not ok) printed only its fill line: it is reported, with its reason and unknown counts", {
+  lines <- c(paste0(b_pre(1L, "Setup"), sector_setup_line(1L, 1:2, 80)), b_unit_lines(1L, 1L, 1L),
+             paste0(b_pre(1L), sector_fill_line(2L, fill_res("indeterminate", failed = 2L))))
+  d <- sector_parse_log(lines, label = "a1")
+  expect_identical(d$unit_state, c("reported", "reported"))
+  expect_identical(d$fill_state, c(NA, "indeterminate"))
+  expect_identical(d$fill_n_refetch_failed, c(NA, 2))
+  expect_true(is.na(d$upload_status[2L]))
+  expect_true(is.na(d$results_status_missing[2L])) # unknown, never zero
+  expect_error(sector_parse_log(c(lines, paste0(b_pre(1L), sector_fill_line(2L, fill_res()))), label = "a1"), "second")
+})

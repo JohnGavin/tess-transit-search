@@ -698,3 +698,113 @@ test_that("item 4 size from the current layers: the rate comes only from copies 
   repeat_rate <- sector_item4_size(1e9, 1e4, 40, 1e5, 400, 0, 0.1, 5e9, vc(), rate = list(bytes = 2e8, stars = 4000, shards = 16))
   expect_equal(repeat_rate$total_bytes, ok$total_bytes + 0.1 * (2e8 / 16) * 400) # repeats use the current layers' bytes per shard
 })
+
+# ---- review round: re-runs, the runner jobs of two labels, the start-up without the wait, a unit the fill could not decide ----------------
+# A unit that crashed in a first run has a row of unknowns (not reported); the re-run of that unit under a new label has its own row.
+crashed_first <- function(units = 10L, bad = units) {
+  d <- bt(units)
+  at <- which(d$job %in% bad)
+  d$unit_state[at] <- "not_reported"
+  for (nm in c("n_stars", "n_ok", "n_usable", "rows_kept", "bytes", "fetch_seconds", "write_seconds", "search_seconds", "n_search_ok", "n_search_error",
+               "upload_status", "upload_seconds", "verify_seconds", "readback_state", "readback_seconds", "upload_bytes", "layers",
+               paste0("results_", SECTOR_RESULT_COUNTS))) {
+    d[[nm]][at] <- NA
+  }
+  d
+}
+rerun_of <- function(unit, ...) {
+  d <- bt(1L, batch = 1L, first = unit, ...)
+  d$label <- "a2"
+  d$readback_finished_utc <- "2026-12-31T10:22:00Z"
+  d
+}
+
+test_that("the results rule judges the accepted attempt of each unit: a unit that crashed and was run again alone is cured, the first attempt stays on record", {
+  first <- crashed_first()
+  expect_identical(sector_results_check(first, 10L)$outcome, "INDETERMINATE") # the first run alone: unit 10 did not report
+  both <- rbind(first, rerun_of(10L))
+  expect_identical(nrow(both), 11L) # the earlier attempt is still a row of the table
+  r <- sector_results_check(both, 10L)
+  expect_identical(r$outcome, "PASS", info = r$reason_class)
+  # a first attempt with a failing count that was uploaded and read back, cured by a later clean attempt
+  bad_first <- bt(results_rows_mismatch = c(rep(0L, 9L), 3L))
+  expect_identical(sector_results_check(bad_first, 10L)$outcome, "FAIL")
+  expect_identical(sector_results_check(rbind(bad_first, rerun_of(10L)), 10L)$outcome, "PASS")
+  # the accepted attempt is the newest one that passed: a later attempt that fails its counts is the one judged
+  worse <- rerun_of(10L, results_rows_mismatch = 2L)
+  expect_identical(sector_results_check(rbind(bt(), worse), 10L)$outcome, "FAIL")
+  # a unit with no accepted attempt is still undecided or failed, never passed
+  nothing <- rerun_of(10L)
+  nothing$unit_state <- "not_reported"
+  nothing$results_status_missing <- NA
+  expect_identical(sector_results_check(rbind(first, nothing), 10L)$outcome, "INDETERMINATE")
+  failed_up <- bt(upload_status = c(rep("uploaded", 9L), "upload_failed"), readback_state = c(rep("PASS", 9L), NA), results_rows_mismatch = c(rep(0L, 9L), 4L))
+  expect_identical(sector_results_check(failed_up, 10L)$outcome, "FAIL")
+  # a table with no re-run is read as before
+  expect_identical(sector_results_check(bt(), 10L)$outcome, "PASS")
+})
+
+test_that("the runner jobs are grouped by label and runner job: two labels that each have a batch 1 are two jobs with their own seconds", {
+  a <- bt(10L, batch = 1L, setup = 100)
+  b <- bt(10L, batch = 1L, first = 11L, setup = 200, queue_seconds = 9)
+  b$label <- "a2"
+  r <- sector_runner_jobs(rbind(a, b))
+  expect_identical(nrow(r), 2L)
+  expect_identical(r$runner_job, c("batch 1", "batch 1"))
+  expect_identical(r$label, c("a1", "a2"))
+  expect_equal(r$job_seconds, c(10610, 10710))
+  expect_equal(r$startup_seconds, c(63, 69)) # the re-run's own start-up is not lost
+  expect_equal(r$n_units, c(10L, 10L))
+  expect_equal(sector_runner_jobs(a)$job_seconds, 10610) # a single label gives what it gave
+})
+
+test_that("items 7 and 8 read a chunk whose crashed unit was run again: the first run's job counts the units it did report, and neither item is left unknown", {
+  both <- rbind(crashed_first(), rerun_of(10L))
+  r7 <- sector_item7_gate(both, vc())
+  expect_identical(r7$outcome, "PASS", info = r7$reason_class)
+  r8 <- sector_item8(both, 1061, vc())
+  expect_false(identical(r8$outcome, "INDETERMINATE") && identical(r8$reason_class, "job_seconds_missing"))
+  expect_equal(sector_runner_jobs(both)$job_seconds[1L], 100 + 9 * 1051) # the nine units the first run reported
+  expect_identical(sector_item7_gate(crashed_first(), vc())$outcome, "INDETERMINATE") # without the re-run it stays unknown
+  # a unit that is not in any runner job (a log no one could read) is its own unknown job, never a zero
+  gap <- both
+  gap$runner_job[1L] <- NA
+  expect_true(anyNA(sector_runner_jobs(gap)$job_seconds))
+})
+
+test_that("the start-up without the wait is the median over runner jobs, against the median job: the start-up is paid once for ten units", {
+  r <- sector_runner_jobs(bt())
+  expect_equal(r$startup_no_wait_seconds, 60) # restore 40 + build 20, no queue
+  nw <- sector_item7_without_wait(bt())
+  expect_equal(nw$seconds, 60)
+  expect_equal(nw$share, 60 / 10610) # not 60 / 1051, the seconds of one unit
+  old <- sector_item7_without_wait(tab())
+  expect_equal(old$seconds, 60)
+  expect_equal(old$share, 60 / 1136) # old one-unit tables give what they gave
+  expect_true(is.na(sector_item7_without_wait(bt(batch_setup_seconds = NA_real_))$share))
+})
+
+test_that("a unit the fill could not decide (a star fetched again was not ok) makes the results rule INDETERMINATE with its own reason; a FAIL elsewhere outranks it", {
+  d <- bt(fill_state = c(rep("ok", 9L), "indeterminate"), results_status_missing = c(rep(0L, 9L), NA), unit_state = "reported")
+  for (k in setdiff(SECTOR_RESULT_COUNTS, "status_missing")) d[[paste0("results_", k)]][10L] <- NA
+  r <- sector_results_check(d, 10L)
+  expect_identical(r$outcome, "INDETERMINATE")
+  expect_match(r$reason_class, "refetch_not_ok", fixed = TRUE)
+  d$results_rows_mismatch[2L] <- 1L
+  expect_identical(sector_results_check(d, 10L)$outcome, "FAIL")
+  ok <- bt(fill_state = "ok")
+  expect_identical(sector_results_check(ok, 10L)$outcome, "PASS")
+})
+
+test_that("item 4 size accepts extra reasons it could not decide, and a known part over the bound still outranks them", {
+  base <- sector_item4_size(1e9, 1e4, 40, 1e5, 400, 0, 0, 5e9, vc(), rate = list(bytes = 2e8, stars = 4000, shards = 16))
+  expect_identical(base$outcome, "PASS")
+  x <- sector_item4_size(1e9, 1e4, 40, 1e5, 400, 0, 0, 5e9, vc(), rate = list(bytes = 2e8, stars = 4000, shards = 16), extra_unsure = "earlier_chunk_not_recorded")
+  expect_identical(x$outcome, "INDETERMINATE")
+  expect_match(x$reason_class, "earlier_chunk_not_recorded", fixed = TRUE)
+  expect_equal(x$lower_bound_bytes, base$lower_bound_bytes)
+  expect_true(is.na(x$total_bytes)) # the total is not known while a part is not
+  over <- sector_item4_size(1e9, 1e4, 40, 1e5, 400, 0, 0, 5e9, vc(sector_hf_free_private_gb = 5), rate = list(bytes = 2e8, stars = 4000, shards = 16),
+                            extra_unsure = "earlier_chunk_not_recorded")
+  expect_identical(over$outcome, "FAIL")
+})
