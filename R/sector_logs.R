@@ -101,7 +101,7 @@ sector_http_report <- function(lines, job) {
   who <- paste("job", job)
   hit <- lines[grepl(paste0(SECTOR_REPORT_TAG, " "), lines, fixed = TRUE)]
   phases <- vapply(hit, function(l) as.character(sector_line_json(l, who)$phase), character(1))
-  if (any(!phases %in% c("http", "results", "setup"))) {
+  if (any(!phases %in% c("http", "results", "setup", "fill"))) {
     cli::cli_abort("In the log of {who}, the {.val {SECTOR_REPORT_TAG}} line is not a JSON object with the phase http.")
   }
   if (sum(phases == "http") == 0L) {
@@ -115,8 +115,13 @@ sector_http_report <- function(lines, job) {
 }
 
 # The columns only a log of batches has (plan 0053): the runner job, the setup seconds of the job, the bytes uploaded and their layers,
-# whether the unit printed anything, and the counts of the results check (NA when the unit printed no results line).
-sector_batch_columns <- function() c("runner_job", "batch_setup_seconds", "upload_bytes", "layers", "unit_state", paste0("results_", SECTOR_RESULT_COUNTS))
+# whether the unit printed anything, the fill's own line (its state and the counts of the stars fetched again and of the search; NA for
+# a unit that printed none), and the counts of the results check (NA when the unit printed no results line).
+SECTOR_FILL_FIELDS <- c("state", "n_refetched", "n_refetch_failed", "n_refetch_usable", "n_search_ok", "n_search_error")
+sector_batch_columns <- function() {
+  c("runner_job", "batch_setup_seconds", "upload_bytes", "layers", "unit_state", paste0("fill_", SECTOR_FILL_FIELDS),
+    paste0("results_", SECTOR_RESULT_COUNTS))
+}
 
 # One row of a unit of a batch log: the compute, upload and read-back fields as for a one-unit job, then the batch columns.
 sector_unit_row <- function(unit, label, lines, runner, batch_setup, who, job_list = NULL) {
@@ -143,7 +148,7 @@ sector_unit_row <- function(unit, label, lines, runner, batch_setup, who, job_li
       cli::cli_abort("The log of {who} names shard {shards$shard} but the job list gives that unit shard {want}.")
     }
   }
-  for (nm in intersect(names(shards), names(row))) row[[nm]] <- shards[[nm]]
+  if (nrow(shards) == 1L) for (nm in intersect(names(shards), names(row))) row[[nm]] <- shards[[nm]] # a unit that printed only its fill line has none
   up <- Filter(function(x) identical(x$phase, "upload"), lapply(timing, sector_line_json, who = who))
   if (length(up) == 1L) {
     row$upload_bytes <- if (is.null(up[[1L]]$bytes)) NA_real_ else as.numeric(up[[1L]]$bytes)
@@ -155,6 +160,11 @@ sector_unit_row <- function(unit, label, lines, runner, batch_setup, who, job_li
       cli::cli_abort("In the log of {who}, the 429 counts of the compute line ({row$n_failed_429}) and the http line ({http$n_failed_429}) disagree.")
     }
     for (nm in names(http)) row[[nm]] <- http[[nm]]
+  }
+  fill <- sector_report_phase(lines, who, "fill", c("job", SECTOR_FILL_FIELDS))
+  if (!is.null(fill)) {
+    row$fill_state <- as.character(fill$state)
+    for (k in setdiff(SECTOR_FILL_FIELDS, "state")) row[[paste0("fill_", k)]] <- as.numeric(fill[[k]])
   }
   res <- sector_report_phase(lines, who, "results", c("job", paste0("results_", SECTOR_RESULT_COUNTS)))
   if (!is.null(res)) {
