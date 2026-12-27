@@ -165,6 +165,10 @@ sector_unit_row <- function(unit, label, lines, runner, batch_setup, who, job_li
   if (!is.null(fill)) {
     row$fill_state <- as.character(fill$state)
     for (k in setdiff(SECTOR_FILL_FIELDS, "state")) row[[paste0("fill_", k)]] <- as.numeric(fill[[k]])
+    # the fill's line also carries the seconds of the search and the peak memory of the unit's process: the columns of the compute line.
+    # A line that does not carry them (an older one) leaves the columns unknown.
+    if (!is.null(fill$search_seconds)) row$search_seconds <- as.numeric(fill$search_seconds)
+    if (!is.null(fill$peak_rss_bytes)) row$peak_rss_bytes <- as.numeric(fill$peak_rss_bytes)
   }
   res <- sector_report_phase(lines, who, "results", c("job", paste0("results_", SECTOR_RESULT_COUNTS)))
   if (!is.null(res)) {

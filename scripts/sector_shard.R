@@ -134,7 +134,7 @@ if (phase == "unit") {
     attr(out, "search_stars") <- NULL
     done <- shard_read_done(dirs, r$shard)
     sector_results_stage(dirs, r$shard, sector_status_table(done$manifest, r$shard), stars, stored, s_shard$hf_row_group)
-    sector_save_expect(dirs, r$shard, list(n_stars = out$n_stars, n_usable = out$n_usable, n_searched = out$n_search_ok + out$n_search_error))
+    sector_save_expect(dirs, r$shard, sector_compute_expect(out)) # one search row for each usable star, a star with too few points included
     cat(sector_unit_line(units, out), "\n", sep = "")
     cat(sector_report_line(c(list(phase = "http", job = units), as.list(sector_http_classes(done$manifest)))), "\n", sep = "")
     0L

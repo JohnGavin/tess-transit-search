@@ -1422,7 +1422,9 @@ test_that("the run log rows of a table of batches count the start-up and the set
   expect_false(is.na(secs("job_total")))
   expect_equal(secs("job_total"), sum(sector_runner_jobs(jobs)$job_seconds))
   # the old tables of one-unit jobs are counted as they were
-  old <- sector_run_log_rows(rec_tab(), "one-detector-1", 10L, "2026-12-25T20:00:00Z", "abc123")
-  expect_equal(old$seconds_sum[old$step == "setup"], 90 * 4)
-  expect_equal(old$seconds_sum[old$step == "startup"], 63 * 4)
+  one <- rec_tab()
+  old <- sector_run_log_rows(one, "one-detector-1", 10L, "2026-12-25T20:00:00Z", "abc123")
+  expect_equal(old$seconds_sum[old$step == "setup"], sum(one$setup_seconds))
+  expect_equal(old$seconds_sum[old$step == "startup"], sum(one$startup_seconds))
+  expect_equal(old$seconds_sum[old$step == "startup"], 63 * nrow(one)) # each one-unit job pays its own start-up
 })

@@ -285,12 +285,14 @@ sector_item7_gate <- function(tab, cfg) {
 
 # The median seconds of a unit (a runner job's seconds over its units) against the pilot's (`baseline_job_seconds`): PASS up to the go
 # ratio, INDETERMINATE up to the no-go ratio, FAIL over it. The counts of stars searched per job and the search seconds per star are
-# reported, not judged.
+# reported, not judged; like the ratio they are read over the accepted attempt of each unit (sector_judged_rows()), so the unknowns of
+# an attempt that a re-run cured do not make them unknown. A table of old one-unit jobs is read as it is.
 sector_item8 <- function(tab, baseline_job_seconds, cfg) {
-  searched <- pilot_num(tab$n_search_ok) + pilot_num(tab$n_search_error)
+  accepted <- sector_judged_rows(tab)
+  searched <- pilot_num(accepted$n_search_ok) + pilot_num(accepted$n_search_error)
   per_job <- sector_median(searched)
   reported <- list(stars_searched_per_job = per_job,
-                   search_seconds_per_star = if (is.na(per_job) || per_job == 0) NA_real_ else sector_median(pilot_num(tab$search_seconds)) / per_job,
+                   search_seconds_per_star = if (is.na(per_job) || per_job == 0) NA_real_ else sector_median(pilot_num(accepted$search_seconds)) / per_job,
                    ratio = NA_real_)
   if (nrow(tab) == 0L) {
     return(sector_result(unsure = "no_jobs", reported = reported))

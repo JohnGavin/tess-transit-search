@@ -107,10 +107,11 @@ sector_results_outcome <- function(counts) {
 
 # Compare what a unit was assigned with what it stored. `assigned` is the star ids of the unit; `status`, `search` are the two tables;
 # `lc` is a data frame (tic_id, n) with the rows each star holds in the light-curve file (stars with rows only); `expect` is
-# list(n_stars, n_usable, n_searched) from the unit's compute line, and for the fill also n_search_ok and n_search_error of the committed
-# job table: the ok and the error rows of the search file are each compared with their own count, since their sum can agree while a
-# search that was ok now fails. An input that is NULL could not be read: the counts that need it are NA (unknown), never 0. A search row
-# whose status is "search_error" counts as recorded: how many are allowed is the 2 percent rule.
+# list(n_stars, n_usable, n_searched) (see sector_compute_expect(): `n_searched` is the number of usable stars, one search row each, also
+# a star whose status is too_few_points), and for the fill also n_search_ok and n_search_error of the committed job table: the ok and the
+# error rows of the search file are each compared with their own count, since their sum can agree while a search that was ok now fails.
+# An input that is NULL could not be read: the counts that need it are NA (unknown), never 0. A search row whose status is
+# "search_error" counts as recorded: how many are allowed is the 2 percent rule.
 sector_results_compare <- function(assigned, status, search, lc, expect) {
   na <- NA_integer_
   assigned <- unique(assigned)
@@ -150,6 +151,13 @@ sector_results_compare <- function(assigned, status, search, lc, expect) {
   counts <- c_[SECTOR_RESULT_COUNTS]
   o <- sector_results_outcome(counts)
   list(counts = counts, outcome = o$outcome, reason_class = o$reason_class)
+}
+
+# What a unit's check compares its stored files with, from its compute line `out`: the stars assigned, the stars with a usable light curve
+# and the search rows expected, one for each usable star. The count of ok and error searches is not the number of rows: a star whose
+# search gave too_few_points is a row that is neither.
+sector_compute_expect <- function(out) {
+  list(n_stars = as.integer(out$n_stars), n_usable = as.integer(out$n_usable), n_searched = as.integer(out$n_usable))
 }
 
 # The check on the hosted files of one unit, read through `read_fn(layer, columns)` (which returns a data frame or stops). A file that
@@ -257,8 +265,9 @@ sector_select_unit <- function(targets, label, shard_size, shard) {
 # ---- the fill of stage 1 -------------------------------------------------------------------------------------------------------------
 
 # The hosted source of each unit of the fill, from the committed job table: for each unit the accepted copy (the newest that passed its
-# read back), with the label it was uploaded under and its recorded sizes and the counts of its search, ok and error apart. `jobs` is the
-# job list. Units with no accepted copy are left out.
+# read back), with the label it was uploaded under and its recorded sizes and the counts of its search, ok and error apart. `n_searched`
+# is the number of usable stars, as sector_compute_expect() has it: ok plus error is one short for each star with too few points. `jobs`
+# is the job list. Units with no accepted copy are left out.
 sector_fill_sources <- function(committed, jobs) {
   empty <- data.frame(job = integer(), label = character(), camera = integer(), ccd = integer(), shard = integer(), n_stars = numeric(),
                       n_usable = numeric(), n_rows = numeric(), n_searched = numeric(), n_search_ok = numeric(), n_search_error = numeric(),
@@ -276,7 +285,7 @@ sector_fill_sources <- function(committed, jobs) {
   }
   at <- match(paste(acc$label, acc$job), paste(committed$label, committed$job))
   data.frame(job = acc$job, label = acc$label, camera = acc$camera, ccd = acc$ccd, shard = acc$shard, n_stars = committed$n_stars[at],
-             n_usable = committed$n_usable[at], n_rows = committed$rows_kept[at], n_searched = committed$n_search_ok[at] + committed$n_search_error[at],
+             n_usable = committed$n_usable[at], n_rows = committed$rows_kept[at], n_searched = committed$n_usable[at],
              n_search_ok = committed$n_search_ok[at], n_search_error = committed$n_search_error[at], stringsAsFactors = FALSE)
 }
 
@@ -311,22 +320,25 @@ sector_fill_unit <- function(shard, tic_ids, hosted, fetch_fn, cfg_search, cfg_s
     counts$n_refetch_failed <- as.integer(sum(man$status != "ok"))
     counts$n_refetch_usable <- as.integer(sum(man$status == "ok" & !is.na(man$rows_kept) & man$rows_kept > 0))
   }
-  expect <- list(n_stars = counts$n_stars, n_usable = counts$n_usable,
-                 n_searched = as.integer(hosted$n_search_ok + hosted$n_search_error), n_search_ok = as.integer(hosted$n_search_ok),
+  expect <- list(n_stars = counts$n_stars, n_usable = counts$n_usable, n_searched = counts$n_usable, n_search_ok = as.integer(hosted$n_search_ok),
                  n_search_error = as.integer(hosted$n_search_error))
+  secs <- as.numeric(got$summary$search_seconds)
   if (counts$n_refetch_failed > 0L) {
-    return(list(state = "indeterminate", status = NULL, search = NULL, counts = counts, expect = expect))
+    return(list(state = "indeterminate", status = NULL, search = NULL, counts = counts, expect = expect, search_seconds = secs))
   }
   status <- if (is.null(man)) built else rbind(built, sector_status_table(man, shard, source = "fetched"))
   status <- status[order(status$tic_id), , drop = FALSE]
   rownames(status) <- NULL
-  list(state = "ok", status = status, search = got$stars, counts = counts, expect = expect)
+  list(state = "ok", status = status, search = got$stars, counts = counts, expect = expect, search_seconds = secs)
 }
 
 # The tagged line of a unit of the fill: its state and the counts of the stars fetched again (how many, how many failed, how many now
-# have rows) and of the search, so the recorder reads them from the log and not from a print.
-sector_fill_line <- function(unit, res) {
-  sector_report_line(c(list(phase = "fill", job = as.integer(unit), state = res$state), res$counts))
+# have rows) and of the search, so the recorder reads them from the log and not from a print. It also carries the seconds of the search
+# and the peak memory of the unit's process (`rss_fn()`), which the parser reads into the columns of the same names: nothing else of a
+# fill unit's compute is printed, and what is not printed cannot be recovered afterwards.
+sector_fill_line <- function(unit, res, rss_fn = pilot_peak_rss_bytes) {
+  sector_report_line(c(list(phase = "fill", job = as.integer(unit), state = res$state), res$counts,
+                       list(search_seconds = res$search_seconds %||% NA_real_, peak_rss_bytes = rss_fn())))
 }
 
 # What a unit's check compares its stored files with, kept between the phases of a job (the compute phase writes it, the read back
