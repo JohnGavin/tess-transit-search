@@ -1509,6 +1509,49 @@ test_that("a finished batch log with no result line is log_rejected, names the b
   expect_identical(r$unread, length(groups) * 1L)
 })
 
+# ---- fixes after review 18929 and 18928: the run log total beside a lost log, a lost log of a batch whose upload did not run -----------------
+test_that("the run log total of a label is empty when any of its batches that ran was never read, also when another label cured its units; a batch that never started leaves it a number", {
+  groups <- rec_groups(rec_chunk1())
+  total <- function(s, label) {
+    rl <- utils::read.csv(file.path(s$out, "plans", "run_log.csv"))
+    rl$seconds_sum[rl$run == label & rl$step == "job_total"]
+  }
+  again <- function(s) {
+    d <- file.path(s$out, "again")
+    rec_make_batch_dir(d, rec_groups(rec_chunk1()[31:40], per = 10L), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
+    d
+  }
+  # the log of a finished batch is lost and a re-run under another label covers its units
+  s <- rec_batch_setup()
+  rec_make_batch_dir(s$dir, groups, has_log = function(n) n != 4L)
+  rec_batch_main(s, rec_cam(), c(rec_one(s$dir, "one-camera-1"), rec_one(again(s), "one-camera-2")), chunk = 1L)
+  expect_length(total(s, "one-camera-1"), 1L)
+  expect_true(is.na(total(s, "one-camera-1"))) # the seconds of batch 4 are unknown: a partial sum is never shown
+  expect_false(is.na(total(s, "one-camera-2")))
+  # a batch that never started used no seconds: the total stays a number
+  s2 <- rec_batch_setup()
+  rec_make_batch_dir(s2$dir, groups, has_log = function(n) n != 4L, job = function(n, j) if (n == 4L) rec_never_started(n, j) else j)
+  rec_batch_main(s2, rec_cam(), c(rec_one(s2$dir, "one-camera-1"), rec_one(again(s2), "one-camera-2")), chunk = 1L)
+  expect_false(is.na(total(s2, "one-camera-1")))
+  expect_false(is.na(total(s2, "one-camera-2")))
+})
+
+test_that("a lost log of a batch whose upload step did not run adds 0 to unread, as a rejected log does, and stays log_missing; a record with no step list counts 1", {
+  s <- rec_batch_setup()
+  groups <- rec_groups(rec_chunk1())
+  lost <- function(job, name) {
+    d <- file.path(s$out, name)
+    rec_make_batch_dir(d, groups, has_log = function(n) n != 4L, job = function(n, j) if (n == 4L) job(n, j) else j)
+    sector_run_read(d, "one-camera-1", rec_chunk_list())
+  }
+  skipped <- lost(rec_upload_skipped, "skipped")
+  expect_identical(skipped$problem, "log_missing")
+  expect_identical(skipped$unread, 0L)
+  expect_identical(lost(rec_upload_absent, "absent")$unread, 0L)
+  expect_identical(lost(rec_upload_ran, "ran")$unread, 1L)
+  expect_identical(lost(function(n, j) { j$steps <- NULL; j }, "nosteps")$unread, 1L)
+})
+
 test_that("a chunk and the fill whose batch logs have no result line are INDETERMINATE through the recorder, with no R error", {
   s <- rec_batch_setup()
   rec_make_batch_dir(s$dir, rec_groups(rec_chunk1()), log = function(n, u) "setup failed", job = rec_upload_ran)

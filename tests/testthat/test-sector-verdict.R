@@ -344,6 +344,7 @@ test_that("search accounting of a table with the results counts: usable stars eq
   expect_identical(outcome(sector_search_accounting(tab(3L, results_n_searched = c(199L, 200L, 200L)), 4L)), "FAIL") # FAIL outranks the missing job
 })
 
+
 # ---- the chunk reading -----------------------------------------------------------------------------------------------------------------
 reading <- function(d = tab(), jobs = 1:4, cfg = vc()) sector_chunk_reading(d, jobs, BASE, cfg)
 test_that("the chunk reading is the one-detector gate rules on the chunk's jobs, named part by part, with FAIL outranking INDETERMINATE", {
@@ -838,4 +839,19 @@ test_that("item 8 reports the stars searched per job and the search seconds per 
   old <- sector_item8(tab(), 1136, vc())
   expect_equal(old$reported$stars_searched_per_job, 200)
   expect_equal(old$reported$search_seconds_per_star, 3)
+})
+
+# ---- review 18928: the search accounting of a table of batches reads each unit's accepted attempt ----------------------------------------
+test_that("search accounting of a table of batches reads each unit's accepted attempt: a first attempt that never uploaded is cured by its re-run", {
+  # the first attempt has a compute line but its upload failed, so it has no results line: results_n_searched is unknown
+  first <- bt(1L, upload_status = "upload_failed", readback_state = NA, results_n_searched = NA_integer_)
+  again <- rerun_of(1L)
+  expect_identical(outcome(sector_search_accounting(rbind(first, again), 1L)), "PASS")
+  # a unit with no accepted attempt and unknown counts stays INDETERMINATE
+  expect_identical(outcome(sector_search_accounting(first, 1L)), "INDETERMINATE")
+  # a real mismatch in the accepted attempt stays FAIL, also beside a first attempt with unknown counts
+  expect_identical(outcome(sector_search_accounting(rbind(first, rerun_of(1L, results_n_searched = 199L)), 1L)), "FAIL")
+  # a mismatch in an attempt that was not accepted is cured with it
+  bad_first <- bt(1L, upload_status = "upload_failed", readback_state = NA, results_n_searched = 150L)
+  expect_identical(outcome(sector_search_accounting(rbind(bad_first, again), 1L)), "PASS")
 })
