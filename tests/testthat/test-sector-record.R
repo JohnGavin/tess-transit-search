@@ -880,3 +880,43 @@ test_that("a dispatch with jobs that never produced a log is recorded with exit 
   jobs <- utils::read.csv(p[["jobs"]])
   expect_identical(sum(jobs$read_state == "log_missing"), 4L)
 })
+
+# ---- plan 0053: batches, one chunk of a stage, the fill, and the stage 1 tables as committed -------------------------------------------------
+test_that("the two committed stage 1 tables are reproduced exactly by --check, whatever the code now reads", {
+  real <- rec_ctx(project_root)
+  real$out_dir <- file.path(project_root, "plans")
+  res <- sector_record_main(sector_record_args(c("--stage=one_detector", "--check"), CONFIG_SECTOR$sector_stage_keys), real,
+                            gh_fn = function(args) stop("no network in a test"))
+  expect_identical(res$exit, 0L, info = paste(res$reason_class, res$message))
+  jobs <- utils::read.csv(file.path(project_root, "plans", "sector_one_detector_jobs.csv"))
+  expect_identical(nrow(jobs), 110L)
+  expect_false(any(c("runner_job", "upload_bytes", "unit_state") %in% names(jobs))) # the old table gets no new column
+})
+
+test_that("a chunk and the fill have their own tables, named for them, and a name that is neither is refused", {
+  st <- CONFIG_SECTOR$sector_stage_keys
+  p <- sector_record_paths("rest_of_sector", "/x/plans", st, chunk = 3L)
+  expect_identical(unname(p), c("/x/plans/sector_rest_of_sector_chunk3_jobs.csv", "/x/plans/sector_rest_of_sector_chunk3_gate.csv"))
+  f <- sector_record_paths(SECTOR_FILL_STAGE, "/x/plans", st)
+  expect_identical(unname(f), c("/x/plans/sector_one_detector_results_jobs.csv", "/x/plans/sector_one_detector_results_gate.csv"))
+  expect_error(sector_record_paths("one_detector", "/x/plans", st, chunk = 0L), "chunk")
+  expect_error(sector_record_paths("nonsense", "/x/plans", st), "stage")
+  expect_identical(unname(sector_record_paths("one_detector", "/x/plans", st)), c("/x/plans/sector_one_detector_jobs.csv", "/x/plans/sector_one_detector_gate.csv"))
+  a <- sector_record_args(c("--stage=rest_of_sector", "--chunk=2", "--run=1:a-1"), st)
+  expect_null(a$usage_error)
+  expect_identical(a$chunk, 2L)
+  expect_false(is.null(sector_record_args(c("--stage=rest_of_sector", "--run=1:a-1"), st)$usage_error)) # a later stage names its chunk
+  expect_false(is.null(sector_record_args(c("--stage=one_detector", "--chunk=1", "--run=1:a-1"), st)$usage_error)) # stage 1 is recorded as before
+  expect_null(sector_record_args(c(paste0("--stage=", SECTOR_FILL_STAGE), "--run=1:a-1"), st)$usage_error)
+})
+
+test_that("the states of a run's jobs are read for batches as well as one-unit jobs, and a batch log is saved under its own name", {
+  jobs <- list(rec_fake_job(1L), list(name = "batch 2", id = 7002L, status = "completed", conclusion = "success", created_at = "2026-12-30T10:00:00Z",
+                                      started_at = "2026-12-30T10:00:05Z", steps = list()))
+  st <- sector_job_states(sector_merge_job_pages(s1_jobs_json(jobs)))
+  expect_identical(st$kind, c("shard", "batch"))
+  expect_identical(st$number, c(1L, 2L))
+  expect_identical(sector_prefix_job_log("batch 2", "x"), "batch 2\tlog\tx")
+  expect_identical(sector_job_log_file("batch", 2L), "batch-2.log")
+  expect_identical(sector_job_log_file("shard", 7L), "shard-7.log")
+})

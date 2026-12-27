@@ -503,3 +503,17 @@ test_that("_targets_ccd_search.R parses and builds the shard search, one branch 
   mm <- withr::with_dir(project_root, targets::tar_manifest(script = "_targets.R"))
   expect_false(any(grepl("shard_search|hosted_", mm$name)))
 })
+
+# ---- plan 0053: the rows each star holds, for the fill of stage 1 ----------------------------------------------------------------------
+test_that("search_shard returns the rows per star only when asked, and what it returns otherwise is unchanged", {
+  fx <- make_ccd_search_fixture(list(list(fixture_star(11L, 300L), fixture_star(12L, 400L))))
+  job <- make_search_jobs(fx$shards)[[1L]]
+  work <- withr::local_tempdir()
+  plain <- search_shard(job, list(), fixture_cfg_source(fx$base), work, search_fn = fake_search_fn)
+  expect_identical(names(plain), c("stars", "summary"))
+  asked <- search_shard(job, list(), fixture_cfg_source(fx$base), work, search_fn = fake_search_fn, keep_counts = TRUE)
+  expect_identical(names(asked), c("stars", "summary", "counts"))
+  expect_identical(asked$counts[order(asked$counts$tic_id), ]$n, c(300L, 400L))
+  expect_identical(asked$counts$tic_id[order(asked$counts$tic_id)], c(11, 12))
+  expect_identical(asked$stars$tic_id, plain$stars$tic_id)
+})

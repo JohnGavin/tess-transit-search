@@ -578,3 +578,123 @@ test_that("the baseline the gates compare with is derived from the committed tab
   expect_equal(b$fetch_seconds, stats::median(utils::read.csv(file.path(project_root, CONFIG_PILOT$pilot_baseline_branches))$seconds))
   expect_error(sector_baseline(data.frame(x = 1), utils::read.csv(file.path(project_root, "plans", "actions_pilot_verdict.csv"))), "seconds")
 })
+
+# ---- plan 0053: a runner job of several units; the results rule; item 4 on uploaded bytes and the current layers ----------------------------
+# A unit's own seconds here are 5 + 400 + 10 + 600 + 30 + 1 + 5 = 1,051; a runner job of ten units adds the job's setup of 100 s: 10,610 s.
+bt <- function(units = 10L, batch = 1L, first = 1L, setup = 100, ...) {
+  d <- tab(units, setup_seconds = 5)
+  d$job <- first - 1L + seq_len(units)
+  d$runner_job <- paste("batch", batch)
+  d$batch_setup_seconds <- setup
+  d$upload_bytes <- 6e6
+  d$layers <- "cadences_10min,cadences_30min,status,search"
+  d$unit_state <- "reported"
+  counts <- as.list(stats::setNames(rep(0L, length(SECTOR_RESULT_COUNTS)), SECTOR_RESULT_COUNTS))
+  counts[c("n_assigned", "n_usable", "n_searched")] <- list(250L, 200L, 200L)
+  for (k in names(counts)) d[[paste0("results_", k)]] <- counts[[k]]
+  ch <- list(...)
+  for (nm in names(ch)) d[[nm]] <- ch[[nm]]
+  d
+}
+
+test_that("the runner jobs of a table: the units of each, the start-up of the job once, and its seconds = the job's setup plus all its units", {
+  r <- sector_runner_jobs(bt())
+  expect_identical(r$runner_job, "batch 1")
+  expect_identical(r$n_units, 10L)
+  expect_equal(r$job_seconds, 100 + 10 * 1051)
+  expect_equal(r$startup_seconds, 63)
+  two <- sector_runner_jobs(rbind(bt(10L), bt(10L, batch = 2L, first = 11L, setup = 200)))
+  expect_identical(two$runner_job, c("batch 1", "batch 2"))
+  expect_equal(two$job_seconds, c(10610, 10710))
+  # old one-unit jobs: each row is its own runner job, and its seconds are the row's own (as before)
+  old <- sector_runner_jobs(tab())
+  expect_identical(old$runner_job, paste("shard", 1:4))
+  expect_equal(old$job_seconds, rep(1136, 4L))
+  expect_equal(old$startup_seconds, rep(63, 4L))
+  # a unit that did not report makes the job's seconds unknown, never smaller
+  gap <- bt(units = 10L)
+  gap$fetch_seconds[10L] <- NA
+  expect_true(is.na(sector_runner_jobs(gap)$job_seconds))
+  nosetup <- bt(batch_setup_seconds = NA_real_)
+  expect_true(is.na(sector_runner_jobs(nosetup)$job_seconds))
+})
+
+test_that("item 7 per runner job: the start-up is counted once against the whole job, and the old per-unit reading would have failed it", {
+  expect_identical(outcome(sector_item7_gate(bt(restore_seconds = 200), vc())), "PASS") # 223 s of 10,610 s
+  expect_identical(outcome(sector_item7_gate(tab(restore_seconds = 200, setup_seconds = 5), vc())), "FAIL") # the same table read as ten one-unit jobs
+  expect_identical(outcome(sector_item7_gate(bt(restore_seconds = 1100), vc())), "FAIL") # 1,123 s is over a tenth of 10,610 s
+  half <- vc(sector_nix_start_max_share = 0.5) # exact in binary floating point: 5,305 s
+  expect_identical(outcome(sector_item7_gate(bt(restore_seconds = 5282), half)), "PASS")
+  expect_identical(outcome(sector_item7_gate(bt(restore_seconds = 5283), half)), "FAIL")
+  r <- sector_item7_gate(bt(restore_seconds = 200), vc())
+  expect_equal(r$startup_seconds, 223)
+  expect_equal(r$job_seconds, 10610)
+  expect_identical(outcome(sector_item7_gate(bt(batch_setup_seconds = NA_real_), vc())), "INDETERMINATE") # a job whose setup is unknown has no seconds
+  expect_identical(outcome(sector_item7_gate(bt(queue_seconds = NA_real_), vc())), "INDETERMINATE")
+})
+
+test_that("item 8 per runner job: the job's seconds divided by its units, the median over the jobs, against the pilot's job", {
+  r <- sector_item8(bt(), 848, vc())
+  expect_equal(r$reported$ratio, 1061 / 848) # 10,610 s over ten units
+  expect_identical(r$outcome, "INDETERMINATE") # over 1.25, at most 2
+  expect_identical(outcome(sector_item8(tab(setup_seconds = 5), 848, vc())), "PASS") # the same table as one-unit jobs: 1,051 s, ratio 1.24
+  expect_identical(outcome(sector_item8(bt(), 1061, vc())), "PASS")
+  expect_identical(outcome(sector_item8(bt(), 500, vc())), "FAIL") # 2.12 times
+  med <- sector_item8(rbind(bt(10L), bt(10L, batch = 2L, first = 11L, setup = 200)), 848, vc())
+  expect_equal(med$reported$ratio, 1066 / 848) # the median of 1,061 and 1,071
+  expect_identical(outcome(sector_item8(bt(batch_setup_seconds = NA_real_), 848, vc())), "INDETERMINATE")
+  # the old table (no runner column) reads exactly as it did: the median of the rows' seconds
+  expect_equal(sector_item8(tab(), 1136, vc())$reported$ratio, 1)
+})
+
+test_that("the results rule: PASS when every unit's counts are zero, FAIL on any count, INDETERMINATE on an unknown or a unit that did not report, FAIL outranks", {
+  expect_identical(sector_results_check(bt(), 10L)$outcome, "PASS")
+  for (k in SECTOR_RESULT_FAIL_COUNTS) {
+    d <- bt()
+    d[[paste0("results_", k)]][4L] <- 1L
+    r <- sector_results_check(d, 10L)
+    expect_identical(r$outcome, "FAIL", info = k)
+    expect_match(r$reason_class, k, fixed = TRUE)
+  }
+  unknown <- bt(results_search_missing = c(NA, rep(0L, 9L)))
+  expect_identical(sector_results_check(unknown, 10L)$outcome, "INDETERMINATE")
+  expect_identical(sector_results_check(bt(unit_state = c(rep("reported", 9L), "not_reported"), results_status_missing = c(rep(0L, 9L), NA)), 10L)$outcome, "INDETERMINATE")
+  expect_identical(sector_results_check(bt(), 11L)$outcome, "INDETERMINATE") # a unit is missing from the table
+  both <- bt(results_search_missing = c(NA, rep(0L, 9L)), results_status_duplicate = c(0L, 1L, rep(0L, 8L)))
+  expect_identical(sector_results_check(both, 10L)$outcome, "FAIL")
+  expect_identical(sector_results_check(bt()[0L, ], 10L)$outcome, "INDETERMINATE")
+  # the informational counts do not decide: a unit with no usable star has zeros there
+  expect_identical(sector_results_check(bt(results_n_usable = 0L, results_n_searched = 0L), 10L)$outcome, "PASS")
+})
+
+test_that("the chunk reading holds the results part for a table that carries the counts, and stays seven parts for a table that does not (stage 1 as recorded)", {
+  old <- sector_chunk_results(tab(), 1:4, BASE, vc())
+  expect_identical(names(old), c("item6_mast", "item4_commits", "item7_nix_start", "item8_job_seconds", "memory", "completeness", "search_errors"))
+  new <- sector_chunk_results(bt(), 1:10, list(fetch_seconds = 410, job_seconds = 1136), vc())
+  expect_identical(names(new), c(names(old), "results"))
+  expect_identical(new$results$outcome, "PASS")
+  bad <- sector_chunk_reading(bt(results_rows_mismatch = c(2L, rep(0L, 9L))), 1:10, list(fetch_seconds = 410, job_seconds = 1136), vc())
+  expect_identical(bad$outcome, "FAIL")
+  expect_match(bad$reason_class, "results", fixed = TRUE)
+  expect_identical(sector_chunk_reading(tab(), 1:4, BASE, vc())$parts$part, names(old)) # the old reading is untouched
+})
+
+test_that("item 4 size from the current layers: the rate comes only from copies stored with them; with none the rule is INDETERMINATE unless the known part is over", {
+  sz2 <- function(rate, cfg = vc(), stars_left = 1e5, ...) {
+    sector_item4_size(1e9, 1e4, 40, stars_left, 400, 0, 0, 5e9, cfg, rate = rate, ...)
+  }
+  ok <- sz2(list(bytes = 2e8, stars = 4000, shards = 16))
+  expect_identical(ok$outcome, "PASS")
+  expect_equal(ok$total_bytes, 1e9 + 2e8 / 4000 * 1e5 + 5e9) # the rate of the current layers, not accepted_bytes / accepted_stars
+  expect_equal(ok$total_bytes, size(accepted_bytes = 1e9, accepted_stars = 1e4)$total_bytes - 1e5 * (1e9 / 1e4) + 1e5 * (2e8 / 4000))
+  none <- sz2(list(bytes = 0, stars = 0, shards = 0))
+  expect_identical(none$outcome, "INDETERMINATE")
+  expect_match(none$reason_class, "bytes_per_star_unknown", fixed = TRUE)
+  expect_identical(sz2(NULL)$total_bytes, size()$total_bytes) # no rate argument: the old rule
+  over <- sz2(list(bytes = 0, stars = 0, shards = 0), stars_left = 1e5, cfg = vc(sector_hf_free_private_gb = 5))
+  expect_identical(over$outcome, "FAIL") # the known part (1e9 + 5e9) is over 5 GB
+  nothing_left <- sector_item4_size(1e9, 1e4, 40, 0, 0, 0, 0, 5e9, vc(), rate = list(bytes = 0, stars = 0, shards = 0))
+  expect_identical(nothing_left$outcome, "PASS") # no stars left: no rate needed
+  repeat_rate <- sector_item4_size(1e9, 1e4, 40, 1e5, 400, 0, 0.1, 5e9, vc(), rate = list(bytes = 2e8, stars = 4000, shards = 16))
+  expect_equal(repeat_rate$total_bytes, ok$total_bytes + 0.1 * (2e8 / 16) * 400) # repeats use the current layers' bytes per shard
+})

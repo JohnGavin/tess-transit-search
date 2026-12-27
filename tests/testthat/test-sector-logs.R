@@ -133,3 +133,101 @@ test_that("the parser reads the real pilot log lines too (the same tag), so the 
   expect_identical(d$n_stars, p$compute$n_stars)
   expect_identical(d$shard, p$compute$shard)
 })
+
+# ---- plan 0053: a runner job that runs several units (job name "batch <n>") --------------------------------------------------------
+# The log lines of a unit carry its number (`unit`), because two units of one job can have the same shard number on different detectors.
+# A batch prints one SECTOR_REPORT setup line naming the units it was given. Logs of the old one-unit jobs ("shard <n>") parse as above.
+zero_counts <- function() list(counts = as.list(stats::setNames(rep(0L, length(SECTOR_RESULT_COUNTS)), SECTOR_RESULT_COUNTS)))
+b_pre <- function(batch, step = "Fetch") sprintf("batch %d\t%s\t2026-12-30T10:00:00Z ", batch, step)
+b_unit_lines <- function(batch, unit, shard, n_stars = 250L, upload = TRUE, results = TRUE, bytes = 6e6) {
+  c(paste0(b_pre(batch), sector_unit_line(unit, compute_fields(shard, n_stars = n_stars))),
+    paste0(b_pre(batch), sector_report_line(http_fields(unit))),
+    if (upload) paste0(b_pre(batch, "Upload"), sector_unit_line(unit, c(upload_fields(shard), list(bytes = bytes, layers = "cadences_10min,cadences_30min,status,search")))),
+    if (upload) paste0(b_pre(batch, "Read"), sector_unit_line(unit, readback_fields(shard))),
+    if (upload && results) paste0(b_pre(batch, "Read"), sector_results_line(unit, zero_counts())),
+    sprintf("batch %d\tFetch\t2026-12-30T10:00:01Z some other line", batch))
+}
+b_lines <- function(batch, units, shards = rep(1L, length(units)), skip = integer(), setup_seconds = 80, ...) {
+  c(paste0(b_pre(batch, "Setup"), sector_setup_line(batch, units, setup_seconds)),
+    unlist(lapply(seq_along(units), function(i) if (units[i] %in% skip) character() else b_unit_lines(batch, units[i], shards[i], ...))))
+}
+
+test_that("a batch log gives one row per unit, keyed by the unit number, with the runner job, its setup seconds, the uploaded bytes and the results counts", {
+  d <- sector_parse_log(b_lines(2L, c(11L, 12L, 13L), shards = c(1L, 2L, 3L)), label = "a1")
+  expect_identical(d$job, c(11L, 12L, 13L))
+  expect_identical(d$shard, c(1L, 2L, 3L))
+  expect_identical(unique(d$runner_job), "batch 2")
+  expect_equal(d$batch_setup_seconds, rep(80, 3L))
+  expect_equal(d$upload_bytes, rep(6e6, 3L)) # the bytes of the files uploaded, read from the upload line
+  expect_identical(unique(d$layers), "cadences_10min,cadences_30min,status,search")
+  expect_identical(d$unit_state, rep("reported", 3L))
+  expect_identical(d$upload_status, rep("uploaded", 3L))
+  expect_identical(d$readback_state, rep("PASS", 3L))
+  expect_equal(d$n_failed_429, rep(0, 3L))
+  expect_true(all(paste0("results_", SECTOR_RESULT_COUNTS) %in% names(d)))
+  expect_equal(d$results_status_missing, rep(0, 3L))
+  # a unit that printed no results line has them unknown, not zero
+  e <- sector_parse_log(b_lines(2L, 11L, results = FALSE), label = "a1")
+  expect_true(is.na(e$results_status_missing))
+})
+
+test_that("two units with the same shard number on two detectors in one job each keep their own lines", {
+  lines <- c(paste0(b_pre(1L, "Setup"), sector_setup_line(1L, c(5L, 105L), 70)),
+             b_unit_lines(1L, 5L, 1L, n_stars = 250L), b_unit_lines(1L, 105L, 1L, n_stars = 177L))
+  d <- sector_parse_log(lines, label = "a1")
+  expect_identical(d$job, c(5L, 105L))
+  expect_identical(d$shard, c(1L, 1L))
+  expect_identical(d$n_stars, c(250L, 177L))
+  jl <- s1_jobs()
+  ok <- sector_parse_log(lines, label = "a1", job_list = data.frame(job = c(5L, 105L), shard = c(1L, 1L)))
+  expect_identical(ok$job, c(5L, 105L))
+  expect_error(sector_parse_log(lines, label = "a1", job_list = data.frame(job = c(5L, 105L), shard = c(1L, 2L))), "unit 105")
+})
+
+test_that("a unit of ten that crashed is named: nine rows are read, the tenth is listed as not reported, with unknown counts", {
+  units <- 1:10
+  d <- sector_parse_log(b_lines(1L, units, skip = 10L), label = "a1")
+  expect_identical(d$job, 1:10)
+  expect_identical(d$unit_state, c(rep("reported", 9L), "not_reported"))
+  expect_true(is.na(d$n_stars[10L]))
+  expect_true(is.na(d$upload_status[10L]))
+  expect_true(is.na(d$results_status_missing[10L]))
+  expect_equal(d$batch_setup_seconds, rep(80, 10L)) # the batch's setup is known whatever a unit did
+  expect_false(anyNA(d$n_stars[1:9]))
+})
+
+test_that("a unit the batch was not given, a unit reported twice in one label, and a line without a unit number in a batch are errors that name them", {
+  base <- b_lines(1L, 1:3)
+  stray <- c(base, b_unit_lines(1L, 99L, 1L))
+  expect_error(sector_parse_log(stray, label = "a1"), "unit 99")
+  twice <- c(b_lines(1L, 1:3), b_lines(2L, 3:4))
+  expect_error(sector_parse_log(twice, label = "a1"), "unit 3")
+  nounit <- c(base, paste0(b_pre(1L), pilot_json_line(compute_fields(2L))))
+  expect_error(sector_parse_log(nounit, label = "a1"), "unit number")
+  nosetup <- b_unit_lines(1L, 1L, 1L)
+  expect_error(sector_parse_log(nosetup, label = "a1"), "setup")
+  expect_error(sector_parse_log(c(base, paste0(b_pre(1L, "Setup"), sector_setup_line(1L, 1:3, 80))), label = "a1"), "second")
+})
+
+test_that("a log of old one-unit jobs still parses as it did, and has none of the new columns", {
+  d <- sector_parse_log(c(job_lines(5L, shard = 2L), job_lines(6L, shard = 3L)), label = "a1")
+  expect_identical(d$job, c(5L, 6L))
+  expect_false(any(c("runner_job", "upload_bytes", "unit_state", "results_status_missing") %in% names(d)))
+  mixed <- c(job_lines(5L, shard = 2L), b_lines(1L, 6L, shards = 3L))
+  expect_error(sector_parse_log(mixed, label = "a1"), "mix") # one run is of one kind
+})
+
+test_that("job records of a batch are keyed by its name, and the table joins each unit to the record of its runner job", {
+  recs <- s1_jobs_json(list(s1_fake_job("preflight"), s1_fake_job("batch 1", queue = 7, restore = 49, build = 19),
+                            s1_fake_job("batch 2", queue = 4, restore = 31, build = 20), s1_fake_job("shard 9", queue = 5, restore = 10, build = 10)))
+  r <- sector_job_records(recs)
+  expect_identical(r$runner_job, c("batch 1", "batch 2", "shard 9"))
+  expect_identical(r$job, c(NA, NA, 9L))
+  d <- sector_parse_log(c(b_lines(1L, 1:2), b_lines(2L, 3:4)), label = "a1")
+  tab <- sector_job_table(d, r)
+  expect_equal(tab$queue_seconds, c(7, 7, 4, 4))
+  expect_equal(tab$startup_seconds, c(75, 75, 55, 55)) # wait + restore + build, of the runner job
+  expect_equal(tab$job_seconds, pilot_job_seconds(d)) # the seconds of the unit itself
+  old <- sector_job_table(sector_parse_log(job_lines(9L), label = "a1"), r)
+  expect_equal(old$startup_seconds, 25)
+})

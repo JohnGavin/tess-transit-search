@@ -440,3 +440,106 @@ test_that("the live detector check refuses a count that differs from the committ
   expect_error(sector_detector_check(live[live$label != "3-2", ], sel, "3-2"), "live")
   expect_error(sector_detector_check(live, sel, "9-9"), "committed")
 })
+
+# ---- plan 0053: ten units per runner job, ten runner jobs per dispatch ---------------------------------------------------------------
+# The plan's own figures (chunks per stage) are read back from plan 0053 so they are not typed a second time.
+p53_flat <- function() {
+  paste(gsub("[[:space:]]+", " ", readLines(file.path(project_root, "plans", "0053-sector-results-fewer-jobs.md"), warn = FALSE, encoding = "UTF-8")), collapse = " ")
+}
+p53_grab <- function(pattern) {
+  m <- regmatches(p53_flat(), regexec(pattern, p53_flat(), perl = TRUE))[[1L]]
+  if (length(m) < 2L) stop("plan 0053 has no text matching: ", pattern)
+  as.numeric(m[-1L])
+}
+
+test_that("a chunk is at most the cap of runner jobs times the units per job; the plan's chunks per stage follow, and units keep their numbers and order", {
+  chunk <- CONFIG_SECTOR$sector_chunk_units
+  expect_equal(chunk, CONFIG_SECTOR$sector_max_runner_jobs * CONFIG_SECTOR$sector_shards_per_job)
+  jobs <- s1_jobs(max_jobs = chunk)
+  per_stage <- vapply(CONFIG_SECTOR$sector_stage_keys, function(s) max(jobs$chunk[jobs$stage == s]), numeric(1))
+  expect_equal(unname(per_stage), p53_grab("Stage 1 has ([0-9]+) chunks, stage 2 has ([0-9]+), stage 3 has ([0-9]+)"))
+  expect_lte(max(table(paste(jobs$stage, jobs$chunk))), chunk)
+  old <- s1_jobs()
+  expect_identical(jobs$job, old$job) # the numbers and their order do not change
+  expect_identical(jobs[, c("camera", "ccd", "shard", "stage")], old[, c("camera", "ccd", "shard", "stage")])
+  expect_equal(sector_dispatch_count(jobs), sum(per_stage))
+})
+
+test_that("the units of a dispatch are grouped into at most the cap of runner jobs, in runs of the units per job, and more is refused", {
+  b <- sector_batches(1:100, 10L, 10L)
+  expect_null(b$usage_error)
+  expect_identical(nrow(b$batches), 10L)
+  expect_identical(b$batches$batch, 1:10)
+  expect_identical(b$batches$units[1L], paste(1:10, collapse = ","))
+  expect_identical(b$batches$units[10L], paste(91:100, collapse = ","))
+  expect_identical(b$batches$n_units, rep(10L, 10L))
+  # a chunk of 101 units needs 11 runner jobs: refused, naming both numbers
+  over <- sector_batches(1:101, 10L, 10L)
+  expect_null(over$batches)
+  expect_match(over$usage_error, "11")
+  expect_match(over$usage_error, "10")
+  # 11 jobs of one unit each is the same refusal; 10 jobs of one unit is fine
+  expect_false(is.null(sector_batches(1:11, 1L, 10L)$usage_error))
+  expect_null(sector_batches(1:10, 1L, 10L)$usage_error)
+  # a re-run of named units: grouped the same way; the last job may hold fewer
+  r <- sector_batches(c(3L, 8L, 40L), 10L, 10L)
+  expect_identical(r$batches$units, "3,8,40")
+  expect_identical(sector_batches(1:25, 10L, 10L)$batches$n_units, c(10L, 10L, 5L))
+  expect_false(is.null(sector_batches(integer(), 10L, 10L)$usage_error)) # nothing to run is not a plan
+  expect_false(is.null(sector_batches(c(1L, 1L), 10L, 10L)$usage_error)) # a unit once
+  expect_false(is.null(sector_batches(1:3, 0L, 10L)$usage_error))
+})
+
+test_that("a dispatch of a chunk of the job list is allowed up to the cap, and a chunk built bigger than the cap is refused by the plan of the dispatch", {
+  chunk <- CONFIG_SECTOR$sector_chunk_units
+  jobs <- s1_jobs(max_jobs = chunk)
+  p <- sector_dispatch_plan(jobs, "rest_of_sector", "1")
+  expect_null(p$usage_error)
+  b <- sector_batches(p$jobs, CONFIG_SECTOR$sector_shards_per_job, CONFIG_SECTOR$sector_max_runner_jobs)
+  expect_null(b$usage_error)
+  expect_identical(nrow(b$batches), 10L)
+  big <- s1_jobs(max_jobs = chunk + 1L) # 101 units in one chunk
+  pb <- sector_dispatch_plan(big, "rest_of_sector", "1")
+  expect_false(is.null(sector_batches(pb$jobs, CONFIG_SECTOR$sector_shards_per_job, CONFIG_SECTOR$sector_max_runner_jobs)$usage_error))
+})
+
+test_that("the fill is one dispatch of the 110 units of stage 1 in jobs of the fill's units per job, within the same cap", {
+  jobs <- s1_jobs(max_jobs = CONFIG_SECTOR$sector_chunk_units)
+  f <- sector_fill_plan(jobs, CONFIG_SECTOR$sector_stage_keys, CONFIG_SECTOR$sector_fill_units_per_job, CONFIG_SECTOR$sector_max_runner_jobs)
+  expect_null(f$usage_error)
+  expect_identical(f$jobs, jobs$job[jobs$stage == "one_detector"])
+  expect_identical(length(f$jobs), 110L)
+  expect_identical(nrow(f$batches), 10L)
+  expect_identical(f$batches$n_units, rep(11L, 10L))
+  expect_false(is.null(sector_fill_plan(jobs, CONFIG_SECTOR$sector_stage_keys, 10L, 10L)$usage_error)) # jobs of 10 would need 11
+})
+
+test_that("the matrix the workflow reads is a JSON list of batches, each with its number and its units", {
+  b <- sector_batches(1:25, 10L, 10L)$batches
+  json <- sector_batch_matrix_json(b)
+  x <- jsonlite::fromJSON(json, simplifyVector = FALSE)
+  expect_length(x, 3L)
+  expect_identical(x[[1L]]$n, 1L)
+  expect_identical(x[[1L]]$units, paste(1:10, collapse = ","))
+  expect_identical(x[[3L]]$units, paste(21:25, collapse = ","))
+  expect_match(json, "^\\[\\{") # an array even for one batch
+  expect_match(sector_batch_matrix_json(sector_batches(1:3, 10L, 10L)$batches), "^\\[\\{")
+  expect_true(all(grepl("^[0-9,]+$", vapply(x, function(e) e$units, character(1))))) # digits and commas only: safe in an environment variable
+})
+
+test_that("the paths a dispatch would write follow the layers it stores: the averages and the two result files for stage 2 and 3, never the full file", {
+  p <- sector_shard_paths("sector", 98L, "rest-of-sector-1", 1L, 2L, 7L)
+  expect_identical(names(p), names(SHARD_LAYERS)) # the default is the four layers of the production shard, as before
+  layers <- c(CONFIG_SECTOR$sector_stored_layers, SECTOR_RESULT_LAYERS)
+  q <- sector_shard_paths("sector", 98L, "rest-of-sector-1", 1L, 2L, 7L, layers = layers)
+  expect_identical(names(q), layers)
+  expect_match(q[["status"]], "cam1-ccd2/status/shard-00007.parquet$")
+  expect_match(q[["search"]], "cam1-ccd2/search/shard-00007.parquet$")
+  expect_false(any(grepl("/cadences/|by_star", q)))
+  cfg <- s1_cfg_with_repo()
+  jobs <- sector_chunk_jobs(s1_jobs(max_jobs = CONFIG_SECTOR$sector_chunk_units), "rest_of_sector", 1L)
+  wp <- sector_write_plan(cfg, 98L, "rest-of-sector-1", jobs, character(), s1_all_configs(), character(), layers = layers)
+  expect_identical(wp$state, "PASS")
+  expect_setequal(unique(wp$paths$layer), layers)
+  expect_identical(nrow(wp$paths), nrow(jobs) * length(layers))
+})
