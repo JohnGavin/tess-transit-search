@@ -149,8 +149,10 @@ sector_item4_commits <- function(tab, n_expected, cfg) {
 # B comes from the one recorded figure (sector_budget_bytes()). PASS when the total is at most B. FAIL when the part of the total that
 # is known is already over B, even if another term is not known. INDETERMINATE when a term, B, what B counts or the plan is not
 # recorded and no known part is over B. At the rest-of-sector gate nothing is left, so the per-star rate and the repeat share play no part.
+# `rate` (plan 0053; NULL keeps the rule above) is list(bytes, stars, shards) of the copies stored with the layers the stages still to run
+# store: the per-star and repeat terms then use that rate, not the one of the accepted copies of stage 1, which stored four layers.
 sector_item4_size <- function(accepted_bytes, accepted_stars, accepted_shards, stars_left, shards_left, orphan_bytes, repeat_share,
-                              hosted_before, cfg) {
+                              hosted_before, cfg, rate = NULL) {
   unsure <- character()
   known <- function(x) is.numeric(x) && length(x) == 1L && !is.na(x)
   gb <- cfg$sector_hf_free_private_gb
@@ -166,19 +168,22 @@ sector_item4_size <- function(accepted_bytes, accepted_stars, accepted_shards, s
     return(sector_result(unsure = c(unsure, "bytes_not_measured"), total_bytes = NA_real_, lower_bound_bytes = NA_real_, budget_bytes = budget))
   }
   terms <- c(accepted = accepted_bytes)
+  rb <- if (is.null(rate)) accepted_bytes else rate$bytes
+  rs <- if (is.null(rate)) accepted_stars else rate$stars
+  rh <- if (is.null(rate)) accepted_shards else rate$shards
   if (!known(stars_left) || !known(shards_left)) {
     unsure <- c(unsure, "work_left_unknown")
   } else {
     if (stars_left > 0) {
-      if (known(accepted_stars) && accepted_stars > 0) {
-        terms <- c(terms, per_star = accepted_bytes / accepted_stars * stars_left)
+      if (known(rs) && rs > 0 && known(rb)) {
+        terms <- c(terms, per_star = rb / rs * stars_left)
       } else {
         unsure <- c(unsure, "bytes_per_star_unknown")
       }
     }
     if (shards_left > 0) {
-      if (known(repeat_share) && known(accepted_shards) && accepted_shards > 0) {
-        terms <- c(terms, repeats = repeat_share * (accepted_bytes / accepted_shards) * shards_left)
+      if (known(repeat_share) && known(rh) && rh > 0 && known(rb)) {
+        terms <- c(terms, repeats = repeat_share * (rb / rh) * shards_left)
       } else {
         unsure <- c(unsure, "repeat_share_unknown")
       }
@@ -211,12 +216,35 @@ sector_item7_preflight <- function(text, key) {
 
 # The gate's reading: the median over the jobs of (wait for a runner + cache restore + shell build) against the share of the median job
 # seconds of the same stage.
+# The runner jobs of a job table (plan 0053): one row per runner job with its units, its start-up seconds (queue + restore + build, paid
+# once) and its seconds (the job's own setup once, plus every unit's seconds). A table without the `runner_job` column is of old jobs of
+# one unit each: every row is its own runner job and its seconds are the row's, as before. A unit whose seconds are unknown makes the
+# seconds of its job unknown, never smaller.
+sector_runner_jobs <- function(tab) {
+  unit_s <- pilot_job_seconds(tab)
+  startup <- pilot_num(tab$queue_seconds) + pilot_num(tab$restore_seconds) + pilot_num(tab$build_seconds)
+  if (!"runner_job" %in% names(tab)) {
+    return(data.frame(runner_job = paste("shard", tab$job), n_units = rep(1L, nrow(tab)), startup_seconds = startup, job_seconds = unit_s,
+                      stringsAsFactors = FALSE))
+  }
+  keys <- unique(tab$runner_job)
+  setup <- if ("batch_setup_seconds" %in% names(tab)) pilot_num(tab$batch_setup_seconds) else rep(0, nrow(tab))
+  rows <- lapply(keys, function(k) {
+    at <- which(tab$runner_job == k)
+    data.frame(runner_job = k, n_units = length(at), startup_seconds = startup[at[1L]],
+               job_seconds = if (anyNA(unit_s[at]) || is.na(setup[at[1L]])) NA_real_ else setup[at[1L]] + sum(unit_s[at]),
+               stringsAsFactors = FALSE)
+  })
+  do.call(rbind, rows)
+}
+
 sector_item7_gate <- function(tab, cfg) {
   if (nrow(tab) == 0L) {
     return(sector_result(unsure = "no_jobs"))
   }
-  startup <- sector_median(pilot_num(tab$queue_seconds) + pilot_num(tab$restore_seconds) + pilot_num(tab$build_seconds))
-  job <- sector_median(pilot_job_seconds(tab))
+  r <- sector_runner_jobs(tab)
+  startup <- sector_median(r$startup_seconds)
+  job <- sector_median(r$job_seconds)
   fail <- character()
   unsure <- character()
   if (is.na(startup)) unsure <- c(unsure, "startup_not_recorded")
@@ -225,10 +253,6 @@ sector_item7_gate <- function(tab, cfg) {
   sector_result(fail, unsure, startup_seconds = startup, job_seconds = job)
 }
 
-# ---- item 8: job seconds ---------------------------------------------------------------------------------------------------------
-
-# The median job seconds against the pilot's (`baseline_job_seconds`): PASS up to the go ratio, INDETERMINATE up to the no-go ratio,
-# FAIL over it. The counts of stars searched per job and the search seconds per star are reported, not judged.
 sector_item8 <- function(tab, baseline_job_seconds, cfg) {
   searched <- pilot_num(tab$n_search_ok) + pilot_num(tab$n_search_error)
   per_job <- sector_median(searched)
@@ -238,7 +262,8 @@ sector_item8 <- function(tab, baseline_job_seconds, cfg) {
   if (nrow(tab) == 0L) {
     return(sector_result(unsure = "no_jobs", reported = reported))
   }
-  job <- sector_median(pilot_job_seconds(tab))
+  r <- sector_runner_jobs(tab)
+  job <- sector_median(r$job_seconds / r$n_units) # the seconds of a unit: a runner job's seconds over its units
   if (!is.numeric(baseline_job_seconds) || length(baseline_job_seconds) != 1L || is.na(baseline_job_seconds) || baseline_job_seconds <= 0) {
     return(sector_result(unsure = "baseline_missing", reported = reported))
   }
@@ -346,7 +371,7 @@ sector_chunk_reading <- function(tab, jobs, baseline, cfg) {
 sector_chunk_results <- function(tab, jobs, baseline, cfg) {
   t <- tab[tab$job %in% jobs, , drop = FALSE]
   n <- length(jobs)
-  list(
+  parts <- list(
     item6_mast = sector_item6(t, n, baseline$fetch_seconds, cfg),
     item4_commits = sector_item4_commits(t, n, cfg),
     item7_nix_start = sector_item7_gate(t, cfg),
@@ -355,6 +380,30 @@ sector_chunk_results <- function(tab, jobs, baseline, cfg) {
     completeness = sector_completeness(t, jobs),
     search_errors = sector_search_errors(t, n, cfg)
   )
+  # plan 0053: the results rule only for a table that carries the counts of the results check (stages run from now on); the stage 1
+  # tables recorded before keep their seven parts, so --check reproduces them
+  if (all(paste0("results_", SECTOR_RESULT_COUNTS) %in% names(t))) {
+    parts$results <- sector_results_check(t, n)
+  }
+  parts
+}
+
+# The results rule (plan 0053): every unit stored a status row for each assigned star and a search row for each usable star. FAIL when
+# any count of the check is above 0 in any unit (the counts named); INDETERMINATE when a unit did not report or a count is unknown, or
+# a unit is missing; PASS otherwise. The counts n_assigned, n_usable and n_searched are information and decide nothing.
+sector_results_check <- function(tab, n_expected) {
+  cols <- paste0("results_", SECTOR_RESULT_FAIL_COUNTS)
+  if (nrow(tab) == 0L) {
+    return(sector_result(unsure = "no_jobs"))
+  }
+  v <- as.matrix(tab[, cols, drop = FALSE])
+  storage.mode(v) <- "numeric"
+  fail <- SECTOR_RESULT_FAIL_COUNTS[colSums(!is.na(v) & v > 0) > 0L]
+  unsure <- character()
+  if (anyNA(v)) unsure <- c(unsure, "counts_unknown")
+  if ("unit_state" %in% names(tab) && any(tab$unit_state != "reported", na.rm = TRUE)) unsure <- c(unsure, "unit_not_reported")
+  if (length(unique(tab$job)) < n_expected) unsure <- c(unsure, "jobs_missing")
+  sector_result(fail, unsure)
 }
 
 # The reading between two chunks: the chunk's reading and the running size projection. PASS lets the next chunk be dispatched; any

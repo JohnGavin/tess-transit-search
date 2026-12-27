@@ -153,7 +153,7 @@ r_compute <- function(fetch_fn = fake_fetch(), frame = parent.frame(), search_ro
 }
 r_stage <- function(u, keep = CONFIG_SECTOR$sector_stored_layers) {
   man <- shard_read_done(u$dirs, 1L)$manifest
-  sector_stage_results(u$dirs, 1L, sector_status_table(man, 1L), attr(u$out, "search_stars"), keep, row_group = 1000L)
+  sector_results_stage(u$dirs, 1L, sector_status_table(man, 1L), attr(u$out, "search_stars"), keep, row_group = 1000L)
 }
 r_hub <- function(frame = parent.frame()) {
   hub <- withr::local_tempdir(.local_envir = frame)
@@ -284,7 +284,7 @@ test_that("a unit with no usable star is uploaded (its status file) and read bac
 
 # ---- several units in one runner job -------------------------------------------------------------------------------------------
 test_that("the stars of a unit come from the setup file, and two units with the same shard number on two detectors keep their own stars, folders and files", {
-  tl <- data.frame(tic_id = c(10, 20, 30, 40, 11, 21, 31, 41), ra = 1:8, dec = -(1:8))
+  tl <- data.frame(tic_id = c(11, 12, 13, 16, 21, 22, 23, 26), ra = 1:8, dec = -(1:8))
   classes <- data.frame(label = c(rep("1-1", 4L), rep("2-2", 4L)), stringsAsFactors = FALSE)
   targets <- sector_setup_targets(tl, classes, c("1-1", "2-2"))
   expect_identical(names(targets), c("tic_id", "ra", "dec", "label"))
@@ -297,8 +297,8 @@ test_that("the stars of a unit come from the setup file, and two units with the 
   expect_equal(back$tic_id, targets$tic_id)
   a <- sector_select_unit(back, "1-1", shard_size = 2L, shard = 1L)
   b <- sector_select_unit(back, "2-2", shard_size = 2L, shard = 1L) # the same shard number, another detector
-  expect_identical(a$job$tic_ids, c(10, 20))
-  expect_identical(b$job$tic_ids, c(11, 21))
+  expect_equal(a$job$tic_ids, c(11, 12))
+  expect_equal(b$job$tic_ids, c(21, 22))
   expect_identical(a$job$shard, b$job$shard)
   expect_error(sector_select_unit(back, "3-3", 2L, 1L), "detector")
   root <- withr::local_tempdir()
@@ -308,12 +308,12 @@ test_that("the stars of a unit come from the setup file, and two units with the 
   expect_false(identical(da$state, db$state))
   # the same shard number in two folders: each stages its own file
   for (x in list(list(d = da, j = a), list(d = db, j = b))) {
-    process_shard(x$j$job, fake_fetch(), fake_positions(c(10, 20, 11, 21)), x$d, row_group = 1000L, star_columns = c("time", "flux", "flux_err"))
+    process_shard(x$j$job, fake_fetch(), fake_positions(c(11, 12, 21, 22)), x$d, row_group = 1000L, star_columns = c("time", "flux", "flux_err"))
   }
   fa <- as.data.frame(nanoparquet::read_parquet(file.path(da$stage, shard_file_path("cadences", 1L))))
   fb <- as.data.frame(nanoparquet::read_parquet(file.path(db$stage, shard_file_path("cadences", 1L))))
-  expect_true(all(fa$tic_id %in% c(10, 20)))
-  expect_true(all(fb$tic_id %in% c(11, 21)))
+  expect_true(all(fa$tic_id %in% c(11, 12)))
+  expect_true(all(fb$tic_id %in% c(21, 22)))
 })
 
 test_that("the log lines of a unit carry its number, so two units with one shard number are told apart", {

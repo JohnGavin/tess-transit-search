@@ -543,12 +543,16 @@ test_that("a run id is fetched with gh, saved, and recorded; a lost network past
   expect_length(list.files(file.path(s2$out, "plans")), 0L)
 })
 
-test_that("only the one-detector gate is built: another stage is a usage error that says so", {
+test_that("a later stage is recorded by chunk: without --chunk it is a usage error that says so, and a chunk the stage does not have is refused", {
   s <- rec_main_setup()
   opts <- sector_record_args(c("--stage=one_camera", paste0("--from-dir=", s$dir, ":one-camera-1")), CONFIG_SECTOR$sector_stage_keys)
   res <- sector_record_main(opts, rec_ctx(s$out), gh_fn = function(args) stop("no network in a test"))
   expect_identical(res$exit, 2L)
-  expect_match(res$message, "one_detector", fixed = TRUE)
+  expect_match(res$message, "chunk", fixed = TRUE)
+  far <- sector_record_args(c("--stage=one_camera", "--chunk=999", paste0("--from-dir=", s$dir, ":one-camera-1")), CONFIG_SECTOR$sector_stage_keys)
+  res2 <- sector_record_main(far, rec_ctx(s$out), gh_fn = function(args) stop("no network in a test"))
+  expect_identical(res2$exit, 2L)
+  expect_identical(res2$reason_class, "no_such_chunk")
 })
 
 test_that("the chunk reading is the combination of its seven parts, which are also available one by one (the recorder reports their figures)", {

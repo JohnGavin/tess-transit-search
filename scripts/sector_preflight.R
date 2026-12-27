@@ -2,11 +2,13 @@
 # `preflight` job, and by hand: it checks the inputs, builds the job list from the committed selection table, runs the guard and prints
 # the plan. It writes nothing to the Hub; it asks the Hub two read-only questions: does the sector dataset exist, and is the stage
 # folder of this label still absent.
-#   Rscript --vanilla scripts/sector_preflight.R --stage=<a key of CONFIG_SECTOR$sector_stage_keys> --chunk=<n> --label=<label> [--only=<jobs>] [--max-parallel=<n>]
+#   Rscript --vanilla scripts/sector_preflight.R --stage=<a key of CONFIG_SECTOR$sector_stage_keys, or one_detector_results> --chunk=<n> --label=<label> [--only=<jobs>] [--max-parallel=<n>]
 # An empty --only means the whole chunk, an empty --max-parallel no cap. With GITHUB_OUTPUT set (Actions) it writes, only when the guard
 # passes,
-#   jobs=<JSON list of job numbers>, label=<label>, max_parallel=<n>
-# for the matrix. Exit codes: 0 the plan is allowed, 2 usage (a bad input), 3 the guard refused or could not decide (for example
+#   batches=<JSON list of {n, units}>, label=<label>, stage=<stage>, max_parallel=<n>
+# for the matrix: the units of the dispatch are grouped into runner jobs of CONFIG_SECTOR$sector_shards_per_job units, at most
+# CONFIG_SECTOR$sector_max_runner_jobs of them (plan 0053). The stage `one_detector_results` is the fill of stage 1 (its units in
+# jobs of CONFIG_SECTOR$sector_fill_units_per_job; --chunk=1). Exit codes: 0 the plan is allowed, 2 usage (a bad input), 3 the guard refused or could not decide (for example
 # while the dataset name in config.R is still empty).
 args <- commandArgs(trailingOnly = TRUE)
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
@@ -34,9 +36,20 @@ if (!nzchar(stage) || !nzchar(chunk) || !nzchar(label)) usage("--stage, --chunk 
 if (!pilot_label_ok(label)) usage("the label is lower case letters, digits and hyphens (at most 24)")
 
 selection <- utils::read.csv(CONFIG_PILOT$pilot_selection_csv)
-jobs <- sector_job_list(selection, CONFIG_CCD_FULL$shard_size, CONFIG_SECTOR$sector_matrix_max_jobs, CONFIG_SECTOR$sector_stage_keys)
-plan <- sector_dispatch_plan(jobs, stage, chunk, flag("only"), flag("max-parallel"))
+jobs <- sector_job_list(selection, CONFIG_CCD_FULL$shard_size, CONFIG_SECTOR$sector_chunk_units, CONFIG_SECTOR$sector_stage_keys)
+fill <- identical(stage, SECTOR_FILL_STAGE)
+if (fill) {
+  if (!identical(chunk, "1")) usage("the fill is one dispatch: chunk must be 1")
+  plan <- sector_dispatch_plan(jobs, CONFIG_SECTOR$sector_stage_keys[1L], chunk, flag("only"), flag("max-parallel"))
+} else {
+  plan <- sector_dispatch_plan(jobs, stage, chunk, flag("only"), flag("max-parallel"))
+}
 if (!is.null(plan$usage_error)) usage(plan$usage_error)
+per_job <- if (fill) CONFIG_SECTOR$sector_fill_units_per_job else CONFIG_SECTOR$sector_shards_per_job
+if (fill) plan$jobs <- if (nzchar(flag("only"))) plan$jobs else sector_fill_plan(jobs, CONFIG_SECTOR$sector_stage_keys, per_job, CONFIG_SECTOR$sector_max_runner_jobs)$jobs
+grouped <- sector_batches(plan$jobs, per_job, CONFIG_SECTOR$sector_max_runner_jobs)
+if (!is.null(grouped$usage_error)) usage(grouped$usage_error)
+plan$max_parallel <- min(plan$max_parallel, nrow(grouped$batches))
 
 configs <- Filter(is.list, mget(grep("^CONFIG", ls(globalenv()), value = TRUE), envir = globalenv()))
 guard <- sector_guard_check(CONFIG_SECTOR, CONFIG_PILOT$sector, label, character(), configs, c("R", "scripts", "tests"),
@@ -49,7 +62,6 @@ if (!identical(guard$state, "PASS")) {
 }
 out <- Sys.getenv("GITHUB_OUTPUT")
 if (nzchar(out)) {
-  cat(paste0("jobs=", jsonlite::toJSON(plan$jobs)), paste0("label=", label), paste0("max_parallel=", plan$max_parallel),
-      file = out, sep = "\n", append = TRUE)
+  cat(sector_preflight_output(grouped$batches, label, stage, plan$max_parallel), file = out, sep = "\n", append = TRUE)
 }
 quit(save = "no", status = 0L)

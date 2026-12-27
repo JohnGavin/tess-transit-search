@@ -225,7 +225,7 @@ test_that("the steps the log parser and the Nix check look for exist under their
   expect_identical(batch_steps[[phase_at("compute")]]$cond, "")
   # the units, the label and the stage reach the scripts as environment variables of the job, never as text in a command
   env <- read_wf()$jobs$batch$env
-  expect_setequal(names(env), c("SECTOR_LABEL", "SECTOR_UNITS", "SECTOR_STAGE"))
+  expect_setequal(names(env), c("SECTOR_LABEL", "SECTOR_UNITS", "SECTOR_STAGE", "SECTOR_BATCH"))
   for (p in c("setup", "compute", "upload", "readback")) {
     expect_match(batch_runs[phase_at(p)], "--units=\"$SECTOR_UNITS\"", fixed = TRUE, info = p)
     expect_match(batch_runs[phase_at(p)], "--stage=\"$SECTOR_STAGE\"", fixed = TRUE, info = p)
