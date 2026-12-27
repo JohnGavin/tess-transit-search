@@ -94,7 +94,8 @@ sector_job_row <- function(jobs, n) {
 # The inputs of a dispatch (the workflow's strings) checked and turned into the jobs it runs: list(jobs, max_parallel,
 # usage_error). The stage is one of the stage keys the job list holds. On a bad input `usage_error` names it and `jobs` is NULL. `only` lists job numbers of the chunk to run alone (a
 # re-run of failed shards under a new label); `max_parallel` is the cap passed at run time ("" = no cap, so all jobs at once).
-sector_dispatch_plan <- function(jobs, stage, chunk, only = "", max_parallel = "") {
+# `whole_stage` (the fill of stage 1, plan 0053) makes the pool every unit of the stage, not the chunk, so any unit can be run again.
+sector_dispatch_plan <- function(jobs, stage, chunk, only = "", max_parallel = "", whole_stage = FALSE) {
   refuse <- function(msg) list(jobs = NULL, max_parallel = NULL, usage_error = msg)
   if (!is.character(stage) || length(stage) != 1L || !stage %in% jobs$stage) {
     return(refuse(paste0("stage must be ", paste(unique(jobs$stage), collapse = ", "))))
@@ -104,12 +105,12 @@ sector_dispatch_plan <- function(jobs, stage, chunk, only = "", max_parallel = "
   if (is.na(k) || k < 1L || k > n_chunks) {
     return(refuse(paste0("chunk must be a whole number from 1 to ", n_chunks, " for stage ", stage)))
   }
-  numbers <- jobs$job[jobs$stage == stage & jobs$chunk == k]
+  numbers <- jobs$job[jobs$stage == stage & (whole_stage | jobs$chunk == k)] # the fill (whole_stage) may run again any unit of stage 1
   if (is.character(only) && length(only) == 1L && !is.na(only) && nzchar(trimws(only))) {
     parts <- trimws(strsplit(only, ",", fixed = TRUE)[[1L]])
     asked <- vapply(parts, pilot_whole_number, integer(1))
     if (grepl(",\\s*$", only) || anyNA(asked) || anyDuplicated(asked) > 0L || !all(asked %in% numbers)) {
-      return(refuse("only must be job numbers of the chunk, separated by commas, each once"))
+      return(refuse("only must be job numbers of the chunk (of the stage, for the fill), separated by commas, each once"))
     }
     numbers <- sort(unname(asked))
   } else if (!is.character(only) || length(only) != 1L || is.na(only)) {

@@ -40,7 +40,7 @@ jobs <- sector_job_list(selection, CONFIG_CCD_FULL$shard_size, CONFIG_SECTOR$sec
 fill <- identical(stage, SECTOR_FILL_STAGE)
 if (fill) {
   if (!identical(chunk, "1")) usage("the fill is one dispatch: chunk must be 1")
-  plan <- sector_dispatch_plan(jobs, CONFIG_SECTOR$sector_stage_keys[1L], chunk, flag("only"), flag("max-parallel"))
+  plan <- sector_dispatch_plan(jobs, CONFIG_SECTOR$sector_stage_keys[1L], chunk, flag("only"), flag("max-parallel"), whole_stage = TRUE)
 } else {
   plan <- sector_dispatch_plan(jobs, stage, chunk, flag("only"), flag("max-parallel"))
 }

@@ -926,12 +926,14 @@ test_that("the states of a run's jobs are read for batches as well as one-unit j
 })
 
 # ---- review round: the size of a chunk counts what is already stored; the card reads chunks ------------------------------------------------
+# the job list as the recorder cuts it: chunks of the units one dispatch covers
+rec_chunk_list <- function() s1_jobs(max_jobs = CONFIG_SECTOR$sector_chunk_units)
 rec_cam <- function() CONFIG_SECTOR$sector_stage_keys[2L]
 rec_cur_layers <- function() c(CONFIG_SECTOR$sector_stored_layers, SECTOR_RESULT_LAYERS)
 rec_cur_text <- function() paste(rec_cur_layers(), collapse = ",")
 # a job table of copies of `units`: the compute line wrote `bytes` per unit, the upload carried `upload_bytes`
 rec_copy_tab <- function(units, bytes = 3e6, upload_bytes = 1e6, layers = "cadences_10min,cadences_30min,status,search", label = "c1", n_stars = 250L) {
-  jl <- rec_job_list()
+  jl <- rec_chunk_list()
   d <- s1_job_table(length(units), label = label)
   d$job <- as.integer(units)
   d$shard <- jl$shard[match(units, jl$job)]
@@ -946,13 +948,13 @@ rec_hosted <- function() {
 }
 rec_stage1_table <- function() utils::read.csv(file.path(project_root, "plans", "sector_one_detector_jobs.csv"), stringsAsFactors = FALSE)
 rec_size_gate <- function(chunk_tab, jobs, cfg = rec_cfg(), ...) {
-  sector_gate_record(rec_cam(), chunk_tab, rec_job_list(), utils::read.csv(file.path(project_root, CONFIG_PILOT$pilot_selection_csv)), rec_baseline(), cfg,
+  sector_gate_record(rec_cam(), chunk_tab, rec_chunk_list(), utils::read.csv(file.path(project_root, CONFIG_PILOT$pilot_selection_csv)), rec_baseline(), cfg,
                      rec_hosted(), jobs = jobs, current_layers = rec_cur_layers(), ...)
 }
 rec_judged <- function(g, part) g$table$outcome[g$table$part == part & g$table$kind == "judged"]
 
 test_that("the copy summary counts the bytes uploaded, not the bytes the compute line wrote; the current layers pick the copies the rate comes from", {
-  jl <- rec_job_list()
+  jl <- rec_chunk_list()
   cam <- jl$job[jl$stage == rec_cam()][1:6]
   now <- rec_copy_tab(cam[1:3]) # stored with the current layers: the compute line says 3e6, the upload carried 1e6
   four <- rec_copy_tab(cam[4:5], layers = paste(names(SHARD_LAYERS), collapse = ","), upload_bytes = 9e6) # stored with four layers
@@ -973,7 +975,7 @@ test_that("the copy summary counts the bytes uploaded, not the bytes the compute
 })
 
 test_that("the size of a chunk counts the bytes already stored in full (stage 1, the fill, earlier chunks) and does not project their stars again", {
-  jl <- rec_job_list()
+  jl <- rec_chunk_list()
   sel <- utils::read.csv(file.path(project_root, CONFIG_PILOT$pilot_selection_csv))
   stage1 <- rec_stage1_table()
   cam <- jl$job[jl$stage == rec_cam() & jl$chunk == 1L][1:10]
@@ -1002,7 +1004,7 @@ test_that("the size of a chunk counts the bytes already stored in full (stage 1,
 })
 
 test_that("an earlier chunk with no committed table makes the size rule INDETERMINATE and says so, unless the known part is already over the bound", {
-  jl <- rec_job_list()
+  jl <- rec_chunk_list()
   cam <- jl$job[jl$stage == rec_cam() & jl$chunk == 1L][1:10]
   chunk <- rec_copy_tab(cam)
   g <- rec_size_gate(chunk, cam, prior = list(stage1 = rec_stage1_table(), missing = "one_camera chunk 1"))
@@ -1018,7 +1020,7 @@ test_that("an earlier chunk with no committed table makes the size rule INDETERM
 test_that("the tables an earlier chunk left are found by their names, and one that is absent is named", {
   out <- withr::local_tempdir()
   st <- CONFIG_SECTOR$sector_stage_keys
-  jl <- rec_job_list()
+  jl <- rec_chunk_list()
   none <- sector_prior_tables(out, rec_cam(), 3L, st, jl)
   expect_null(none$stage1)
   expect_true(st[1L] %in% none$missing)
@@ -1039,7 +1041,7 @@ test_that("the tables an earlier chunk left are found by their names, and one th
 test_that("the card reads the chunk tables of a later stage: partial progress shows hosted jobs, and the stage's gate only when every chunk is recorded", {
   out <- withr::local_tempdir()
   st <- CONFIG_SECTOR$sector_stage_keys
-  jl <- rec_job_list()
+  jl <- rec_chunk_list()
   n_chunks <- max(jl$chunk[jl$stage == rec_cam()])
   write_chunk <- function(k, outcome = "PASS") {
     units <- jl$job[jl$stage == rec_cam() & jl$chunk == k]
@@ -1099,7 +1101,7 @@ rec_unit_lines <- function(unit, shard, mode = "stage", res = rec_res(), fill = 
               if (!stopped) c(sector_unit_line(unit, c(up, list(layers = layers))), sector_unit_line(unit, rb), sector_results_line(unit, res))))
 }
 rec_batch_lines <- function(batch, units, mode = "stage", skip = integer(), each = function(u) list(), setup_seconds = 80, when = "2026-12-30") {
-  jl <- rec_job_list()
+  jl <- rec_chunk_list()
   c(paste0("2026-12-30T10:00:00.1234567Z ", sector_setup_line(batch, units, setup_seconds)),
     unlist(lapply(units, function(u) {
       if (u %in% skip) character() else do.call(rec_unit_lines, c(list(u, jl$shard[jl$job == u], mode = mode, when = when), each(u)))
@@ -1127,10 +1129,11 @@ rec_make_batch_dir <- function(dir, groups, log = function(n, units) rec_batch_l
   for (i in seq_along(nums)) if (status(nums[i]) == "completed" && has_log(nums[i])) writeLines(log(nums[i], groups[[i]]), file.path(dir, sprintf("batch-%d.log", nums[i])))
   invisible(dir)
 }
-rec_batch_setup <- function(stage1_table = TRUE) {
-  s <- rec_main_setup()
-  if (stage1_table) file.copy(file.path(project_root, "plans", "sector_one_detector_jobs.csv"), file.path(s$out, "plans", "sector_one_detector_jobs.csv"))
-  s
+rec_batch_setup <- function(stage1_table = TRUE, frame = parent.frame()) {
+  out <- withr::local_tempdir(.local_envir = frame)
+  dir.create(file.path(out, "plans"))
+  if (stage1_table) file.copy(file.path(project_root, "plans", "sector_one_detector_jobs.csv"), file.path(out, "plans", "sector_one_detector_jobs.csv"))
+  list(out = out, dir = file.path(out, "saved"))
 }
 rec_batch_main <- function(s, stage, runs, chunk = NA_integer_, extra = character()) {
   args <- c(paste0("--stage=", stage), if (!is.na(chunk)) paste0("--chunk=", chunk), paste0("--from-dir=", names(runs), ":", unname(runs)), extra)
@@ -1138,7 +1141,7 @@ rec_batch_main <- function(s, stage, runs, chunk = NA_integer_, extra = characte
                      now = as.POSIXct("2026-12-31 20:00:00", tz = "UTC"))
 }
 rec_chunk1 <- function() {
-  jl <- rec_job_list()
+  jl <- rec_chunk_list()
   jl$job[jl$stage == rec_cam() & jl$chunk == 1L]
 }
 rec_read_table <- function(s, stage, chunk = NA_integer_, which = "jobs") {
@@ -1218,7 +1221,7 @@ test_that("a first run with one unit that crashed plus an `only` re-run of it un
   expect_setequal(unique(rl$run), c("one-camera-1", "one-camera-2"))
 })
 
-rec_fill_units <- function() rec_job_list()$job[rec_job_list()$stage == CONFIG_SECTOR$sector_stage_keys[1L]]
+rec_fill_units <- function() rec_chunk_list()$job[rec_chunk_list()$stage == CONFIG_SECTOR$sector_stage_keys[1L]]
 rec_fill_each <- function(u) list(fill = rec_fill_res(), upload_bytes = 5e5, layers = "status,search")
 
 test_that("a recorded fill: PASS when every unit's counts agree; the stars fetched again, how many failed and how many now have rows are in the table", {
@@ -1244,9 +1247,9 @@ test_that("a recorded fill: PASS when every unit's counts agree; the stars fetch
 test_that("a recorded fill whose search counts differ from the committed job table is FAIL, with the count named in the line the recorder reads", {
   s <- rec_batch_setup(stage1_table = FALSE)
   units <- rec_fill_units()
-  each <- function(u) c(rec_fill_each(u), list(res = if (u == 50L) rec_res(n_ok = 199L, n_err = 1L) else rec_res())) # one search now has an error where stage 1 had none
+  each <- function(u) utils::modifyList(rec_fill_each(u), list(res = if (u == 50L) rec_res(n_ok = 199L, n_err = 1L) else rec_res())) # one search now has an error where stage 1 had none
   rec_make_batch_dir(s$dir, rec_groups(units, 11L), log = function(n, u) rec_batch_lines(n, u, mode = "fill", each = each))
-  expect_match(paste(readLines(file.path(s$dir, "batch-5.log")), collapse = "\n"), "\"results_compute_mismatch\":1", fixed = TRUE) # visible in the log line
+  expect_match(paste(readLines(file.path(s$dir, "batch-5.log")), collapse = "\n"), "\"results_compute_mismatch\":2", fixed = TRUE) # visible in the log line
   res <- rec_batch_main(s, SECTOR_FILL_STAGE, rec_one(s$dir, "one-detector-fill-1"))
   expect_identical(res$exit, 1L)
   expect_identical(res$outcome, "FAIL")
@@ -1256,7 +1259,7 @@ test_that("a recorded fill whose search counts differ from the committed job tab
 test_that("a fill unit left INDETERMINATE (a star fetched again was not ok) reaches the recorder as INDETERMINATE with that reason, and a re-run of that unit cures it", {
   s <- rec_batch_setup(stage1_table = FALSE)
   units <- rec_fill_units()
-  each <- function(u) c(rec_fill_each(u), if (u == 60L) list(fill = rec_fill_res("indeterminate", failed = 2L)))
+  each <- function(u) utils::modifyList(rec_fill_each(u), if (u == 60L) list(fill = rec_fill_res("indeterminate", failed = 2L)) else list())
   rec_make_batch_dir(s$dir, rec_groups(units, 11L), log = function(n, u) rec_batch_lines(n, u, mode = "fill", each = each))
   res <- rec_batch_main(s, SECTOR_FILL_STAGE, rec_one(s$dir, "one-detector-fill-1"), extra = "--dry-run")
   expect_identical(res$exit, 3L)

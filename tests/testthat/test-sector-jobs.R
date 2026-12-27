@@ -546,7 +546,7 @@ test_that("the paths a dispatch would write follow the layers it stores: the ave
 
 # ---- review round: a unit of the fill may be run again whichever chunk of stage 1 it is in ---------------------------------------------------
 test_that("with the whole stage as the pool, `only` accepts any unit of the stage, and still refuses a unit of another stage, a repeat and a bad number", {
-  jobs <- s1_jobs()
+  jobs <- s1_jobs(max_jobs = CONFIG_SECTOR$sector_chunk_units) # the chunks the workflow dispatches
   n1 <- sum(jobs$stage == CONFIG_SECTOR$sector_stage_keys[1L])
   expect_gt(n1, CONFIG_SECTOR$sector_chunk_units) # stage 1 is more than one chunk, so unit 105 is not in chunk 1
   st1 <- CONFIG_SECTOR$sector_stage_keys[1L]
