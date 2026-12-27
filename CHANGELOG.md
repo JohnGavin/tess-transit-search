@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-27 (the sector run keeps its search results, stores less and stops queuing; refs GitHub #85)
+
+### Completed
+- The owner accepted the three changes proposed on 2026-12-26 ("yes to all three"). `plans/0053-sector-results-fewer-jobs.md` fixes how they are built and judged, before any code or run; `plans/0049-sector-scale.md` records the acceptance.
+- Results: every shard now stores a status row for each star and a search row for each star with usable data (`R/sector_results.R`), and a new `results` rule fails a stage when one is missing. A new choice of the workflow, `one_detector_results`, adds both files for stage 1.
+- Size: stages 2 and 3 store the 10-minute and 30-minute averages only. The size rule counts the bytes uploaded, and everything the sector run already stored.
+- Waiting: a job handles ten shards, each in its own process and folder, and a dispatch starts at most ten jobs.
+- The recorder reads the new logs, one chunk at a time. `scripts/record_sector_gate.R --check` still reproduces the two stage 1 tables exactly; the stage 1 gate stays FAIL.
+- Nothing was run on GitHub by this change. At ten jobs at a time the whole sector takes about 96 hours, over the 72 of plan 0049; that is for the owner to decide before stage 2.
+- Not done: the check that ends stage 2 (items 1 and 3 in the recorder); `sector_search_accounting()`, used only at the end of stage 3, still miscounts a star with too few points.
+- `VERSION` 0.1.40 to 0.1.41 (patch); `README.md` version line edited by hand.
+
 ## 2026-12-26 (the whole-sector plan opens with a summary; refs GitHub #85)
 
 ### Completed

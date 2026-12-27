@@ -41,7 +41,7 @@ sector_parse_jobs <- function(text) {
     if (length(s) != 1L) NA_real_ else secs(s[[1L]]$started_at, s[[1L]]$completed_at)
   }
   rows <- lapply(x$jobs, function(j) {
-    data.frame(job = as.character(j$name), kind = if (grepl("^shard [0-9]+$", j$name)) "shard" else "other",
+    data.frame(job = as.character(j$name), kind = if (grepl("^shard [0-9]+$", j$name)) "shard" else if (grepl("^batch [0-9]+$", j$name)) "batch" else "other",
                created_at = if (is.null(j$created_at)) NA_character_ else as.character(j$created_at),
                queue_seconds = secs(j$created_at, j$started_at), restore_seconds = step_secs(j, SECTOR_RESTORE_STEP),
                build_seconds = step_secs(j, SECTOR_BUILD_STEP), stringsAsFactors = FALSE)

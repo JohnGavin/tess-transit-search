@@ -19,13 +19,25 @@ SECTOR_COMMITTED_TABLES <- c(pilot_verdict = "plans/actions_pilot_verdict.csv", 
 
 # ---- names ------------------------------------------------------------------------------------------------------------------------
 
-# The two tables of a stage: plans/sector_<stage key>_jobs.csv and plans/sector_<stage key>_gate.csv.
-sector_record_paths <- function(stage, dir, stages) {
-  if (!is.character(stage) || length(stage) != 1L || is.na(stage) || !stage %in% stages) {
-    cli::cli_abort("The {.arg stage} must be one of the stage keys {.val {stages}}.")
+# The two tables of a stage: plans/sector_<stage key>_jobs.csv and plans/sector_<stage key>_gate.csv. A later stage is recorded one chunk
+# at a time (plan 0053), so its tables carry the chunk: sector_<stage key>_chunk<k>_jobs.csv; the fill of stage 1 is its own stage key
+# (SECTOR_FILL_STAGE) with no chunk.
+sector_record_paths <- function(stage, dir, stages, chunk = NA_integer_) {
+  if (!is.character(stage) || length(stage) != 1L || is.na(stage) || !stage %in% c(stages, SECTOR_FILL_STAGE)) {
+    cli::cli_abort("The {.arg stage} must be one of the stage keys {.val {c(stages, SECTOR_FILL_STAGE)}}.")
   }
-  stats::setNames(file.path(dir, sprintf("sector_%s_%s.csv", stage, c("jobs", "gate"))), c("jobs", "gate"))
+  key <- stage
+  if (!is.na(chunk)) {
+    if (!is.numeric(chunk) || length(chunk) != 1L || chunk < 1 || chunk != round(chunk)) {
+      cli::cli_abort("The {.arg chunk} must be one whole number of at least 1.")
+    }
+    key <- sprintf("%s_chunk%d", stage, as.integer(chunk))
+  }
+  stats::setNames(file.path(dir, sprintf("sector_%s_%s.csv", key, c("jobs", "gate"))), c("jobs", "gate"))
 }
+
+# The log file a saved run keeps for a runner job: shard-<n>.log (old jobs of one unit) or batch-<n>.log.
+sector_job_log_file <- function(kind, number) sprintf("%s-%d.log", kind, as.integer(number))
 
 # A raw job log (`gh api repos/<repo>/actions/jobs/<id>/logs`) has a time in front of every line and no job name; the parser of
 # R/sector_logs.R attributes a line to its job by the "<job name>\t<step>\t" that `gh run view --log` puts there, so put one there.
@@ -88,6 +100,9 @@ sector_job_states <- function(text) {
   d$job <- NA_integer_
   hit <- grepl("^shard [0-9]+$", d$name)
   d$job[hit] <- as.integer(sub("^shard ", "", d$name[hit]))
+  # plan 0053: a runner job is "shard <n>" (one unit) or "batch <n>" (several units); `kind` and `number` name it
+  d$kind <- ifelse(hit, "shard", ifelse(grepl("^batch [0-9]+$", d$name), "batch", NA_character_))
+  d$number <- as.integer(ifelse(is.na(d$kind), NA_character_, sub("^(shard|batch) ", "", d$name)))
   d
 }
 
@@ -173,10 +188,10 @@ sector_fetch_run <- function(run_id, repo, gh_fn, tries, wait_s, save_dir, sleep
     return(list(ok = FALSE, reason_class = "jobs_unreadable", detail = "the run lists no job", failed = integer()))
   }
   states <- sector_job_states(sector_merge_job_pages(pages))
-  done <- states[!is.na(states$job) & states$status %in% "completed", , drop = FALSE]
+  done <- states[!is.na(states$kind) & states$status %in% "completed", , drop = FALSE]
   failed <- integer()
   for (i in seq_len(nrow(done))) {
-    f <- file.path(save_dir, sprintf("shard-%d.log", done$job[i]))
+    f <- file.path(save_dir, sector_job_log_file(done$kind[i], done$number[i]))
     if (file.exists(f) || !is.na(done$no_log_reason[i])) {
       next
     }
@@ -189,14 +204,14 @@ sector_fetch_run <- function(run_id, repo, gh_fn, tries, wait_s, save_dir, sleep
       writeLines(r$out, tmp)
       if (!isTRUE(file.rename(tmp, f))) {
         unlink(tmp)
-        cli::cli_abort(c("x" = "The log of job {done$job[i]} could not be moved to {.file {basename(f)}}.", "i" = "No log was saved for that job."))
+        cli::cli_abort(c("x" = "The log of job {done$name[i]} could not be moved to {.file {basename(f)}}.", "i" = "No log was saved for that job."))
       }
     } else if (identical(r$reason_class, "log_gone")) {
-      failed <- c(failed, done$job[i]) # a log that is really gone (HTTP 410): recorded as missing
+      failed <- c(failed, done$number[i]) # a log that is really gone (HTTP 410): recorded as missing
     } else {
       # a lost network past the cap, an HTTP 500, a 404 just after completion, an auth error: a later run may still fetch it, so the
       # fetch ends here (the caller exits 3 and writes nothing) and names the job and the gh error
-      r$detail <- sprintf("the log of job %d: %s", done$job[i], r$detail)
+      r$detail <- sprintf("the log of job %s: %s", if (identical(done$kind[i], "shard")) done$number[i] else done$name[i], r$detail)
       return(fail(r, failed))
     }
   }
@@ -231,6 +246,9 @@ sector_run_read <- function(dir, label, job_list, run_id = NA_character_) {
     return(stop_with("jobs_unreadable"))
   }
   states <- sector_job_states(merged)
+  if (any(states$kind %in% "batch")) {
+    return(sector_run_read_batches(dir, label, job_list, run_id, merged, states, stop_with))
+  }
   shard <- states[!is.na(states$job), , drop = FALSE]
   if (nrow(shard) == 0L) {
     return(stop_with("no_shard_job")) # a preflight that failed, a matrix that never expanded: nothing to record
@@ -276,6 +294,90 @@ sector_run_read <- function(dir, label, job_list, run_id = NA_character_) {
        tab = tab, running = pick("job_running"), missing = pick("log_missing"), rejected = pick("log_rejected"), detail = detail)
 }
 
+# A saved run of batch jobs (plan 0053) as the job table: one row per unit that a batch log named (the units of its setup line). A batch
+# that is not finished, has no saved log or is rejected by the parser gives no row: its units are not known without the log. The classes
+# of such batches are in `problem`, and `unread` counts the batches whose log was never read (missing or rejected); sector_bind_runs() gives
+# the units no run reported their rows, once over all runs, so a re-run that covers them cures them. The files such a batch stored are not
+# counted, which the gate reports (sector_gate_record(), `unread_batches`).
+sector_run_read_batches <- function(dir, label, job_list, run_id, merged, states, stop_with) {
+  batches <- states[states$kind %in% "batch", , drop = FALSE]
+  if (is.na(run_id)) {
+    run_id <- sector_saved_run_id(dir)
+  }
+  records <- sector_job_records(merged)
+  detail <- character()
+  problem <- character()
+  parts <- list()
+  for (i in seq_len(nrow(batches))) {
+    f <- file.path(dir, sector_job_log_file("batch", batches$number[i]))
+    if (!identical(batches$status[i], "completed")) {
+      problem <- c(problem, "job_running")
+    } else if (!file.exists(f)) {
+      problem <- c(problem, "log_missing")
+      if (!is.na(batches$no_log_reason[i])) detail <- c(detail, sprintf("%s: %s", batches$name[i], batches$no_log_reason[i]))
+    } else {
+      lines <- iconv(readLines(f, warn = FALSE, encoding = "UTF-8"), "UTF-8", "UTF-8", sub = "")
+      parts[[length(parts) + 1L]] <- tryCatch(sector_parse_log(sector_prefix_job_log(batches$name[i], lines), label, job_list = job_list),
+                                               error = function(e) {
+                                                 problem <<- c(problem, "log_rejected")
+                                                 detail <<- c(detail, sprintf("%s: %s", batches$name[i], gsub("\\s+", " ", conditionMessage(e))))
+                                                 NULL
+                                               })
+    }
+  }
+  tab <- if (length(parts) == 0L) {
+    none <- sector_empty_row(0L, label)[0L, , drop = FALSE]
+    for (nm in sector_batch_columns()) none[[nm]] <- logical(0)
+    none
+  } else {
+    do.call(rbind, parts)
+  }
+  tab <- sector_job_table(tab, records)
+  tab$run_id <- rep(as.character(run_id), nrow(tab))
+  tab$read_state <- rep("ok", nrow(tab))
+  tab <- tab[order(tab$job), c("job", "label", "run_id", setdiff(names(tab), c("job", "label", "run_id"))), drop = FALSE]
+  rownames(tab) <- NULL
+  reasons <- intersect(c("job_running", "log_missing", "log_rejected"), problem)
+  list(kind = "batch", label = label, run_id = as.character(run_id),
+       outcome = if (length(reasons) == 0L) "OK" else "INDETERMINATE", reason_class = if (length(reasons) == 0L) "ok" else paste(reasons, collapse = "+"),
+       tab = tab, running = integer(), running_batches = batches$name[!batches$status %in% "completed"], missing = integer(), rejected = integer(),
+       detail = detail, problem = reasons, unread = sum(problem %in% c("log_missing", "log_rejected")))
+}
+
+# The job table of every run read: the tables bound as they are for one-unit jobs. For batches (plan 0053) a run holds rows only for the
+# units its logs named; the units of `job_list` that no run named are worked out once, over all runs: each gets a row of NA with the unit
+# state "not_reported" and the read state of the worst problem any run had (job_running, log_missing, log_rejected), else "ok". A unit
+# that any run reported, a re-run of one unit included, has no such row, so a re-run cures the units of a batch whose log was lost.
+sector_bind_runs <- function(reads, job_list) {
+  tabs <- lapply(reads, function(r) r$tab)
+  if (!any(vapply(reads, function(r) identical(r$kind, "batch"), logical(1)))) {
+    return(do.call(rbind, tabs))
+  }
+  full <- Filter(function(t) nrow(t) > 0L, tabs)
+  tab <- if (length(full) == 0L) tabs[[1L]] else do.call(rbind, full)
+  unseen <- setdiff(job_list$job, tab$job)
+  if (length(unseen) == 0L) {
+    return(tab)
+  }
+  problems <- unlist(lapply(reads, function(r) r$problem))
+  worst <- intersect(c("job_running", "log_missing", "log_rejected"), problems)
+  from <- which(vapply(reads, function(r) length(r$problem) > 0L, logical(1)))
+  src <- reads[[if (length(from) > 0L) from[1L] else 1L]]
+  miss <- do.call(rbind, lapply(unseen, function(u) {
+    r <- sector_empty_row(u, src$label)
+    for (nm in setdiff(names(tab), names(r))) r[[nm]] <- NA
+    r <- r[, names(tab), drop = FALSE]
+    r$unit_state <- "not_reported"
+    r$run_id <- src$run_id
+    r$read_state <- if (length(worst) > 0L) worst[1L] else "ok"
+    r
+  }))
+  out <- rbind(tab, miss)
+  out <- out[order(out$job), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
 # ---- the hosted copies ----------------------------------------------------------------------------------------------------------------------
 
 # The table of copies sector_accepted_copies() reads, one row per job attempt of `tab`: a copy is ok when its upload was accepted and
@@ -283,28 +385,48 @@ sector_run_read <- function(dir, label, job_list, run_id = NA_character_) {
 sector_copy_table <- function(tab, job_list) {
   at <- match(tab$job, job_list$job)
   txt <- function(x) as.character(x)
+  # an attempt known to have uploaded nothing, in a log that was read, counts 0 bytes: a unit that printed nothing (the upload phase skips a
+  # unit that is not finished), and a fill unit that stopped INDETERMINATE and printed no upload (it staged nothing). A unit with a compute
+  # line and no upload line may have uploaded before its log ended, so its bytes stay unknown (NA), never zero.
+  nothing <- rep(FALSE, nrow(tab))
+  if (all(c("unit_state", "read_state") %in% names(tab))) {
+    stopped <- if ("fill_state" %in% names(tab)) tab$fill_state %in% "indeterminate" & is.na(tab$upload_status) else rep(FALSE, nrow(tab))
+    nothing <- tab$read_state %in% "ok" & (tab$unit_state %in% "not_reported" | stopped)
+  }
   fin <- ifelse(!is.na(txt(tab$readback_finished_utc)), txt(tab$readback_finished_utc),
                 ifelse(!is.na(txt(tab$upload_finished_utc)), txt(tab$upload_finished_utc), txt(tab$finished_utc)))
   data.frame(job = as.integer(tab$job), label = as.character(tab$label), camera = job_list$camera[at], ccd = job_list$ccd[at],
              shard = job_list$shard[at], ok = tab$upload_status %in% c("uploaded", "already_on_hub") & tab$readback_state %in% "PASS",
-             finished_utc = fin, bytes = pilot_num(tab$bytes), n_stars = pilot_num(tab$n_stars), stringsAsFactors = FALSE)
+             finished_utc = fin, bytes = ifelse(nothing, 0, if ("upload_bytes" %in% names(tab)) pilot_num(tab$upload_bytes) else pilot_num(tab$bytes)),
+             n_stars = pilot_num(tab$n_stars), layers = if ("layers" %in% names(tab)) as.character(tab$layers) else rep(NA_character_, nrow(tab)),
+             stringsAsFactors = FALSE)
 }
 
 # The accepted copies of the jobs `jobs` and what is left over: list(accepted = rows, bytes, stars, shards, orphan_bytes, repeat_share).
 # An orphan is any attempt that is not the accepted copy of its job; its bytes are the shard's own bytes as its compute line reported
 # them, and NA (unknown, never zero) when an attempt reported none. repeat_share is the share of the jobs with more than one attempt.
-sector_copy_summary <- function(tab, job_list, jobs) {
+# Plan 0053: a table that carries the bytes uploaded (`upload_bytes`) counts those, not the bytes the compute line wrote; `current_layers`
+# (the layers the stages still to run store, with the status and search files) adds `current` = list(bytes, stars, shards) of the
+# accepted copies stored with exactly those layers, the rate item 4 projects from. NULL for a table of the older kind.
+sector_copy_summary <- function(tab, job_list, jobs, current_layers = NULL) {
   t <- tab[tab$job %in% jobs, , drop = FALSE]
   if (nrow(t) == 0L) {
-    return(list(accepted = sector_copy_table(t, job_list), bytes = 0, stars = 0, shards = 0L, orphan_bytes = NA_real_, repeat_share = NA_real_))
+    return(list(accepted = sector_copy_table(t, job_list), bytes = 0, stars = 0, shards = 0L, orphan_bytes = NA_real_, repeat_share = NA_real_,
+                n_jobs = 0L, current = if (is.null(current_layers)) NULL else list(bytes = 0, stars = 0, shards = 0L)))
   }
   copies <- sector_copy_table(t, job_list)
   acc <- sector_accepted_copies(copies, "")$accepted
   is_acc <- paste(copies$label, copies$job) %in% paste(acc$label, acc$job)
   left <- copies$bytes[!is_acc]
   per_job <- table(copies$job)
+  current <- NULL
+  if (!is.null(current_layers)) {
+    is_cur <- vapply(acc$layers, function(l) !is.na(l) && setequal(strsplit(l, ",", fixed = TRUE)[[1L]], current_layers), logical(1))
+    current <- list(bytes = sum(acc$bytes[is_cur], na.rm = TRUE), stars = sum(acc$n_stars[is_cur], na.rm = TRUE), shards = sum(is_cur))
+  }
   list(accepted = acc, bytes = sum(acc$bytes, na.rm = TRUE), stars = sum(acc$n_stars, na.rm = TRUE), shards = nrow(acc),
-       orphan_bytes = if (length(left) == 0L) 0 else if (anyNA(left)) NA_real_ else sum(left), repeat_share = sum(per_job > 1L) / length(per_job))
+       orphan_bytes = if (length(left) == 0L) 0 else if (anyNA(left)) NA_real_ else sum(left), repeat_share = sum(per_job > 1L) / length(per_job),
+       n_jobs = length(per_job), current = current)
 }
 
 # ---- the gate ----------------------------------------------------------------------------------------------------------------------------------
@@ -313,8 +435,9 @@ sector_copy_summary <- function(tab, job_list, jobs) {
 # Reported next to item 7, never judged: a dispatch that caps the jobs at once makes the later jobs wait for the earlier ones, and
 # item 7 as the plan words it counts that wait.
 sector_item7_without_wait <- function(tab) {
-  secs <- sector_median(pilot_num(tab$restore_seconds) + pilot_num(tab$build_seconds))
-  job <- sector_median(pilot_job_seconds(tab))
+  r <- sector_runner_jobs(tab) # over the runner jobs, as item 7 is: the start-up of a job is paid once for all its units
+  secs <- sector_median(r$startup_no_wait_seconds)
+  job <- sector_median(r$job_seconds)
   list(seconds = secs, share = if (is.na(secs) || is.na(job) || job <= 0) NA_real_ else secs / job)
 }
 
@@ -322,18 +445,131 @@ sector_gate_fmt <- function(x) {
   if (length(x) != 1L || is.na(x)) "" else if (is.numeric(x)) format(x, digits = 12, scientific = FALSE, trim = TRUE) else as.character(x)
 }
 
+# What is stored after a chunk (plan 0053): this chunk's summary `s` and, for a later stage, the `prior` tables. Returns list(bytes, stars,
+# shards, orphan_bytes, repeat_share, rate, unsure, before_bytes). With no prior it is the chunk's own summary (the stage 1 reading). An
+# unknown byte count is never zero: a sum that holds one is NA. An earlier table that is absent is named in `unsure`.
+sector_stored_totals <- function(s, prior, job_list, current_layers) {
+  if (is.null(prior)) {
+    return(list(bytes = s$bytes, stars = s$stars, shards = s$shards, orphan_bytes = s$orphan_bytes, repeat_share = s$repeat_share, rate = s$current,
+                unsure = character(), before_bytes = NA_real_))
+  }
+  sum_na <- function(x) if (anyNA(x)) NA_real_ else sum(x)
+  summ <- function(t, layers = NULL) sector_copy_summary(t, job_list, unique(t$job), layers)
+  stage1 <- if (is.null(prior$stage1)) NULL else summ(prior$stage1)
+  fill <- if (is.null(prior$fill)) NULL else summ(prior$fill)
+  chunks <- lapply(prior$chunks, summ, layers = current_layers)
+  counted <- c(list(s), if (!is.null(stage1)) list(stage1), chunks) # the tables whose stars and shards are done
+  stored <- c(counted, if (!is.null(fill)) list(fill))
+  num <- function(x, k) vapply(x, function(y) as.numeric(y[[k]]), numeric(1))
+  weight <- num(counted, "n_jobs")
+  share <- num(counted, "repeat_share")
+  rated <- c(list(s), chunks)
+  list(bytes = sum_na(num(stored, "bytes")), stars = sum(num(counted, "stars")), shards = sum(num(counted, "shards")),
+       orphan_bytes = sum_na(num(stored, "orphan_bytes")),
+       repeat_share = if (sum(weight) == 0 || anyNA(share[weight > 0])) NA_real_ else sum(share[weight > 0] * weight[weight > 0]) / sum(weight),
+       rate = if (is.null(s$current)) NULL else list(bytes = sum(vapply(rated, function(y) y$current$bytes, numeric(1))),
+                                                    stars = sum(vapply(rated, function(y) y$current$stars, numeric(1))),
+                                                    shards = sum(vapply(rated, function(y) as.numeric(y$current$shards), numeric(1)))),
+       unsure = if (is.null(prior$stage1) || length(prior$missing) > 0L) "earlier_chunk_not_recorded" else character(),
+       before_bytes = sum_na(c(num(stored[-1L], "bytes"), num(stored[-1L], "orphan_bytes"))))
+}
+
+# The number of batches a recorded table never read, from the `unread_batches` row of its gate table: 0 for a table recorded without the
+# row (stage 1 and the other tables of one-unit jobs have none to lose), NA (unknown, never 0) when the gate table is absent.
+sector_gate_unread <- function(gate_path) {
+  if (!file.exists(gate_path)) {
+    return(NA_real_)
+  }
+  g <- utils::read.csv(gate_path, stringsAsFactors = FALSE, colClasses = "character")
+  v <- g$value[g$part %in% "unread_batches"]
+  if (length(v) == 0L) 0 else as.numeric(pilot_whole_number(v[1L]))
+}
+
+# The committed tables of what is stored before a chunk of a later stage: list(stage1, fill, chunks, missing, counted, unread). `fill` is
+# optional (NULL when it was not recorded, which is no gap); `missing` names the tables that should exist and do not: stage 1, and each
+# chunk of an earlier stage and each earlier chunk of this one. `counted` is the file name of each jobs table that was read, in the order
+# read, and `unread` the unread batches its gate table reports (sector_gate_unread()), one for each.
+sector_prior_tables <- function(out_dir, stage, chunk, stages, job_list) {
+  counted <- character()
+  unread <- numeric()
+  read <- function(p) {
+    if (!file.exists(p)) {
+      return(NULL)
+    }
+    counted <<- c(counted, basename(p))
+    unread <<- c(unread, sector_gate_unread(sub("_jobs[.]csv$", "_gate.csv", p)))
+    utils::read.csv(p, stringsAsFactors = FALSE)
+  }
+  stage1 <- read(sector_record_paths(stages[1L], out_dir, stages)[["jobs"]])
+  fill <- read(sector_record_paths(SECTOR_FILL_STAGE, out_dir, stages)[["jobs"]])
+  missing <- if (is.null(stage1)) stages[1L] else character()
+  chunks <- list()
+  for (st in stages[-1L]) {
+    before <- match(st, stages) - match(stage, stages)
+    upto <- if (before < 0L) max(job_list$chunk[job_list$stage == st], na.rm = TRUE) else if (before == 0L) chunk - 1L else 0L
+    for (k in seq_len(upto)) {
+      t <- read(sector_record_paths(st, out_dir, stages, chunk = k)[["jobs"]])
+      if (is.null(t)) missing <- c(missing, paste(st, "chunk", k)) else chunks[[length(chunks) + 1L]] <- t
+    }
+  }
+  list(stage1 = stage1, fill = fill, chunks = chunks, missing = missing, counted = counted, unread = unread)
+}
+
+# The earlier tables a recorded chunk counted, read again by the names its gate table holds (the `prior_tables` row) and not by what is in
+# the folder now: a table recorded afterwards is not counted, a counted table that changed is read as it is. `tables` and `missing` are the
+# texts of the `prior_tables` and `prior_missing` rows (names joined by ";"). Returns list(prior, absent): `absent` names the counted
+# tables that are no longer there, and `prior` is then NULL.
+sector_prior_named <- function(out_dir, tables, missing, stages) {
+  split <- function(x) if (length(x) == 1L && !is.na(x) && nzchar(x)) strsplit(x, ";", fixed = TRUE)[[1L]] else character()
+  names_ <- basename(split(tables))
+  paths <- file.path(out_dir, names_)
+  if (!all(file.exists(paths))) {
+    return(list(prior = NULL, absent = names_[!file.exists(paths)]))
+  }
+  stage1_name <- basename(sector_record_paths(stages[1L], out_dir, stages)[["jobs"]])
+  fill_name <- basename(sector_record_paths(SECTOR_FILL_STAGE, out_dir, stages)[["jobs"]])
+  prior <- list(stage1 = NULL, fill = NULL, chunks = list(), missing = split(missing), counted = names_, unread = numeric())
+  for (i in seq_along(names_)) {
+    t <- utils::read.csv(paths[i], stringsAsFactors = FALSE)
+    prior$unread <- c(prior$unread, sector_gate_unread(sub("_jobs[.]csv$", "_gate.csv", paths[i])))
+    if (identical(names_[i], stage1_name)) {
+      prior$stage1 <- t
+    } else if (identical(names_[i], fill_name)) {
+      prior$fill <- t
+    } else {
+      prior$chunks[[length(prior$chunks) + 1L]] <- t
+    }
+  }
+  list(prior = prior, absent = character())
+}
+
 # The one-detector gate of the jobs of `stage` in `tab` (the job table of every dispatch of the stage, a re-run under its own label
 # included): the chunk reading (items 6, 4, 7, 8, memory, completeness, search errors) and the running size projection, both by the
 # functions of R/sector_verdict.R, plus a `logs` part (INDETERMINATE when a log was missing or rejected). `baseline` is
 # sector_baseline(), `hosted` is sector_hosted_bytes(), `cfg` the pilot's and the sector's settings together. Returns list(outcome,
 # reason_class, table = the committed gate table, result = the combined verdict).
-sector_gate_record <- function(stage, tab, job_list, selection, baseline, cfg, hosted, max_parallel = NA_integer_) {
-  jobs <- job_list$job[job_list$stage == stage]
+# Plan 0053: `jobs` (default: every job of the stage) names the units of one chunk, and `current_layers` (default NULL) the layers whose
+# copies set the bytes per star of the size projection. `prior` (default NULL: the stage 1 reading, unchanged) is what the stages recorded
+# before this chunk already store, from sector_prior_tables(): list(stage1, fill, chunks, missing). Its bytes count in full, accepted and
+# orphan, and its stars and shards are not projected again; the fill adds bytes but no stars or shards; the rate for the stars still to
+# run comes from every copy stored with the current layers, this chunk's and the earlier chunks'.
+# `unread_batches` (default NULL: not counted, as for the stage 1 tables of one-unit jobs) is the number of batch logs of this recording that
+# were never read (a log lost, expired or rejected, even when a re-run covers its units): the files that attempt stored may not be counted
+# in the bytes, so the size rule is undecided (`unread_batch`; a known part over the bound is still FAIL). The unread batches of the earlier
+# tables (`prior$unread`, from their gate tables) count the same way, and NA among them is `unread_batch_unknown`. The gate table reports the
+# number, and with a `prior` also the names of the earlier tables counted and of those that were missing, so --check reads exactly those.
+sector_gate_record <- function(stage, tab, job_list, selection, baseline, cfg, hosted, max_parallel = NA_integer_, jobs = NULL,
+                               current_layers = NULL, prior = NULL, unread_batches = NULL) {
+  if (is.null(jobs)) jobs <- job_list$job[job_list$stage == stage]
   parts <- sector_chunk_results(tab, jobs, baseline, cfg)
   chunk <- sector_combine(parts)
-  s <- sector_copy_summary(tab, job_list, jobs)
-  size <- sector_item4_size(s$bytes, s$stars, s$shards, stars_left = sum(selection$n_stars) - s$stars, shards_left = nrow(job_list) - s$shards,
-                            orphan_bytes = s$orphan_bytes, repeat_share = s$repeat_share, hosted_before = hosted$total, cfg = cfg)
+  s <- sector_copy_summary(tab, job_list, jobs, current_layers)
+  st <- sector_stored_totals(s, prior, job_list, current_layers)
+  unread_all <- (if (is.null(unread_batches)) 0 else as.numeric(unread_batches)) + (if (is.null(prior$unread)) 0 else if (anyNA(prior$unread)) NA_real_ else sum(prior$unread))
+  unread_reason <- if (is.na(unread_all)) "unread_batch_unknown" else if (unread_all > 0) "unread_batch" else character()
+  size <- sector_item4_size(st$bytes, st$stars, st$shards, stars_left = sum(selection$n_stars) - st$stars, shards_left = nrow(job_list) - st$shards,
+                            orphan_bytes = st$orphan_bytes, repeat_share = st$repeat_share, hosted_before = hosted$total, cfg = cfg,
+                            rate = st$rate, extra_unsure = c(st$unsure, unread_reason))
   bad <- if ("read_state" %in% names(tab)) setdiff(unique(tab$read_state[tab$job %in% jobs]), c("ok", NA)) else character()
   logs <- if (length(bad) == 0L) list(outcome = "PASS", reason_class = "ok") else list(outcome = "INDETERMINATE", reason_class = paste(sort(bad), collapse = "+"))
   base <- sector_gate_one_detector(chunk, size)
@@ -356,6 +592,13 @@ sector_gate_record <- function(stage, tab, job_list, selection, baseline, cfg, h
     bytes_per_star = if (s$stars > 0) s$bytes / s$stars else NA_real_, orphan_bytes = s$orphan_bytes, repeat_share = s$repeat_share,
     hosted_before_bytes = hosted$total, total_bytes = size$total_bytes, lower_bound_bytes = size$lower_bound_bytes, budget_bytes = size$budget_bytes,
     jobs_expected = length(jobs), jobs_reported = length(unique(t$job[!is.na(t$n_stars)])))
+  if (!is.null(prior)) {
+    reported <- c(reported, list(stored_before_bytes = st$before_bytes, prior_tables = paste(prior$counted, collapse = ";"),
+                                 prior_missing = paste(prior$missing, collapse = ";")))
+  }
+  if (!is.null(unread_batches)) {
+    reported <- c(reported, list(unread_batches = unread_batches))
+  }
   if (!is.na(max_parallel)) {
     reported <- c(reported, list(max_parallel_input = max_parallel))
   }
@@ -365,10 +608,38 @@ sector_gate_record <- function(stage, tab, job_list, selection, baseline, cfg, h
   list(outcome = final$outcome, reason_class = final$reason_class, table = table, result = final)
 }
 
+# The record of the fill of stage 1 (plan 0053): the results rule over its units and the state of their logs. Returns the same list as
+# sector_gate_record(): list(outcome, reason_class, table, result). `unread_batches` (default NULL: no row) is the number of batch logs of the
+# recording that were never read, reported for the chunks that read this table's bytes (see sector_gate_record()).
+sector_fill_gate_record <- function(tab, jobs, unread_batches = NULL) {
+  t <- tab[tab$job %in% jobs, , drop = FALSE]
+  j <- sector_judged_rows(t) # each unit by its accepted attempt: the figures of a re-run replace those of the attempt it cured
+  tot <- function(k) if (!k %in% names(j) || anyNA(j[[k]])) NA_real_ else sum(j[[k]])
+  rule <- sector_results_check(t, length(jobs))
+  bad <- if ("read_state" %in% names(t)) setdiff(unique(t$read_state), c("ok", NA)) else character()
+  logs <- if (length(bad) == 0L) list(outcome = "PASS", reason_class = "ok") else list(outcome = "INDETERMINATE", reason_class = paste(sort(bad), collapse = "+"))
+  upl <- sector_item4_commits(t, length(jobs), list(pilot_upload_tries = Inf))
+  final <- sector_combine(list(results = rule, uploads = upl, logs = logs))
+  judged <- function(part, r) data.frame(stage = SECTOR_FILL_STAGE, part = part, kind = "judged", outcome = r$outcome, reason_class = r$reason_class,
+                                         value = "", stringsAsFactors = FALSE)
+  reported <- list(jobs_expected = length(jobs), jobs_reported = sum(j$unit_state %in% "reported"), stars_refetched = tot("fill_n_refetched"),
+                   refetch_failed = tot("fill_n_refetch_failed"), refetch_usable = tot("fill_n_refetch_usable"))
+  if (!is.null(unread_batches)) reported <- c(reported, list(unread_batches = unread_batches))
+  table <- rbind(judged("results", rule), judged("uploads", upl), judged("logs", logs),
+                 data.frame(stage = SECTOR_FILL_STAGE, part = names(reported), kind = "reported", outcome = "REPORTED", reason_class = "",
+                            value = vapply(reported, sector_gate_fmt, character(1), USE.NAMES = FALSE), stringsAsFactors = FALSE),
+                 judged("gate", final))
+  rownames(table) <- NULL
+  list(outcome = final$outcome, reason_class = final$reason_class, table = table, result = final)
+}
+
 # ---- the run log ----------------------------------------------------------------------------------------------------------------------------------
 
 # Run-log rows of one label of `tab`: the seconds of each step summed over the jobs (setup, fetch and write, search, upload and listing,
 # read back, start-up, the whole job) and the hosted bytes of the upload step. `n_workers` is the cap on the jobs at once (or the number of jobs).
+# A table of batches (it has a `runner_job` column, plan 0053) pays the setup and the start-up once for each runner job, not once for each
+# unit: its setup rows are the setup seconds of the jobs (from their setup lines), its start-up the start-up of each job once and its whole
+# job the seconds of each job (sector_runner_jobs()). The steps of the units themselves are summed over the units as before.
 sector_run_log_rows <- function(tab, label, n_workers, timestamp_utc, git_sha) {
   t <- tab[tab$label == label, , drop = FALSE]
   if (nrow(t) == 0L) {
@@ -378,10 +649,17 @@ sector_run_log_rows <- function(tab, label, n_workers, timestamp_utc, git_sha) {
   steps <- list(setup = pilot_num(t$setup_seconds), fetch_write = pilot_num(t$fetch_seconds) + pilot_num(t$write_seconds),
                 search = pilot_num(t$search_seconds), upload = pilot_num(t$upload_seconds) + pilot_num(t$verify_seconds),
                 readback = pilot_num(t$readback_seconds), startup = pilot_num(t$startup_seconds), job_total = pilot_job_seconds(t))
+  if ("runner_job" %in% names(t)) {
+    jobs <- sector_runner_jobs(t)
+    first <- !duplicated(t$runner_job) & !is.na(t$runner_job)
+    steps$setup <- if ("batch_setup_seconds" %in% names(t)) pilot_num(t$batch_setup_seconds[first]) else NA_real_
+    steps$startup <- jobs$startup_seconds
+    steps$job_total <- jobs$job_seconds
+  }
   stars <- ssum(pilot_num(t$n_stars))
   dplyr::bind_rows(lapply(names(steps), function(s) {
     run_log_row(SECTOR_RECORD_LOG_STAGE, label, s, stars, n_workers, ssum(steps[[s]]),
-                bytes_out = if (s == "upload") ssum(pilot_num(t$bytes)) else NA_real_, timestamp_utc = timestamp_utc, git_sha = git_sha)
+                bytes_out = if (s == "upload") ssum(pilot_num(if ("upload_bytes" %in% names(t)) t$upload_bytes else t$bytes)) else NA_real_, timestamp_utc = timestamp_utc, git_sha = git_sha)
   }))
 }
 
@@ -390,20 +668,34 @@ sector_run_log_rows <- function(tab, label, n_workers, timestamp_utc, git_sha) {
 # One row per stage for the dataset card: the jobs planned, the jobs hosted (accepted copies), their stars and bytes and the gate outcome,
 # read from the committed tables of the stages that were recorded (NA for a stage that was not).
 sector_card_records <- function(plans_dir, stages, job_list) {
+  worst <- function(x) if ("FAIL" %in% x) "FAIL" else if (all(x %in% "PASS")) "PASS" else "INDETERMINATE"
   rows <- lapply(stages, function(st) {
     jobs <- job_list$job[job_list$stage == st]
-    p <- sector_record_paths(st, plans_dir, stages)
     out <- data.frame(stage = st, jobs_planned = length(jobs), jobs_hosted = NA_integer_, stars = NA_real_, bytes = NA_real_, gate = NA_character_,
                       stringsAsFactors = FALSE)
-    if (file.exists(p[["jobs"]])) {
-      s <- sector_copy_summary(utils::read.csv(p[["jobs"]], stringsAsFactors = FALSE), job_list, jobs)
-      out$jobs_hosted <- as.integer(s$shards)
-      out$stars <- s$stars
-      out$bytes <- s$bytes
+    # stage 1 is recorded whole; a later stage is recorded one chunk at a time (plan 0053): the jobs, stars and bytes of the chunks recorded
+    # so far are summed, and the stage's gate is reported only when every chunk is recorded
+    paths <- if (identical(st, stages[1L])) {
+      list(sector_record_paths(st, plans_dir, stages))
+    } else {
+      lapply(seq_len(max(job_list$chunk[job_list$stage == st], na.rm = TRUE)), function(k) sector_record_paths(st, plans_dir, stages, chunk = k))
     }
-    if (file.exists(p[["gate"]])) {
-      g <- utils::read.csv(p[["gate"]], stringsAsFactors = FALSE)
-      out$gate <- g$outcome[g$part == "gate" & g$kind == "judged"][1L]
+    have_jobs <- vapply(paths, function(p) file.exists(p[["jobs"]]), logical(1))
+    if (any(have_jobs)) {
+      sums <- lapply(paths[have_jobs], function(p) {
+        t <- utils::read.csv(p[["jobs"]], stringsAsFactors = FALSE)
+        sector_copy_summary(t, job_list, unique(t$job))
+      })
+      out$jobs_hosted <- as.integer(sum(vapply(sums, function(y) as.numeric(y$shards), numeric(1))))
+      out$stars <- sum(vapply(sums, function(y) y$stars, numeric(1)))
+      out$bytes <- sum(vapply(sums, function(y) y$bytes, numeric(1)))
+    }
+    have_gate <- vapply(paths, function(p) file.exists(p[["gate"]]), logical(1))
+    if (all(have_gate)) {
+      out$gate <- worst(vapply(paths, function(p) {
+        g <- utils::read.csv(p[["gate"]], stringsAsFactors = FALSE)
+        g$outcome[g$part == "gate" & g$kind == "judged"][1L]
+      }, character(1)))
     }
     out
   })
@@ -416,7 +708,7 @@ sector_card_records <- function(plans_dir, stages, job_list) {
 # max_parallel, save, out). `runs` has one row per --run=<id>:<label> (kind "run") or --from-dir=<folder>:<label> (kind "dir").
 sector_record_args <- function(args, stages) {
   bad <- function(msg) list(usage_error = msg)
-  flags <- c("stage", "run", "from-dir", "max-parallel", "save", "out")
+  flags <- c("stage", "run", "from-dir", "max-parallel", "save", "out", "chunk")
   switches <- c("check", "dry-run")
   known <- vapply(args, function(a) any(startsWith(a, paste0("--", flags, "="))) || a %in% paste0("--", switches), logical(1))
   if (!all(known)) {
@@ -424,8 +716,22 @@ sector_record_args <- function(args, stages) {
   }
   val <- function(name) sub(paste0("^--", name, "="), "", grep(paste0("^--", name, "="), args, value = TRUE))
   stage <- val("stage")
-  if (length(stage) != 1L || !stage %in% stages) {
-    return(bad(paste0("--stage=<one of ", paste(stages, collapse = ", "), "> is required, once")))
+  if (length(stage) != 1L || !stage %in% c(stages, SECTOR_FILL_STAGE)) {
+    return(bad(paste0("--stage=<one of ", paste(c(stages, SECTOR_FILL_STAGE), collapse = ", "), "> is required, once")))
+  }
+  # plan 0053: a later stage is recorded one chunk at a time (--chunk=<k>); stage 1 and the fill are recorded whole
+  chunk_txt <- val("chunk")
+  chunk <- NA_integer_
+  if (length(chunk_txt) > 1L) {
+    return(bad("--chunk is given once"))
+  }
+  if (stage %in% stages[-1L]) {
+    chunk <- if (length(chunk_txt) == 1L) pilot_whole_number(chunk_txt) else NA_integer_
+    if (is.na(chunk) || chunk < 1L) {
+      return(bad(paste0("--chunk=<a whole number of at least 1> is required for the stage ", stage)))
+    }
+  } else if (length(chunk_txt) > 0L) {
+    return(bad(paste0("--chunk is for the later stages only: the stage ", stage, " is recorded whole")))
   }
   check <- "--check" %in% args
   split_label <- function(x) data.frame(head = sub(":[^:]*$", "", x), label = sub("^.*:", "", x), has = grepl(":", x, fixed = TRUE), stringsAsFactors = FALSE)
@@ -473,7 +779,7 @@ sector_record_args <- function(args, stages) {
   if (length(out) > 1L || (length(out) == 1L && !nzchar(out))) {
     return(bad("--out=<folder> is given once and is not empty"))
   }
-  list(usage_error = NULL, stage = stage, mode = if (check) "check" else "record",
+  list(usage_error = NULL, stage = stage, chunk = chunk, mode = if (check) "check" else "record",
        runs = rbind(data.frame(kind = character(), id = character(), dir = character(), label = character(), stringsAsFactors = FALSE),
                     if (nrow(runs) > 0L) data.frame(kind = "run", id = runs$head, dir = NA_character_, label = runs$label, stringsAsFactors = FALSE),
                     if (nrow(dirs) > 0L) data.frame(kind = "dir", id = NA_character_, dir = dirs$head, label = dirs$label, stringsAsFactors = FALSE)),
@@ -515,19 +821,38 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
     return(done(2L, NA_character_, "usage", opts$usage_error))
   }
   stage <- opts$stage
-  if (!identical(stage, ctx$stages[1L])) {
-    return(done(2L, NA_character_, "gate_not_built",
-                paste0("only the gate of the stage ", ctx$stages[1L], " is built: a later gate needs readings no code makes yet (plan 0049)")))
-  }
+  is_fill <- identical(stage, SECTOR_FILL_STAGE)
+  chunk <- if (is.null(opts$chunk)) NA_integer_ else opts$chunk
   inputs <- sector_record_inputs(ctx)
   if (!is.null(inputs$error)) {
     return(done(3L, "INDETERMINATE", "committed_table_unreadable", paste0("a committed table could not be read: ", inputs$error)))
   }
-  job_list <- sector_job_list(inputs$selection, ctx$shard_size, ctx$cfg$sector_matrix_max_jobs, ctx$stages)
-  stage_jobs <- job_list[job_list$stage == stage, , drop = FALSE]
-  paths <- sector_record_paths(stage, ctx$out_dir, ctx$stages)
-  gate_of <- function(tab, max_parallel = opts$max_parallel) {
-    sector_gate_record(stage, tab, job_list, inputs$selection, inputs$baseline, ctx$cfg, inputs$hosted, max_parallel)
+  job_list <- sector_job_list(inputs$selection, ctx$shard_size, ctx$cfg$sector_chunk_units, ctx$stages)
+  # the units the table covers: the whole stage 1, the whole fill (the units of stage 1), or one chunk of a later stage
+  base_stage <- if (is_fill) ctx$stages[1L] else stage
+  in_chunk <- if (is.na(chunk)) rep(TRUE, nrow(job_list)) else job_list$chunk == chunk
+  stage_jobs <- job_list[job_list$stage == base_stage & in_chunk, , drop = FALSE]
+  if (nrow(stage_jobs) == 0L) {
+    return(done(2L, NA_character_, "no_such_chunk", paste0("the stage ", stage, " has no chunk ", chunk)))
+  }
+  paths <- sector_record_paths(stage, ctx$out_dir, ctx$stages, chunk)
+  later <- !is_fill && !identical(stage, ctx$stages[1L])
+  current_layers <- if (later) c(ctx$cfg$sector_stored_layers, SECTOR_RESULT_LAYERS) else NULL
+  # what the earlier tables already store counts in the size of a later chunk; stage 1 and the fill are read as they were recorded
+  prior <- if (later) sector_prior_tables(ctx$out_dir, stage, chunk, ctx$stages, job_list) else NULL
+  # the batch logs this recording never read (NULL when the runs are of one-unit jobs: nothing is counted for them)
+  unread_of <- function(reads) {
+    if (!any(vapply(reads, function(r) identical(r$kind, "batch"), logical(1)))) {
+      return(NULL)
+    }
+    sum(vapply(reads, function(r) as.integer(r$unread %||% 0L), integer(1)))
+  }
+  gate_of <- function(tab, max_parallel = opts$max_parallel, unread = NULL, prior_used = prior) {
+    if (is_fill) {
+      return(sector_fill_gate_record(tab, stage_jobs$job, unread_batches = unread))
+    }
+    sector_gate_record(stage, tab, job_list, inputs$selection, inputs$baseline, ctx$cfg, inputs$hosted, max_parallel, jobs = stage_jobs$job,
+                       current_layers = current_layers, prior = prior_used, unread_batches = unread)
   }
   show <- function(g) {
     j <- g$table[g$table$kind == "judged", c("part", "outcome", "reason_class")]
@@ -574,7 +899,19 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
     committed_gate <- utils::read.csv(paths[["gate"]], stringsAsFactors = FALSE, colClasses = "character")
     cap_text <- committed_gate$value[committed_gate$part %in% "max_parallel_input"]
     cap <- if (length(cap_text) == 1L) pilot_whole_number(cap_text) else NA_integer_
-    g <- gate_of(tab, cap)
+    # the number of unread batches is the table's own row (none: not counted), and a chunk reads exactly the earlier tables it counted
+    unread_text <- committed_gate$value[committed_gate$part %in% "unread_batches"]
+    unread <- if (length(unread_text) == 1L) pilot_whole_number(unread_text) else NULL
+    prior_used <- prior
+    counted_text <- committed_gate$value[committed_gate$part %in% "prior_tables"]
+    if (later && length(counted_text) == 1L) {
+      named <- sector_prior_named(ctx$out_dir, counted_text, committed_gate$value[committed_gate$part %in% "prior_missing"], ctx$stages)
+      if (length(named$absent) > 0L) {
+        return(done(3L, "INDETERMINATE", "table_absent", paste0("a table this chunk counted is absent: ", paste(named$absent, collapse = ", "))))
+      }
+      prior_used <- named$prior
+    }
+    g <- gate_of(tab, cap, unread, prior_used)
     show(g)
     same_gate <- identical(sector_csv_lines(g$table), readLines(paths[["gate"]], warn = FALSE))
     same_jobs <- TRUE
@@ -583,8 +920,9 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
       if (!is.null(rr$stop)) {
         return(rr$stop)
       }
-      fresh <- do.call(rbind, lapply(rr$reads, function(r) r$tab))
-      same_jobs <- identical(sector_csv_lines(cbind(stage = stage, fresh)), readLines(paths[["jobs"]], warn = FALSE))
+      fresh <- sector_bind_runs(rr$reads, stage_jobs)
+      same_jobs <- identical(sector_csv_lines(cbind(stage = stage, fresh)), readLines(paths[["jobs"]], warn = FALSE)) &&
+        identical(unread_of(rr$reads), if (is.null(unread)) NULL else as.integer(unread)) # the logs that were never read are part of the record
     }
     msg <- if (same_gate && same_jobs) "CHECK: the committed tables equal the recomputation" else
       paste0("CHECK FAILED: the committed ", paste(c(if (!same_gate) "gate table", if (!same_jobs) "jobs table"), collapse = " and "), " differ from the recomputation")
@@ -601,12 +939,16 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
     return(rr$stop)
   }
   running <- sort(unique(unlist(lapply(rr$reads, function(r) r$running))))
+  running_batches <- unique(unlist(lapply(rr$reads, function(r) r$running_batches)))
   if (length(running) > 0L) {
     return(done(3L, "INDETERMINATE", "job_running", paste0(length(running), " shard job(s) have not finished; nothing is written (first: job ", running[1L], ")")))
   }
-  tab <- do.call(rbind, lapply(rr$reads, function(r) r$tab))
+  if (length(running_batches) > 0L) {
+    return(done(3L, "INDETERMINATE", "job_running", paste0(length(running_batches), " batch job(s) have not finished; nothing is written (first: ", running_batches[1L], ")")))
+  }
+  tab <- sector_bind_runs(rr$reads, stage_jobs)
   for (d in unlist(lapply(rr$reads, function(r) r$detail))) cat("log note: ", d, "\n", sep = "")
-  g <- gate_of(tab)
+  g <- gate_of(tab, unread = unread_of(rr$reads))
   show(g)
   if (!opts$dry_run) {
     dir.create(ctx$out_dir, recursive = TRUE, showWarnings = FALSE)

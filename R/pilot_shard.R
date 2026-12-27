@@ -128,9 +128,11 @@ utc_stamp <- function(now = Sys.time) format(now(), "%Y-%m-%dT%H:%M:%SZ", tz = "
 # `source_opts` is list(source_tries, source_wait_s, source_timeout_s): the search reads the shard's own staged
 # cadences file (a local base), through search_shard() unchanged, and checks its size and SHA-256 as it does for a
 # hosted file.
+# `search_rows` (plan 0053, off by default: nothing changes for the pilot) puts the searched stars on the result as the attribute
+# "search_stars", for the search file; the printed fields are the same either way.
 pilot_compute <- function(job, fetch_fn, positions, dirs, row_group, star_columns, cfg_search, source_opts,
                           search_fn = search_one, setup_seconds = NA_real_, setup_rss_bytes = NA_real_, now = Sys.time,
-                          rss_fn = pilot_peak_rss_bytes) {
+                          rss_fn = pilot_peak_rss_bytes, search_rows = FALSE) {
   started <- utc_stamp(now)
   res <- process_shard(job, fetch_fn, positions, dirs, row_group, star_columns, now = now)
   s <- res$summary
@@ -144,7 +146,7 @@ pilot_compute <- function(job, fetch_fn, positions, dirs, row_group, star_column
     search <- search_shard(sjob, cfg_search, cfg_source, file.path(dirs$work, "search"), search_fn = search_fn)
   }
   ss <- search$summary
-  list(
+  out <- list(
     phase = "compute", shard = as.integer(s$shard), n_stars = as.integer(s$n_stars), n_ok = as.integer(s$n_ok),
     n_usable = as.integer(s$n_usable), rows_kept = as.numeric(s$rows_kept), bytes = as.numeric(s$bytes),
     fetch_seconds = s$fetch_seconds, write_seconds = s$write_seconds, download_seconds = s$download_seconds,
@@ -157,6 +159,9 @@ pilot_compute <- function(job, fetch_fn, positions, dirs, row_group, star_column
     setup_seconds = as.numeric(setup_seconds), setup_rss_bytes = as.numeric(setup_rss_bytes), peak_rss_bytes = rss_fn(),
     started_utc = started, finished_utc = utc_stamp(now)
   )
+  # plan 0053: the searched stars (one row each) go to the caller as an attribute, for the search file; off by default
+  if (isTRUE(search_rows)) attr(out, "search_stars") <- search$stars
+  out
 }
 
 # ---- phase 2: upload, check the listing, read the hosted file back -----------------------------------------
@@ -227,8 +232,9 @@ pilot_readback <- function(base, row, compare_fn = compare_hosted_file, now = pr
 # one of: uploaded, already_on_hub, dry_run, no_usable_star (the shard wrote no file: nothing to upload; no call is
 # made), upload_failed (every try failed, the Hub readable), listing_mismatch (a file on the Hub differs or is
 # missing after the upload), indeterminate (the token, the program or the Hub could not be used).
+# `readback_layer` (plan 0053; the default is today's) is the layer whose local row is kept for the read back.
 pilot_upload <- function(dirs, id, prefix, upload_fn, list_fn, tries, wait_s, apply = TRUE,
-                         sleep = Sys.sleep, now = Sys.time, rss_fn = pilot_peak_rss_bytes) {
+                         sleep = Sys.sleep, now = Sys.time, rss_fn = pilot_peak_rss_bytes, readback_layer = "cadences") {
   if (!shard_is_done(dirs, id)) {
     cli::cli_abort("Shard {id} is not finished: run the compute phase first.")
   }
@@ -236,7 +242,7 @@ pilot_upload <- function(dirs, id, prefix, upload_fn, list_fn, tries, wait_s, ap
   out <- list(phase = "upload", shard = as.integer(id), upload_status = NA_character_, upload_attempts = 0L,
               upload_seconds = 0, verify_seconds = 0, n_files = nrow(files), bytes = sum(files$bytes),
               n_429_hf = 0L, detail = NA_character_)
-  cad_file <- files$file[files$layer == "cadences"]
+  cad_file <- files$file[files$layer == readback_layer]
   local_row <- if (length(cad_file) == 1L) pilot_local_row(file.path(dirs$stage, cad_file), cad_file) else NULL
   if (nrow(files) == 0L) {
     out$upload_status <- "no_usable_star"
@@ -301,14 +307,14 @@ pilot_upload <- function(dirs, id, prefix, upload_fn, list_fn, tries, wait_s, ap
 # column sums). It needs no token: the pilot dataset is public. Returns the fields of the readback line of the log;
 # readback_state is PASS, FAIL or INDETERMINATE as compare_hosted_file() says.
 pilot_readback_phase <- function(dirs, id, readback_base, readback_fn = pilot_readback, now = Sys.time,
-                                 rss_fn = pilot_peak_rss_bytes) {
+                                 rss_fn = pilot_peak_rss_bytes, readback_layer = "cadences") {
   if (!shard_is_done(dirs, id)) {
     cli::cli_abort("Shard {id} is not finished: run the compute phase first.")
   }
   files <- utils::read.csv(shard_marker_paths(dirs, id)$files, stringsAsFactors = FALSE)
-  cad_file <- files$file[files$layer == "cadences"]
+  cad_file <- files$file[files$layer == readback_layer]
   if (length(cad_file) != 1L) {
-    cli::cli_abort("Shard {id} has no cadences file to read back.")
+    cli::cli_abort("Shard {id} has no {readback_layer} file to read back.")
   }
   if (!shard_is_uploaded(dirs, id)) {
     cli::cli_abort("Shard {id} is not uploaded: there is nothing to read back.")

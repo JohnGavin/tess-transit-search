@@ -94,7 +94,8 @@ sector_job_row <- function(jobs, n) {
 # The inputs of a dispatch (the workflow's strings) checked and turned into the jobs it runs: list(jobs, max_parallel,
 # usage_error). The stage is one of the stage keys the job list holds. On a bad input `usage_error` names it and `jobs` is NULL. `only` lists job numbers of the chunk to run alone (a
 # re-run of failed shards under a new label); `max_parallel` is the cap passed at run time ("" = no cap, so all jobs at once).
-sector_dispatch_plan <- function(jobs, stage, chunk, only = "", max_parallel = "") {
+# `whole_stage` (the fill of stage 1, plan 0053) makes the pool every unit of the stage, not the chunk, so any unit can be run again.
+sector_dispatch_plan <- function(jobs, stage, chunk, only = "", max_parallel = "", whole_stage = FALSE) {
   refuse <- function(msg) list(jobs = NULL, max_parallel = NULL, usage_error = msg)
   if (!is.character(stage) || length(stage) != 1L || !stage %in% jobs$stage) {
     return(refuse(paste0("stage must be ", paste(unique(jobs$stage), collapse = ", "))))
@@ -104,12 +105,12 @@ sector_dispatch_plan <- function(jobs, stage, chunk, only = "", max_parallel = "
   if (is.na(k) || k < 1L || k > n_chunks) {
     return(refuse(paste0("chunk must be a whole number from 1 to ", n_chunks, " for stage ", stage)))
   }
-  numbers <- jobs$job[jobs$stage == stage & jobs$chunk == k]
+  numbers <- jobs$job[jobs$stage == stage & (whole_stage | jobs$chunk == k)] # the fill (whole_stage) may run again any unit of stage 1
   if (is.character(only) && length(only) == 1L && !is.na(only) && nzchar(trimws(only))) {
     parts <- trimws(strsplit(only, ",", fixed = TRUE)[[1L]])
     asked <- vapply(parts, pilot_whole_number, integer(1))
     if (grepl(",\\s*$", only) || anyNA(asked) || anyDuplicated(asked) > 0L || !all(asked %in% numbers)) {
-      return(refuse("only must be job numbers of the chunk, separated by commas, each once"))
+      return(refuse("only must be job numbers of the chunk (of the stage, for the fill), separated by commas, each once"))
     }
     numbers <- sort(unname(asked))
   } else if (!is.character(only) || length(only) != 1L || is.na(only)) {
@@ -192,13 +193,26 @@ sector_stage_prefix <- function(root, sector, label) {
 
 # The four hosted paths of one shard: <stage folder>/cam<c>-ccd<d>/<layer>/shard-NNNNN.<ext>, one per layer of the production
 # shards (SHARD_LAYERS), named by layer.
-sector_shard_paths <- function(root, sector, label, camera, ccd, shard) {
+# `layers` names the files of the shard that are hosted: the default is the four of SHARD_LAYERS; plan 0053 adds the status and the
+# search file (SECTOR_RESULT_LAYERS) and leaves out the layers a stage does not store.
+sector_shard_paths <- function(root, sector, label, camera, ccd, shard, layers = names(SHARD_LAYERS)) {
   if (length(shard) != 1L || is.na(shard) || shard < 1L) {
     cli::cli_abort("The shard number must be one whole number of at least 1.")
   }
   base <- paste0(sector_stage_prefix(root, sector, label), "/", sprintf("cam%d-ccd%d", as.integer(camera), as.integer(ccd)), "/")
-  out <- vapply(names(SHARD_LAYERS), function(layer) paste0(base, shard_file_path(layer, shard)), character(1))
+  out <- vapply(layers, function(layer) paste0(base, sector_layer_file(layer, shard)), character(1))
   out
+}
+
+# The hosted path of one file of a shard, relative to the prefix: a layer of SHARD_LAYERS, or the status or search file (plan 0053).
+sector_layer_file <- function(layer, id) {
+  if (layer %in% SECTOR_RESULT_LAYERS) {
+    return(paste0(layer, "/", shard_name(id), ".parquet"))
+  }
+  if (!layer %in% names(SHARD_LAYERS)) {
+    cli::cli_abort("The layer {.val {layer}} is not a layer of a shard or one of the result files.")
+  }
+  shard_file_path(layer, id)
 }
 
 # The index files, under their own index label: one for the sector and one per detector (a label of the selection table).
@@ -303,7 +317,8 @@ sector_guard_report <- function(result) {
 
 # The paths one dispatch would write, behind the guard: the guard's result plus `paths` (a data frame, one row per path, with the job
 # and the layer), NULL when the guard did not pass. Nothing is written here.
-sector_write_plan <- function(cfg, sector, label, jobs, used_labels, configs, code_paths, mode = c("shard", "preflight"), hub_fn = NULL) {
+sector_write_plan <- function(cfg, sector, label, jobs, used_labels, configs, code_paths, mode = c("shard", "preflight"), hub_fn = NULL,
+                              layers = names(SHARD_LAYERS)) {
   mode <- match.arg(mode)
   g <- sector_guard_check(cfg, sector, label, used_labels, configs, code_paths, mode = mode, hub_fn = hub_fn)
   g$paths <- NULL
@@ -311,7 +326,7 @@ sector_write_plan <- function(cfg, sector, label, jobs, used_labels, configs, co
     return(g)
   }
   rows <- lapply(seq_len(nrow(jobs)), function(i) {
-    p <- sector_shard_paths(cfg$sector_prefix_root, sector, label, jobs$camera[i], jobs$ccd[i], jobs$shard[i])
+    p <- sector_shard_paths(cfg$sector_prefix_root, sector, label, jobs$camera[i], jobs$ccd[i], jobs$shard[i], layers = layers)
     data.frame(job = jobs$job[i], layer = names(p), path = unname(p), stringsAsFactors = FALSE)
   })
   g$paths <- if (length(rows) == 0L) data.frame(job = integer(), layer = character(), path = character()) else do.call(rbind, rows)
@@ -389,4 +404,53 @@ sector_detector_check <- function(live_counts, selection, label) {
                      "i" = "Committed {row$n_stars}; live {live$n_stars}."))
   }
   list(label = as.character(row$label), camera = as.integer(row$camera), ccd = as.integer(row$ccd), n_stars = as.numeric(row$n_stars))
+}
+
+# ---- plan 0053: several units in one runner job -------------------------------------------------------------------------------------
+
+# The units of one dispatch grouped into runner jobs of `per_job` units each, in the order given: list(batches, usage_error). `batches`
+# has one row per runner job (`batch`, `units` as "1,2,3", `n_units`). A dispatch needing more than `max_jobs` runner jobs is refused,
+# naming both numbers, and so is nothing to run, a unit twice or a bad `per_job`.
+sector_batches <- function(units, per_job, max_jobs) {
+  refuse <- function(msg) list(batches = NULL, usage_error = msg)
+  if (!is.numeric(per_job) || length(per_job) != 1L || is.na(per_job) || per_job < 1 || per_job != round(per_job)) {
+    return(refuse("units per job must be one whole number of at least 1"))
+  }
+  if (length(units) == 0L || anyNA(units)) {
+    return(refuse("there is no unit to run"))
+  }
+  if (anyDuplicated(units) > 0L) {
+    return(refuse("a unit may be named once"))
+  }
+  n_jobs <- ceiling(length(units) / per_job)
+  if (n_jobs > max_jobs) {
+    return(refuse(paste0("these ", length(units), " units need ", n_jobs, " runner jobs; at most ", max_jobs, " runner jobs run in one dispatch")))
+  }
+  group <- (seq_along(units) - 1L) %/% per_job + 1L
+  b <- data.frame(batch = seq_len(n_jobs), stringsAsFactors = FALSE)
+  b$units <- vapply(seq_len(n_jobs), function(k) paste(units[group == k], collapse = ","), character(1))
+  b$n_units <- as.integer(tabulate(group, n_jobs))
+  list(batches = b, usage_error = NULL)
+}
+
+# The fill of stage 1 (plan 0053): all its units, `per_job` per runner job. list(jobs, batches, usage_error).
+sector_fill_plan <- function(jobs, stages, per_job, max_jobs) {
+  units <- jobs$job[jobs$stage == stages[1L]]
+  b <- sector_batches(units, per_job, max_jobs)
+  list(jobs = as.integer(units), batches = b$batches, usage_error = b$usage_error)
+}
+
+# The matrix the workflow reads: a JSON array of {n, units}, an array even for one batch.
+sector_batch_matrix_json <- function(batches) {
+  rows <- lapply(seq_len(nrow(batches)), function(i) list(n = batches$batch[i], units = batches$units[i]))
+  as.character(jsonlite::toJSON(rows, auto_unbox = TRUE))
+}
+
+# The lines the preflight appends to the workflow's output file.
+sector_preflight_output <- function(batches, label, stage, max_parallel) {
+  if (!is.numeric(max_parallel) || length(max_parallel) != 1L || is.na(max_parallel) || max_parallel < 1) {
+    cli::cli_abort("The {.arg max_parallel} must be one whole number of at least 1.")
+  }
+  c(paste0("batches=", sector_batch_matrix_json(batches)), paste0("label=", label), paste0("stage=", stage),
+    paste0("max_parallel=", as.integer(max_parallel)))
 }

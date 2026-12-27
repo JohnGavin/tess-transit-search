@@ -531,7 +531,7 @@ test_that("config.R holds the decisions with a date and an issue, and never the 
   keyed <- grep("^  sector_", block, value = TRUE)
   typed <- keyed[!grepl("CONFIG_PILOT\\$|CONFIG_CCD", keyed)]
   expect_gt(length(typed), 8L)
-  expect_true(all(grepl("2026-12-24", typed) | grepl("plans/0049|plans/0038", typed)), info = paste(typed[!grepl("2026-12-24", typed)], collapse = "\n"))
+  expect_true(all(grepl("2026-12-24", typed) | grepl("plans/0049|plans/0038|plans/0053", typed)), info = paste(typed[!grepl("2026-12-24", typed)], collapse = "\n"))
 })
 
 test_that("the decisions in the plan's Step 0 results read back equal config.R (W and B are not typed twice unchecked)", {

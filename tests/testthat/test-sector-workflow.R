@@ -95,7 +95,9 @@ test_that("it can be started only by workflow_dispatch, with the input stage (re
   expect_identical(inp$stage$type, "choice")
   # the card is a fourth choice, and not a stage of the run: it is not among the stage keys
   expect_false(SECTOR_CARD_STAGE %in% CONFIG_SECTOR$sector_stage_keys)
-  expect_identical(as.character(inp$stage$options), c(CONFIG_SECTOR$sector_stage_keys, SECTOR_CARD_STAGE))
+  # the fifth choice (plan 0053) fills stage 1 with its results; it is not a stage of the job list either
+  expect_false(SECTOR_FILL_STAGE %in% CONFIG_SECTOR$sector_stage_keys)
+  expect_identical(as.character(inp$stage$options), c(CONFIG_SECTOR$sector_stage_keys, SECTOR_CARD_STAGE, SECTOR_FILL_STAGE))
   expect_identical(as.character(inp$max_parallel$default), "") # no cap by default: the cap is passed at run time and never committed
   expect_identical(as.character(inp$only$default), "")
 })
@@ -114,19 +116,21 @@ test_that("chunks do not cancel each other (the group is keyed on the run label 
   expect_true(ci_budget_no_cancel_ok(lines, wf, "workflow_dispatch"))
 })
 
-test_that("the shard job has the timeout of the pilot's config, the preflight has the cold-build allowance, and the matrix stays within its limit", {
+test_that("the batch job has the timeout of the sector's config (300 minutes, under GitHub's 360), the preflight has the cold-build allowance, and the matrix stays within its limit", {
   wf <- read_wf()
-  expect_equal(wf$jobs$shard[["timeout-minutes"]], CONFIG_PILOT$pilot_job_timeout_minutes)
-  expect_equal(wf$jobs$shard[["timeout-minutes"]], CONFIG_SECTOR$sector_job_timeout_minutes)
+  expect_equal(wf$jobs$batch[["timeout-minutes"]], CONFIG_SECTOR$sector_job_timeout_minutes)
+  expect_equal(wf$jobs$batch[["timeout-minutes"]], 300)
   pre <- wf$jobs$preflight[["timeout-minutes"]]
   expect_false(is.null(pre))
   expect_gte(pre, 68 + 10) # a cold Nix build of up to 68 minutes (the pilot workflow's own sizing) plus a margin
-  expect_lte(wf$jobs$shard[["timeout-minutes"]] / 60, CONFIG_SECTOR$sector_job_hours_limit * CONFIG_SECTOR$sector_job_share_max)
-  m <- wf$jobs$shard$strategy
+  expect_lt(wf$jobs$batch[["timeout-minutes"]], CONFIG_SECTOR$sector_job_hours_limit * 60)
+  expect_gt(wf$jobs$batch[["timeout-minutes"]], CONFIG_SECTOR$sector_unit_stop_minutes) # room for the last unit, the upload and the read back
+  m <- wf$jobs$batch$strategy
   expect_false(isTRUE(m[["fail-fast"]]))
-  expect_identical(m$matrix$job, "${{ fromJSON(needs.preflight.outputs.jobs) }}")
-  expect_identical(wf$jobs$shard$name, "shard ${{ matrix.job }}") # the log parser reads "shard <job number>"
-  expect_identical(wf$jobs$shard$needs, "preflight")
+  expect_identical(m$matrix$batch, "${{ fromJSON(needs.preflight.outputs.batches) }}")
+  expect_identical(wf$jobs$batch$name, "batch ${{ matrix.batch.n }}") # the log parser reads "batch <n>"; "shard <n>" stays for the old one-unit jobs
+  expect_identical(wf$jobs$batch$needs, "preflight")
+  expect_null(wf$jobs$shard)
   card <- wf$jobs$card[["timeout-minutes"]] # the card job builds the same shell as the preflight, so it has the same allowance
   expect_false(is.null(card))
   expect_gte(card, 68 + 10)
@@ -135,7 +139,7 @@ test_that("the shard job has the timeout of the pilot's config, the preflight ha
 
 test_that("max-parallel carries no number: it reads the preflight's output, so the cap is passed at run time and never committed", {
   wf <- read_wf()
-  mp <- wf$jobs$shard$strategy[["max-parallel"]]
+  mp <- wf$jobs$batch$strategy[["max-parallel"]]
   expect_identical(mp, "${{ fromJSON(needs.preflight.outputs.max_parallel) }}")
   txt <- readLines(wf_path(), warn = FALSE)
   line <- grep("max-parallel:", txt, value = TRUE)
@@ -151,7 +155,7 @@ test_that("the inputs reach the scripts as environment variables, never as text 
   }
 })
 
-SHARD_UPLOAD_STEP <- "Upload the shard to the sector dataset"
+SHARD_UPLOAD_STEP <- "Upload the finished units to the sector dataset"
 CARD_UPLOAD_STEP <- "Upload the card to the sector dataset"
 
 test_that("the upload token is read in two steps only, the shard upload and the card upload, each in its own job; no other step, job or workflow block mentions a secret", {
@@ -169,9 +173,9 @@ test_that("the upload token is read in two steps only, the shard upload and the 
       if (has(st[c("env", "with", "run", "if")])) places <- c(places, paste0(job, " / ", st$name))
     }
   }
-  expect_identical(places, c(paste0("shard / ", SHARD_UPLOAD_STEP), paste0("card / ", CARD_UPLOAD_STEP)))
+  expect_identical(places, c(paste0("batch / ", SHARD_UPLOAD_STEP), paste0("card / ", CARD_UPLOAD_STEP)))
   steps <- wf_steps(wf)
-  up <- Filter(function(s) identical(s$job, "shard") && identical(s$name, SHARD_UPLOAD_STEP), steps)[[1L]]
+  up <- Filter(function(s) identical(s$job, "batch") && identical(s$name, SHARD_UPLOAD_STEP), steps)[[1L]]
   expect_identical(names(up$env), "HF_TOKEN")
   expect_match(up$env$HF_TOKEN, CONFIG_SECTOR$sector_secret_name, fixed = TRUE)
   cu <- Filter(function(s) identical(s$job, "card") && identical(s$name, CARD_UPLOAD_STEP), steps)[[1L]]
@@ -205,10 +209,58 @@ test_that("the steps the log parser and the Nix check look for exist under their
   # the cache check runs before the plan is made, so a miss stops the run before any shard job exists
   expect_lt(which(grepl("sector_cache_check.R", runs, fixed = TRUE))[1L], which(grepl("sector_preflight.R", runs, fixed = TRUE))[1L])
   out <- read_wf()$jobs$preflight$outputs
-  expect_setequal(names(out), c("jobs", "label", "max_parallel"))
-  shard_runs <- vapply(Filter(function(s) identical(s$job, "shard"), steps), function(s) s$run, character(1))
-  expect_true(all(vapply(c("compute", "upload", "readback"), function(p) any(grepl(paste0("--phase=", p), shard_runs, fixed = TRUE)), logical(1))))
-  expect_true(all(grepl("sector_shard.R", shard_runs[grepl("--phase=", shard_runs, fixed = TRUE)], fixed = TRUE)))
+  expect_setequal(names(out), c("batches", "label", "max_parallel", "stage"))
+  batch_steps <- Filter(function(s) identical(s$job, "batch"), steps)
+  batch_runs <- vapply(batch_steps, function(s) s$run, character(1))
+  phase_at <- function(p) which(grepl(paste0("--phase=", p), batch_runs, fixed = TRUE))
+  expect_true(all(vapply(c("setup", "compute", "upload", "readback"), function(p) length(phase_at(p)) == 1L, logical(1))))
+  expect_true(all(grepl("sector_shard.R", batch_runs[grepl("--phase=", batch_runs, fixed = TRUE)], fixed = TRUE)))
+  # one setup step writes the target list and the detector labels, then compute all, upload all finished, then read back
+  expect_lt(phase_at("setup"), phase_at("compute"))
+  expect_lt(phase_at("compute"), phase_at("upload"))
+  expect_lt(phase_at("upload"), phase_at("readback"))
+  # a unit that failed fails the compute step, but the finished units are still uploaded and read back
+  expect_match(batch_steps[[phase_at("upload")]]$cond, "!cancelled()", fixed = TRUE)
+  expect_match(batch_steps[[phase_at("readback")]]$cond, "!cancelled()", fixed = TRUE)
+  expect_identical(batch_steps[[phase_at("compute")]]$cond, "")
+  # the units, the label and the stage reach the scripts as environment variables of the job, never as text in a command
+  env <- read_wf()$jobs$batch$env
+  expect_setequal(names(env), c("SECTOR_LABEL", "SECTOR_UNITS", "SECTOR_STAGE", "SECTOR_BATCH"))
+  for (p in c("setup", "compute", "upload", "readback")) {
+    expect_match(batch_runs[phase_at(p)], "--units=\"$SECTOR_UNITS\"", fixed = TRUE, info = p)
+    expect_match(batch_runs[phase_at(p)], "--stage=\"$SECTOR_STAGE\"", fixed = TRUE, info = p)
+  }
+  expect_match(env$SECTOR_UNITS, "matrix.batch.units", fixed = TRUE)
+})
+
+# The names of the steps of the batch job, other than the upload step, whose environment, command or inputs mention a token: none in the
+# real workflow. A function of the parsed steps, so the same check can be pointed at a copy with a token planted in it.
+wf_token_leaks <- function(steps) {
+  hit <- Filter(function(st) {
+    identical(st$job, "batch") && !identical(st$name, SHARD_UPLOAD_STEP) &&
+      ("HF_TOKEN" %in% names(st$env) || grepl("TOKEN|secrets", paste(unlist(st[c("env", "run", "with")]), collapse = " "), ignore.case = TRUE))
+  }, steps)
+  vapply(hit, function(st) st$name, character(1))
+}
+
+test_that("the token is in the upload step only, and the steps that fetch, search and read back never name it", {
+  wf <- read_wf()
+  steps <- wf_steps(wf)
+  expect_identical(wf_token_leaks(steps), character())
+  up <- Filter(function(s) identical(s$job, "batch") && identical(s$name, SHARD_UPLOAD_STEP), steps)
+  expect_length(up, 1L)
+  expect_identical(names(up[[1L]]$env), "HF_TOKEN")
+  # falsification, on a copy of the parsed steps: the same check finds a token planted in the compute step, in its env or in its command
+  at <- which(vapply(steps, function(s) identical(s$job, "batch") && grepl("--phase=compute", s$run, fixed = TRUE), logical(1)))
+  expect_length(at, 1L)
+  planted <- steps
+  planted[[at]]$env <- list(HF_TOKEN = "${{ secrets.X }}")
+  expect_identical(wf_token_leaks(planted), steps[[at]]$name)
+  in_run <- steps
+  in_run[[at]]$run <- paste(in_run[[at]]$run, "--token=$ASTRO_SECTOR_HF_TOKEN")
+  expect_identical(wf_token_leaks(in_run), steps[[at]]$name)
+  # a step renamed so the filters no longer match anything would make the check vacuous: the real workflow has batch steps to look at
+  expect_gt(sum(vapply(steps, function(s) identical(s$job, "batch"), logical(1))), 3L)
 })
 
 # ---- the dataset card: a fourth choice of the stage input, its own job ----------------------------------------------------------------------
@@ -225,14 +277,18 @@ test_that("a dataset_card dispatch starts neither the preflight nor a shard job,
   wf <- read_wf()
   for (st in CONFIG_SECTOR$sector_stage_keys) {
     expect_true(gh_if(wf$jobs$preflight[["if"]] %||% "", st), info = st)
-    expect_true(gh_if(wf$jobs$shard[["if"]] %||% "", st), info = st)
+    expect_true(gh_if(wf$jobs$batch[["if"]] %||% "", st), info = st)
     expect_false(gh_if(wf$jobs$card[["if"]] %||% "", st), info = st)
   }
   expect_false(gh_if(wf$jobs$preflight[["if"]] %||% "", SECTOR_CARD_STAGE))
-  expect_false(gh_if(wf$jobs$shard[["if"]] %||% "", SECTOR_CARD_STAGE)) # not left to the skipped `needs` alone
+  expect_false(gh_if(wf$jobs$batch[["if"]] %||% "", SECTOR_CARD_STAGE)) # not left to the skipped `needs` alone
   expect_true(gh_if(wf$jobs$card[["if"]] %||% "", SECTOR_CARD_STAGE))
+  # the fill of stage 1 (plan 0053) runs the preflight and the batch jobs, and not the card
+  expect_true(gh_if(wf$jobs$preflight[["if"]] %||% "", SECTOR_FILL_STAGE))
+  expect_true(gh_if(wf$jobs$batch[["if"]] %||% "", SECTOR_FILL_STAGE))
+  expect_false(gh_if(wf$jobs$card[["if"]] %||% "", SECTOR_FILL_STAGE))
   expect_false(is.null(wf$jobs$preflight[["if"]])) # the three real stages are as before: the preflight is the first job they start
-  expect_identical(wf$jobs$shard$needs, "preflight")
+  expect_identical(wf$jobs$batch$needs, "preflight")
   expect_null(wf$jobs$card$needs)
   expect_null(wf$jobs$card$strategy)
 })
@@ -305,7 +361,9 @@ test_that("the card job: build first (a dry run when no digest was given), then 
 test_that("the three real stages still need a chunk and a label: the preflight refuses an empty one (exit 2), and refuses the card as a stage", {
   for (args in list(c("--stage=one_detector", "--chunk=", "--label=a1"), c("--stage=one_detector", "--chunk=1", "--label="),
                     c("--stage=one_camera", "--chunk=", "--label="), c("--stage=rest_of_sector", "--chunk=1", "--label="),
-                    c("--stage=dataset_card", "--chunk=", "--label="), c("--stage=dataset_card", "--chunk=1", "--label=a1"))) {
+                    c("--stage=dataset_card", "--chunk=", "--label="), c("--stage=dataset_card", "--chunk=1", "--label=a1"),
+                    c("--stage=one_detector_results", "--chunk=", "--label=a1"), c("--stage=one_detector_results", "--chunk=2", "--label=a1"),
+                    c("--stage=one_detector_results", "--chunk=1", "--label="))) {
     r <- run_refusing_script("sector_preflight.R", args)
     expect_identical(r$status, 2L, info = paste(args, collapse = " "))
   }
@@ -372,18 +430,25 @@ test_that("the preflight's usage errors are exit 2", {
   }
 })
 
-test_that("each phase of the shard script refuses (exit 3) while the dataset name is empty, before any request or write", {
-  for (phase in c("compute", "upload", "readback")) {
-    r <- run_refusing_script("sector_shard.R", c("--job=1", paste0("--phase=", phase), "--label=a1"))
+test_that("each phase of the unit script refuses (exit 3) while the dataset name is empty, before any request or write", {
+  for (phase in c("setup", "compute", "upload", "readback")) {
+    r <- run_refusing_script("sector_shard.R", c("--units=1,2", "--stage=one_detector", paste0("--phase=", phase), "--label=a1"))
     expect_identical(r$status, 3L, info = paste(phase, r$out))
     expect_match(r$out, "REFUSE", fixed = TRUE, info = phase)
     expect_false(grepl("detector", r$out, fixed = TRUE), info = phase) # it stopped before the setup that reads the target list
   }
-  expect_identical(run_refusing_script("sector_shard.R", c("--job=0", "--phase=compute", "--label=a1"))$status, 2L)
-  expect_identical(run_refusing_script("sector_shard.R", c("--job=1", "--phase=other", "--label=a1"))$status, 2L)
-  expect_identical(run_refusing_script("sector_shard.R", c("--job=1", "--phase=compute", "--label=A"))$status, 2L)
-  expect_identical(run_refusing_script("sector_shard.R", c("--job=99999", "--phase=compute", "--label=a1"))$status, 2L) # no such job
-  expect_identical(run_refusing_script("sector_shard.R", c("--job=1", "--phase=compute", "--label=a1", "--dry-run"))$status, 2L) # dry run is upload only
+  r1 <- run_refusing_script("sector_shard.R", c("--unit=1", "--stage=one_detector", "--phase=unit", "--label=a1"))
+  expect_identical(r1$status, 3L, info = r1$out) # the child of the compute step is behind the same guard
+  ok <- c("--units=1", "--stage=one_detector", "--label=a1")
+  expect_identical(run_refusing_script("sector_shard.R", c("--units=0", "--stage=one_detector", "--phase=compute", "--label=a1"))$status, 2L)
+  expect_identical(run_refusing_script("sector_shard.R", c(ok, "--phase=other"))$status, 2L)
+  expect_identical(run_refusing_script("sector_shard.R", c("--units=1", "--stage=one_detector", "--phase=compute", "--label=A"))$status, 2L)
+  expect_identical(run_refusing_script("sector_shard.R", c("--units=99999", "--stage=one_detector", "--phase=compute", "--label=a1"))$status, 2L) # no such unit
+  expect_identical(run_refusing_script("sector_shard.R", c(ok, "--phase=compute", "--dry-run"))$status, 2L) # dry run is upload only
+  expect_identical(run_refusing_script("sector_shard.R", c("--units=1,1", "--stage=one_detector", "--phase=compute", "--label=a1"))$status, 2L) # a unit once
+  expect_identical(run_refusing_script("sector_shard.R", c("--units=1", "--stage=nonsense", "--phase=compute", "--label=a1"))$status, 2L)
+  expect_identical(run_refusing_script("sector_shard.R", c("--stage=one_detector", "--phase=compute", "--label=a1"))$status, 2L) # no units
+  expect_identical(run_refusing_script("sector_shard.R", c("--job=1", "--phase=compute", "--label=a1"))$status, 2L) # the old one-job flags are gone
 })
 
 # ---- the card script, in the copy whose dataset name is forced empty: no request, no token, no write ----------------------------------------
@@ -468,8 +533,8 @@ test_that("the refusal tests never read the live dataset name: a non-empty name 
   made_up <- "example-owner/example-dataset"
   d <- withr::local_tempdir()
   gh_out <- file.path(d, "gh-output")
-  for (phase in c("compute", "upload", "readback")) {
-    r <- run_refusing_script("sector_shard.R", c("--job=1", paste0("--phase=", phase), "--label=a1"), live_name = made_up)
+  for (phase in c("setup", "compute", "upload", "readback")) {
+    r <- run_refusing_script("sector_shard.R", c("--units=1", "--stage=one_detector", paste0("--phase=", phase), "--label=a1"), live_name = made_up)
     expect_identical(r$status, 3L, info = paste(phase, r$out))
     expect_match(r$out, "the sector dataset is not set", fixed = TRUE, info = phase)
     expect_false(grepl("detector", r$out, fixed = TRUE), info = phase)
@@ -501,4 +566,64 @@ test_that("the child processes of the refusal tests get no token: every token va
   for (v in c("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "ASTRO_SECTOR_HF_TOKEN", "ASTRO_PILOT_HF_TOKEN", "GITHUB_TOKEN", "GH_TOKEN")) {
     expect_true(paste0(v, "=") %in% blank, info = v)
   }
+})
+
+# ---- plan 0053: the fill of stage 1 and the batch matrix --------------------------------------------------------------------------------
+test_that("the preflight's output lines are the matrix of batches, the label, the stage and the cap, in the form the workflow reads", {
+  b <- sector_batches(1:25, 10L, 10L)$batches
+  lines <- sector_preflight_output(b, "a1", "rest_of_sector", 3L)
+  expect_identical(lines, c(paste0("batches=", sector_batch_matrix_json(b)), "label=a1", "stage=rest_of_sector", "max_parallel=3"))
+  expect_error(sector_preflight_output(b, "a1", "rest_of_sector", 0L), "max_parallel")
+})
+
+test_that("the fill dispatch is guarded like a stage: refused (exit 3, nothing for the matrix) while the dataset name is empty; usage errors are exit 2", {
+  out <- tempfile("gh-output-")
+  withr::defer(unlink(out))
+  r <- run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=1", "--label=one-detector-fill-1"), env = paste0("GITHUB_OUTPUT=", out))
+  expect_identical(r$status, 3L, info = r$out)
+  expect_match(r$out, "REFUSE", fixed = TRUE)
+  expect_false(file.exists(out))
+  expect_identical(run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=1", "--label=a1", "--only=999"))$status, 2L)
+})
+
+test_that("the workflow scripts of plan 0053 parse, and the shard script no longer takes the old one-job flags", {
+  for (s in c("sector_preflight.R", "sector_shard.R", "record_sector_gate.R")) expect_no_error(parse(file.path(project_root, "scripts", s)))
+  txt <- paste(readLines(file.path(project_root, "scripts", "sector_shard.R"), warn = FALSE), collapse = "\n")
+  expect_false(grepl("--job=", txt, fixed = TRUE))
+  expect_match(txt, "--units=", fixed = TRUE)
+})
+
+# ---- review round: the fill's `only`, one home for the committed table path, and the wording of the settings --------------------------------
+test_that("the fill can be run again for any one unit of stage 1: the preflight accepts a unit past the first chunk (it is then refused by the guard, not by usage), and refuses a unit of no stage", {
+  for (u in c("1", "105", "110")) {
+    r <- run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=1", "--label=a1", paste0("--only=", u)))
+    expect_identical(r$status, 3L, info = paste(u, r$out)) # past the usage checks: the guard stops it while the dataset name is empty
+  }
+  expect_identical(run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=1", "--label=a1", "--only=111"))$status, 2L)
+  expect_identical(run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=1", "--label=a1", "--only=105,105"))$status, 2L)
+  expect_identical(run_refusing_script("sector_preflight.R", c("--stage=one_detector_results", "--chunk=2", "--label=a1"))$status, 2L) # the fill is one dispatch
+})
+
+test_that("the path of the committed stage 1 job table is not typed in the unit script: it comes from sector_record_paths()", {
+  txt <- paste(readLines(file.path(project_root, "scripts", "sector_shard.R"), warn = FALSE), collapse = "\n")
+  expect_false(grepl("sector_one_detector_jobs", txt, fixed = TRUE))
+  expect_false(grepl("one_detector_jobs.csv", txt, fixed = TRUE))
+  expect_match(txt, "sector_record_paths(", fixed = TRUE)
+})
+
+test_that("no home-folder path, private repository name, account plan or number of the account's own jobs is written in the workflow, the scripts, the code or the settings of plan 0053, and a setting states only the reason the plan gives", {
+  files <- c(file.path(project_root, ".github", "workflows", "sector-run.yml"), file.path(project_root, "scripts", c("sector_shard.R", "sector_preflight.R")),
+             file.path(project_root, "R", c("sector_results.R", "sector_record.R", "sector_verdict.R", "sector_logs.R", "sector_jobs.R")))
+  txt <- unlist(lapply(files, function(f) paste0(basename(f), ": ", readLines(f, warn = FALSE))))
+  words <- paste(c("/Users/", "/home/", "[A-Za-z0-9]_private\\b", "[a-z]-private\\b", "concurrent", "\\b(free|pro|team|enterprise) plan\\b"), collapse = "|")
+  expect_identical(grep(words, txt, value = TRUE, ignore.case = TRUE), character())
+  cfg <- readLines(file.path(project_root, "config.R"), warn = FALSE)
+  runner <- grep("(^|  )sector_max_runner_jobs (<-|=) ", cfg, value = TRUE)
+  expect_length(runner, 1L)
+  expect_match(runner, "A round number unrelated to your limit, 10", fixed = TRUE) # the owner's words of 2026-12-25, in plans/0049
+  expect_true(any(grepl("A round number unrelated to your limit, 10", readLines(file.path(project_root, "plans", "0049-sector-scale.md"), warn = FALSE), fixed = TRUE)))
+  per_job <- grep("(^|  )sector_shards_per_job (<-|=) ", cfg, value = TRUE)
+  expect_length(per_job, 1L)
+  expect_no_match(per_job, "measured the start-up share", fixed = TRUE) # a reason the plan does not give
+  expect_match(per_job, "plans/0053", fixed = TRUE)
 })

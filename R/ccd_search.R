@@ -194,8 +194,9 @@ search_item_row <- function(item, cfg_search, shard, search_fn = search_one) {
 # hosted shards table, check the file's row and star counts, search every star, delete the
 # file. Returns list(stars = one row per star, summary = one row for the shard). The local
 # file is deleted whatever happens (on.exit), so disk use does not grow with the detector.
+# `keep_counts` (plan 0053; off by default) adds `counts` to the result: the rows each star holds in the file (tic_id, n).
 search_shard <- function(job, cfg_search, cfg_source, work_dir, search_fn = search_one,
-                         get_fn = ccd_search_get, sha_fn = file_sha256, now = Sys.time) {
+                         get_fn = ccd_search_get, sha_fn = file_sha256, now = Sys.time, keep_counts = FALSE) {
   dir.create(work_dir, showWarnings = FALSE, recursive = TRUE)
   local <- file.path(work_dir, paste0("search-", shard_name(job$shard), ".parquet"))
   unlink(local)
@@ -238,7 +239,11 @@ search_shard <- function(job, cfg_search, cfg_source, work_dir, search_fn = sear
     read_seconds = t_read, search_seconds = t_search, star_seconds = sum(stars$seconds),
     seconds = elapsed(t0), finished_utc = format(now(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   )
-  list(stars = stars, summary = summary)
+  out <- list(stars = stars, summary = summary)
+  if (isTRUE(keep_counts)) {
+    out$counts <- data.frame(tic_id = as.numeric(names(rows_of)), n = as.integer(lengths(rows_of)))
+  }
+  out
 }
 
 # Stack the branches' results.
