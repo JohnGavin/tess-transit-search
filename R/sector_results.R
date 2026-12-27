@@ -107,8 +107,10 @@ sector_results_outcome <- function(counts) {
 
 # Compare what a unit was assigned with what it stored. `assigned` is the star ids of the unit; `status`, `search` are the two tables;
 # `lc` is a data frame (tic_id, n) with the rows each star holds in the light-curve file (stars with rows only); `expect` is
-# list(n_stars, n_usable, n_searched) from the unit's compute line. An input that is NULL could not be read: the counts that need it are
-# NA (unknown), never 0. A search row whose status is "search_error" counts as recorded: how many are allowed is the 2 percent rule.
+# list(n_stars, n_usable, n_searched) from the unit's compute line, and for the fill also n_search_ok and n_search_error of the committed
+# job table: the ok and the error rows of the search file are each compared with their own count, since their sum can agree while a
+# search that was ok now fails. An input that is NULL could not be read: the counts that need it are NA (unknown), never 0. A search row
+# whose status is "search_error" counts as recorded: how many are allowed is the 2 percent rule.
 sector_results_compare <- function(assigned, status, search, lc, expect) {
   na <- NA_integer_
   assigned <- unique(assigned)
@@ -138,6 +140,11 @@ sector_results_compare <- function(assigned, status, search, lc, expect) {
     na
   } else {
     flags <- c(c_$n_assigned != expect$n_stars, c_$n_usable != expect$n_usable, c_$n_searched != expect$n_searched)
+    for (k in c("n_search_ok", "n_search_error")) {
+      if (is.null(expect[[k]])) next
+      have <- if (is.null(search)) na else cnt(sum(search$search_status == if (identical(k, "n_search_ok")) "ok" else "search_error", na.rm = TRUE))
+      flags <- c(flags, have != expect[[k]])
+    }
     if (any(flags, na.rm = TRUE)) cnt(sum(flags, na.rm = TRUE)) else if (anyNA(flags)) na else 0L
   }
   counts <- c_[SECTOR_RESULT_COUNTS]
@@ -250,10 +257,12 @@ sector_select_unit <- function(targets, label, shard_size, shard) {
 # ---- the fill of stage 1 -------------------------------------------------------------------------------------------------------------
 
 # The hosted source of each unit of the fill, from the committed job table: for each unit the accepted copy (the newest that passed its
-# read back), with the label it was uploaded under and its recorded sizes. `jobs` is the job list. Units with no accepted copy are left out.
+# read back), with the label it was uploaded under and its recorded sizes and the counts of its search, ok and error apart. `jobs` is the
+# job list. Units with no accepted copy are left out.
 sector_fill_sources <- function(committed, jobs) {
   empty <- data.frame(job = integer(), label = character(), camera = integer(), ccd = integer(), shard = integer(), n_stars = numeric(),
-                      n_usable = numeric(), n_rows = numeric(), n_searched = numeric(), stringsAsFactors = FALSE)
+                      n_usable = numeric(), n_rows = numeric(), n_searched = numeric(), n_search_ok = numeric(), n_search_error = numeric(),
+                      stringsAsFactors = FALSE)
   if (nrow(committed) == 0L) {
     return(empty)
   }
@@ -268,18 +277,19 @@ sector_fill_sources <- function(committed, jobs) {
   at <- match(paste(acc$label, acc$job), paste(committed$label, committed$job))
   data.frame(job = acc$job, label = acc$label, camera = acc$camera, ccd = acc$ccd, shard = acc$shard, n_stars = committed$n_stars[at],
              n_usable = committed$n_usable[at], n_rows = committed$rows_kept[at], n_searched = committed$n_search_ok[at] + committed$n_search_error[at],
-             stringsAsFactors = FALSE)
+             n_search_ok = committed$n_search_ok[at], n_search_error = committed$n_search_error[at], stringsAsFactors = FALSE)
 }
 
 # One unit of the fill: the stars of the unit's hosted cadences file get their status rows rebuilt from the file (source
 # "rebuilt_from_hosted"; the message, magnitude, camera and CCD are empty, since the file does not hold them) and the search rows are
-# read again from it; the other stars of the unit are fetched again (source "fetched"). `hosted` is list(bytes, sha256, n_rows, n_usable)
-# from the Hub's listing and the committed table. A size, SHA-256, row or star count that differs from it stops the unit before anything
+# read again from it; the other stars of the unit are fetched again (source "fetched"). `hosted` is list(bytes, sha256, n_rows, n_usable,
+# n_search_ok, n_search_error) from the Hub's listing and the committed table; the result carries `expect`, the committed counts the
+# unit's check compares with. A size, SHA-256, row or star count that differs from it stops the unit before anything
 # is staged. A star fetched again whose status is not "ok" makes the unit INDETERMINATE (nothing staged, run it again). A star fetched
 # again that now has rows is counted (n_refetch_usable): the check then reads FAIL, since its light curve is not stored.
 sector_fill_unit <- function(shard, tic_ids, hosted, fetch_fn, cfg_search, cfg_source, work_dir, search_fn = search_one,
                              get_fn = ccd_search_get, sha_fn = file_sha256) {
-  for (k in c("bytes", "sha256", "n_rows", "n_usable")) {
+  for (k in c("bytes", "sha256", "n_rows", "n_usable", "n_search_ok", "n_search_error")) {
     if (length(hosted[[k]]) != 1L || is.na(hosted[[k]])) {
       cli::cli_abort("The hosted record of shard {shard} has no {k} ({.field {k}} is not known), so the file cannot be matched to it.")
     }
@@ -301,13 +311,22 @@ sector_fill_unit <- function(shard, tic_ids, hosted, fetch_fn, cfg_search, cfg_s
     counts$n_refetch_failed <- as.integer(sum(man$status != "ok"))
     counts$n_refetch_usable <- as.integer(sum(man$status == "ok" & !is.na(man$rows_kept) & man$rows_kept > 0))
   }
+  expect <- list(n_stars = counts$n_stars, n_usable = counts$n_usable,
+                 n_searched = as.integer(hosted$n_search_ok + hosted$n_search_error), n_search_ok = as.integer(hosted$n_search_ok),
+                 n_search_error = as.integer(hosted$n_search_error))
   if (counts$n_refetch_failed > 0L) {
-    return(list(state = "indeterminate", status = NULL, search = NULL, counts = counts))
+    return(list(state = "indeterminate", status = NULL, search = NULL, counts = counts, expect = expect))
   }
   status <- if (is.null(man)) built else rbind(built, sector_status_table(man, shard, source = "fetched"))
   status <- status[order(status$tic_id), , drop = FALSE]
   rownames(status) <- NULL
-  list(state = "ok", status = status, search = got$stars, counts = counts)
+  list(state = "ok", status = status, search = got$stars, counts = counts, expect = expect)
+}
+
+# The tagged line of a unit of the fill: its state and the counts of the stars fetched again (how many, how many failed, how many now
+# have rows) and of the search, so the recorder reads them from the log and not from a print.
+sector_fill_line <- function(unit, res) {
+  sector_report_line(c(list(phase = "fill", job = as.integer(unit), state = res$state), res$counts))
 }
 
 # What a unit's check compares its stored files with, kept between the phases of a job (the compute phase writes it, the read back
@@ -320,6 +339,86 @@ sector_save_expect <- function(dirs, id, expect) {
 sector_load_expect <- function(dirs, id) {
   p <- sector_expect_path(dirs, id)
   if (!file.exists(p)) NULL else readRDS(p)
+}
+
+# A unit is ready to upload when its results were staged: the marker of a finished shard is written before the search runs, so a unit
+# that died during its search is "done" but has no status file and no expected counts.
+sector_unit_ready <- function(dirs, id) {
+  if (!shard_is_done(dirs, id) || !file.exists(sector_expect_path(dirs, id))) {
+    return(FALSE)
+  }
+  "status" %in% utils::read.csv(shard_marker_paths(dirs, id)$files, stringsAsFactors = FALSE)$layer
+}
+
+# The worse of two exit codes of a phase: 1 (failed) outranks 3 (could not decide), which outranks 0.
+sector_worse_exit <- function(a, b) if (a == 1L || b == 1L) 1L else max(a, b)
+
+# The upload of each unit of a runner job. A unit that is not ready is skipped with a line and counts as failed; an error in one unit's
+# upload is printed and counted, and the units after it still run. `prefix_of(row)` is the Hub folder of a unit, `upload_fn_of(prefix)`
+# its upload function, `say` prints a line. Returns the exit code of the phase.
+sector_upload_phase <- function(rows, dirs_of, prefix_of, upload_fn_of, list_fn, tries, wait_s, apply = TRUE,
+                                say = function(x) cat(x, "\n", sep = ""), rss_fn = pilot_peak_rss_bytes) {
+  worst <- 0L
+  for (i in seq_len(nrow(rows))) {
+    r <- rows[i, , drop = FALSE]
+    code <- tryCatch({
+      dirs <- dirs_of(r$job)
+      if (!sector_unit_ready(dirs, r$shard)) {
+        say(paste0("unit ", r$job, ": not finished, nothing to upload"))
+        1L
+      } else {
+        prefix <- prefix_of(r)
+        files <- utils::read.csv(shard_marker_paths(dirs, r$shard)$files, stringsAsFactors = FALSE)
+        out <- pilot_upload(dirs, r$shard, prefix, upload_fn_of(prefix), list_fn, tries = tries, wait_s = wait_s, apply = apply, rss_fn = rss_fn,
+                            readback_layer = sector_readback_layer(sector_load_expect(dirs, r$shard)$n_usable, files$layer))
+        say(sector_unit_line(r$job, c(out, list(layers = paste(files$layer, collapse = ",")))))
+        if (out$upload_status %in% "indeterminate") 3L else if (out$upload_status %in% c("uploaded", "already_on_hub", "dry_run")) 0L else 1L
+      }
+    }, error = function(e) {
+      say(paste0("unit ", r$job, ": the upload stopped: ", ccd_search_safe_message(gsub("\n", " ", conditionMessage(e)))))
+      1L
+    })
+    worst <- sector_worse_exit(worst, code)
+  }
+  worst
+}
+
+# The read back and the results check of each unit of a runner job, one after another; a unit that was not uploaded is skipped with a
+# line and counts as failed, and an error in one unit is printed and counted without stopping the others. `base_of(row)` is the Hub
+# folder of a unit, `readback_fn(base, row)` reads its hosted file back, `results_fn(row, layer, expect)` returns the check
+# (sector_unit_results()). Returns the exit code of the phase.
+sector_readback_phase <- function(rows, dirs_of, base_of, readback_fn, results_fn, say = function(x) cat(x, "\n", sep = ""),
+                                  rss_fn = pilot_peak_rss_bytes) {
+  worst <- 0L
+  for (i in seq_len(nrow(rows))) {
+    r <- rows[i, , drop = FALSE]
+    code <- tryCatch({
+      dirs <- dirs_of(r$job)
+      if (!shard_is_done(dirs, r$shard) || !shard_is_uploaded(dirs, r$shard)) {
+        say(paste0("unit ", r$job, ": not uploaded, nothing to read back"))
+        1L
+      } else {
+        files <- utils::read.csv(shard_marker_paths(dirs, r$shard)$files, stringsAsFactors = FALSE)
+        expect <- sector_load_expect(dirs, r$shard)
+        if (is.null(expect)) {
+          cli::cli_abort("Unit {r$job} has no saved expected counts: run the compute phase first.")
+        }
+        layer <- sector_readback_layer(expect$n_usable, files$layer)
+        out <- pilot_readback_phase(dirs, r$shard, readback_base = base_of(r), readback_fn = readback_fn, rss_fn = rss_fn, readback_layer = layer)
+        say(sector_unit_line(r$job, out))
+        first <- if (identical(out$readback_state, "PASS")) 0L else if (identical(out$readback_state, "INDETERMINATE")) 3L else 1L
+        res <- results_fn(r, layer, expect)
+        if (!is.na(res$detail)) say(paste0("results note: ", res$detail))
+        say(sector_results_line(r$job, res))
+        sector_worse_exit(first, sector_exit_code(res$outcome))
+      }
+    }, error = function(e) {
+      say(paste0("unit ", r$job, ": the read back stopped: ", ccd_search_safe_message(gsub("\n", " ", conditionMessage(e)))))
+      1L
+    })
+    worst <- sector_worse_exit(worst, code)
+  }
+  worst
 }
 
 # A reader of the hosted files of one unit for sector_unit_results(): downloads the file of `layer` under `base` (hf://datasets/...),

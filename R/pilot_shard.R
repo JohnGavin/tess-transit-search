@@ -128,6 +128,8 @@ utc_stamp <- function(now = Sys.time) format(now(), "%Y-%m-%dT%H:%M:%SZ", tz = "
 # `source_opts` is list(source_tries, source_wait_s, source_timeout_s): the search reads the shard's own staged
 # cadences file (a local base), through search_shard() unchanged, and checks its size and SHA-256 as it does for a
 # hosted file.
+# `search_rows` (plan 0053, off by default: nothing changes for the pilot) puts the searched stars on the result as the attribute
+# "search_stars", for the search file; the printed fields are the same either way.
 pilot_compute <- function(job, fetch_fn, positions, dirs, row_group, star_columns, cfg_search, source_opts,
                           search_fn = search_one, setup_seconds = NA_real_, setup_rss_bytes = NA_real_, now = Sys.time,
                           rss_fn = pilot_peak_rss_bytes, search_rows = FALSE) {
@@ -197,8 +199,6 @@ pilot_local_row <- function(path, file) {
 
 # The local row of a shard's cadences file is taken BEFORE the upload (which deletes the staged files once the Hub's
 # listing confirms them) and kept in the state folder for the read back phase, a separate step of the same job.
-# `search_rows` (plan 0053, off by default: nothing changes for the pilot) puts the searched stars on the result as the attribute
-# "search_stars", for the search file; the printed fields are the same either way.
 pilot_local_row_path <- function(dirs, id) file.path(dirs$state, paste0(shard_name(id), "-readback-row.json"))
 
 pilot_save_local_row <- function(dirs, id, row) {

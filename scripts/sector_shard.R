@@ -67,6 +67,8 @@ fill <- identical(stage, SECTOR_FILL_STAGE)
 stored <- sector_upload_layers(stage, stages, SECTOR_FILL_STAGE, CONFIG_SECTOR$sector_stored_layers)
 rows <- jobs[match(units, jobs$job), , drop = FALSE]
 prefix_of <- function(r) paste0(sector_stage_prefix(CONFIG_SECTOR$sector_prefix_root, cfg$sector, label), "/", sprintf("cam%d-ccd%d", r$camera, r$ccd))
+# the committed job table of stage 1: the fill reads the hosted copies and the search counts of each unit from it
+committed_jobs <- sector_record_paths(stages[1L], "plans", stages)[["jobs"]]
 targets_file <- file.path(cfg$data_dir, "sector_targets.csv")
 start_file <- file.path(cfg$data_dir, "sector_batch_start.txt")
 safe <- function(e) ccd_search_safe_message(gsub("\n", " ", conditionMessage(e)))
@@ -104,26 +106,25 @@ if (phase == "unit") {
     s_source <- stage_cfg(cfg, CONFIG_STAGES_PILOT$source)
     cat("unit", units, "detector", r$detector, "shard", r$shard, ":", length(picked$job$tic_ids), "stars\n")
     if (fill) {
-      committed <- utils::read.csv(file.path("plans", "sector_one_detector_jobs.csv"), stringsAsFactors = FALSE)
-      src <- sector_fill_sources(committed, jobs)
+      src <- sector_fill_sources(utils::read.csv(committed_jobs, stringsAsFactors = FALSE), jobs)
       src <- src[src$job == units, , drop = FALSE]
       if (nrow(src) != 1L) cli::cli_abort("The unit {units} has no accepted hosted copy in the committed table.")
       from <- paste0(sector_stage_prefix(CONFIG_SECTOR$sector_prefix_root, cfg$sector, src$label), "/", sprintf("cam%d-ccd%d", r$camera, r$ccd))
       listing <- hf_tree_listing(repo, paste0(from, "/cadences"))
       hit <- listing[listing$path == paste0(from, "/", shard_file_path("cadences", r$shard)), , drop = FALSE]
       if (nrow(hit) != 1L) cli::cli_abort("The Hub does not list the cadences file of unit {units} once.")
-      hosted <- list(bytes = hit$size, sha256 = hit$sha256, n_rows = src$n_rows, n_usable = src$n_usable)
+      hosted <- list(bytes = hit$size, sha256 = hit$sha256, n_rows = src$n_rows, n_usable = src$n_usable, n_search_ok = src$n_search_ok,
+                     n_search_error = src$n_search_error)
       res <- sector_fill_unit(r$shard, picked$job$tic_ids, hosted, function(tic) fetch_reduce_sector(tic, s_fetch$sector, s_fetch),
                               stage_cfg(cfg, CONFIG_STAGES_PILOT$search), c(list(base = paste0("hf://datasets/", repo, "/", from)), s_source),
                               file.path(dirs$work, "search"))
-      cat("fill", jsonlite::toJSON(res$counts, auto_unbox = TRUE), "\n")
+      cat(sector_fill_line(units, res), "\n", sep = "")
       if (!identical(res$state, "ok")) {
         cat("the unit is INDETERMINATE: a star fetched again did not come back ok; nothing is staged, run it again\n")
         quit(save = "no", status = 3L)
       }
       sector_results_stage(dirs, r$shard, res$status, res$search, character(), s_shard$hf_row_group)
-      sector_save_expect(dirs, r$shard, list(n_stars = res$counts$n_stars, n_usable = res$counts$n_usable,
-                                             n_searched = res$counts$n_search_ok + res$counts$n_search_error))
+      sector_save_expect(dirs, r$shard, res$expect)
       quit(save = "no", status = 0L)
     }
     out <- pilot_compute(picked$job, function(tic) fetch_reduce_sector(tic, s_fetch$sector, s_fetch), picked$positions, dirs,
@@ -166,25 +167,9 @@ if (phase == "compute") {
 if (phase == "upload") {
   status <- tryCatch({
     script <- file.path(root, "scripts", "upload_hf.sh")
-    worst <- 0L
-    for (i in seq_len(nrow(rows))) {
-      r <- rows[i, , drop = FALSE]
-      dirs <- sector_unit_dirs(cfg$data_dir, r$job)
-      if (!shard_is_done(dirs, r$shard)) {
-        cat("unit ", r$job, ": not finished, nothing to upload\n", sep = "")
-        next
-      }
-      prefix <- prefix_of(r)
-      files <- utils::read.csv(shard_marker_paths(dirs, r$shard)$files, stringsAsFactors = FALSE)
-      upload_fn <- pilot_make_upload_fn(script, repo, prefix, cfg$pilot_hf_nix, apply = !dry)
-      list_fn <- function(path) hf_tree_listing(repo, path)
-      out <- pilot_upload(dirs, r$shard, prefix, upload_fn, list_fn, tries = cfg$pilot_upload_tries, wait_s = cfg$pilot_upload_wait_s, apply = !dry,
-                          readback_layer = sector_readback_layer(sector_load_expect(dirs, r$shard)$n_usable, files$layer))
-      cat(sector_unit_line(r$job, c(out, list(layers = paste(files$layer, collapse = ",")))), "\n", sep = "")
-      code <- if (out$upload_status %in% c("indeterminate")) 3L else if (out$upload_status %in% c("uploaded", "already_on_hub", "dry_run")) 0L else 1L
-      worst <- if (worst == 1L || code == 1L) 1L else max(worst, code)
-    }
-    worst
+    sector_upload_phase(rows, function(u) sector_unit_dirs(cfg$data_dir, u), prefix_of,
+                        function(prefix) pilot_make_upload_fn(script, repo, prefix, cfg$pilot_hf_nix, apply = !dry),
+                        function(path) hf_tree_listing(repo, path), tries = cfg$pilot_upload_tries, wait_s = cfg$pilot_upload_wait_s, apply = !dry)
   }, error = function(e) {
     cat("upload phase failed: ", safe(e), "\n", sep = "")
     1L
@@ -194,39 +179,21 @@ if (phase == "upload") {
 
 # phase == "readback": no token; the hosted files are read anonymously
 status <- tryCatch({
-  worst <- 0L
-  worse <- function(code) if (worst == 1L || code == 1L) 1L else max(worst, code)
   targets <- sector_read_targets(targets_file)
-  for (i in seq_len(nrow(rows))) {
-    r <- rows[i, , drop = FALSE]
-    dirs <- sector_unit_dirs(cfg$data_dir, r$job)
-    if (!shard_is_done(dirs, r$shard) || !file.exists(shard_marker_paths(dirs, r$shard)$uploaded)) {
-      cat("unit ", r$job, ": not uploaded, nothing to read back\n", sep = "")
-      next
-    }
-    base <- paste0("hf://datasets/", repo, "/", prefix_of(r))
-    files <- utils::read.csv(shard_marker_paths(dirs, r$shard)$files, stringsAsFactors = FALSE)
-    expect <- sector_load_expect(dirs, r$shard)
-    layer <- sector_readback_layer(expect$n_usable, files$layer)
-    out <- pilot_readback_phase(dirs, r$shard, readback_base = base, readback_layer = layer)
-    cat(sector_unit_line(r$job, out), "\n", sep = "")
-    worst <- worse(if (identical(out$readback_state, "PASS")) 0L else if (identical(out$readback_state, "INDETERMINATE")) 3L else 1L)
+  committed <- if (fill) sector_fill_sources(utils::read.csv(committed_jobs, stringsAsFactors = FALSE), jobs)
+  base_of <- function(r) paste0("hf://datasets/", repo, "/", prefix_of(r))
+  results_fn <- function(r, layer, expect) {
     picked <- sector_select_unit(targets, r$detector, CONFIG_CCD_FULL$shard_size, r$shard)
-    lc_layer <- if (fill) "cadences" else layer
-    light_base <- base
+    light_base <- base_of(r)
     if (fill) {
-      src <- sector_fill_sources(utils::read.csv(file.path("plans", "sector_one_detector_jobs.csv"), stringsAsFactors = FALSE), jobs)
-      src <- src[src$job == r$job, , drop = FALSE]
+      src <- committed[committed$job == r$job, , drop = FALSE]
       light_base <- paste0("hf://datasets/", repo, "/", sector_stage_prefix(CONFIG_SECTOR$sector_prefix_root, cfg$sector, src$label), "/",
                            sprintf("cam%d-ccd%d", r$camera, r$ccd))
     }
-    res <- sector_unit_results(picked$job$tic_ids, sector_hub_reader(base, r$shard, stage_cfg(cfg, CONFIG_STAGES_PILOT$source), light_base = light_base),
-                               lc_layer, expect$n_usable, expect)
-    if (!is.na(res$detail)) cat("results note: ", res$detail, "\n", sep = "")
-    cat(sector_results_line(r$job, res), "\n", sep = "")
-    worst <- worse(sector_exit_code(res$outcome))
+    sector_unit_results(picked$job$tic_ids, sector_hub_reader(base_of(r), r$shard, stage_cfg(cfg, CONFIG_STAGES_PILOT$source), light_base = light_base),
+                        if (fill) "cadences" else layer, expect$n_usable, expect)
   }
-  worst
+  sector_readback_phase(rows, function(u) sector_unit_dirs(cfg$data_dir, u), base_of, pilot_readback, results_fn)
 }, error = function(e) {
   cat("readback phase failed: ", safe(e), "\n", sep = "")
   1L
