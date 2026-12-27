@@ -333,6 +333,17 @@ test_that("search accounting (the rest-of-sector gate): usable stars equal searc
   expect_identical(outcome(sector_search_accounting(tab(3L, n_usable = c(201L, 200L, 200L)), 4L)), "FAIL") # FAIL outranks the missing job
 })
 
+test_that("search accounting of a table with the results counts: usable stars equal the search rows, so a too_few_points star is no mismatch; a missing search row is still FAIL", {
+  r <- function(n_searched, ...) tab(results_n_searched = n_searched, ...)
+  # 3 of 200 usable stars are too_few_points: they have a search row but are in neither the ok nor the error count
+  few <- r(rep(200L, 4L), n_search_ok = rep(195L, 4L), n_search_error = rep(2L, 4L))
+  expect_identical(outcome(sector_search_accounting(few, 4L)), "PASS")
+  expect_identical(outcome(sector_search_accounting(r(c(199L, 200L, 200L, 200L)), 4L)), "FAIL") # a usable star with no search row
+  expect_identical(outcome(sector_search_accounting(r(c(201L, 200L, 200L, 200L)), 4L)), "FAIL") # a search row of no usable star
+  expect_identical(outcome(sector_search_accounting(r(c(NA, 200L, 200L, 200L)), 4L)), "INDETERMINATE")
+  expect_identical(outcome(sector_search_accounting(tab(3L, results_n_searched = c(199L, 200L, 200L)), 4L)), "FAIL") # FAIL outranks the missing job
+})
+
 # ---- the chunk reading -----------------------------------------------------------------------------------------------------------------
 reading <- function(d = tab(), jobs = 1:4, cfg = vc()) sector_chunk_reading(d, jobs, BASE, cfg)
 test_that("the chunk reading is the one-detector gate rules on the chunk's jobs, named part by part, with FAIL outranking INDETERMINATE", {
