@@ -521,9 +521,14 @@ test_that("no sector test starts a guarded script outside the one safe helper, a
   }))
   expect_identical(grep("run_script\\(\\s*\"(sector_(shard|preflight)|upload_sector_card)", body, value = TRUE), character()) # not through the plain helper
   r_word <- paste0("Rsc", "ript") # spelt in two parts so this test does not match itself
-  launches <- grep(r_word, body, value = TRUE)
+  # test-sector-time.R is the one other file that starts R: it runs only the offline scripts/sector_time_estimate.R, never a guarded script
+  time_lines <- startsWith(body, "test-sector-time.R: ")
+  expect_length(grep(paste0("system2\\(.*", r_word), body[time_lines], value = TRUE), 1L)
+  expect_identical(grep("sector_(shard|preflight)|upload_sector_card", body[time_lines], value = TRUE), character())
+  others <- body[!time_lines]
+  launches <- grep(r_word, others, value = TRUE)
   expect_true(all(startsWith(launches, "test-sector-workflow.R: ")), info = paste(launches, collapse = "\n")) # no other test file starts R
-  expect_length(grep(paste0("system2\\(.*", r_word), body, value = TRUE), 2L) # run_script and run_refusing_script, nothing else
+  expect_length(grep(paste0("system2\\(.*", r_word), others, value = TRUE), 2L) # run_script and run_refusing_script, nothing else
   expect_identical(grep(paste0("process", "x::|call", "r::|\\bsystem\\(|fut", "ure::"), body, value = TRUE), character()) # no other way to start a child
   src <- paste(readLines(file.path(project_root, "tests", "testthat", "test-sector-workflow.R"), warn = FALSE), collapse = "\n")
   expect_identical(lengths(regmatches(src, gregexpr(paste0("timeout = SECTOR_TEST_", "TIMEOUT_S"), src, fixed = TRUE))), 2L) # one per child-process call
