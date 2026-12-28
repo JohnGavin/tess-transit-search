@@ -37,7 +37,7 @@ The recorded stage 1 gate stays FAIL. This table stands beside it.
 
 **What was not expected.** The run took 3.6 hours, not about 3. GitHub's machines differ in speed, and a job of several units stays on one machine. Search time per unit, median within a job: 575 to 591 s in four jobs, 703 to 747 s in three, 1,107 to 1,123 s in the other three.
 
-The table below ("Where the numbers come from") joined consecutive units of stage 1, which had run on different machines, so slow and fast ones averaged out. That hid the slow case. The first run of stage 1 shows the same three speeds. With its full shards sorted by search time (under 700 s, 700 to 1,000 s, over 1,000 s):
+The table below ("Where the numbers come from") joined consecutive units of stage 1, which had run on different machines, so slow and fast ones averaged out. That hid the slow case. The first run of stage 1 shows the same three speeds. With its full shards sorted by search time (under 700 s, 700 to 1,000 s, over 1,000 s; [`sector_machine_speeds.csv`](sector_machine_speeds.csv)):
 
 | Machine | Shards | One unit, without setup | A job of 10 units | A job of 8 units |
 |---|---|---|---|---|
@@ -46,14 +46,14 @@ The table below ("Where the numbers come from") joined consecutive units of stag
 | slow | 26 | 1,703 s | 4.8 h | 3.8 h |
 
 - **Ten units do not fit on a slow machine.** No unit starts after 4 hours, so a slow job leaves its tenth unit for another start. The 4 hours limit when the last unit may start, not when the job ends; the hard limit is the 300 minutes of the job. Eight units fit.
-- **A start ends with its slowest job,** and most starts of 10 jobs hold a slow one. A simulation that draws each job's speed from the stage 1 shards gives, for stages 2 and 3 together:
+- **A start ends with its slowest job,** and most starts of 10 jobs hold a slow one. A simulation that draws each job's speed from the stage 1 shards gives the hours below for stages 2 and 3 together. They are the median of 1,500 draws, with the 5 % to 95 % range in brackets:
 
 | Units per job | 10 jobs at a time | 14 jobs at a time |
 |---|---|---|
-| 8 | 120 h, 31 starts | 87 h, 22 starts |
-| 10 | 112 h, 27 starts, with units left over and run again | 83 h, 20 starts |
+| 8 | 120 h (117 to 122), 31 starts | 87 h (85 to 89), 22 starts |
+| 10 | 112 h (110 to 114), 27 starts, with units left over and run again | 83 h (81 to 85), 20 starts |
 
-The simulation assumes that machines are drawn at random in the proportions of stage 1, and that a job keeps one speed. It leaves out pauses between starts and any failed unit.
+The script is [`scripts/sector_time_estimate.R`](../scripts/sector_time_estimate.R); it writes [`sector_time_estimate.csv`](sector_time_estimate.csv), and `--check` recomputes it. The simulation assumes that machines are drawn at random in the proportions of stage 1, and that a job keeps one speed. It leaves out pauses between starts and any failed unit, so the real spread is wider than the ranges. The proposed 130 hours leaves about 10 for them.
 
 **Item 1 as worded reads lower than the real time,** because it uses the median job: 33 starts of 2.9 h are about 95 hours at 8 units. The wording stays; the hours that starts really took will be reported beside it.
 
