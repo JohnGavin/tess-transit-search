@@ -1,0 +1,158 @@
+# Plan 0054: the check that ends stage 2 (GitHub #85)
+
+- **What:** the code that decides whether stage 2 of the [whole-sector run](0049-sector-scale.md) passed. It adds two readings that no code makes yet: the total time, and how fast one star can be found.
+- **Why now:** the check must exist, and its rules must be fixed, before stage 2 runs.
+- **Problem found:** the speed rule reads a "per-star file". Since [plan 0053](0053-sector-results-fewer-jobs.md) that file is no longer stored for stages 2 and 3.
+- **Answer:** read the star from its batch's file of 10-minute averages, downloaded whole. A trial on stage 1's files took about 0.4 seconds, without the download of the table that names the file. The limit for both together is 2 seconds. No extra star data is stored.
+- **What gets uploaded:** one small table that says which file holds each star, and a made-up table of full size for a speed test. No star data changes.
+- **You decide:** a go-ahead for the rehearsal (step 2), because it adds small files to the public dataset. Stage 2 still waits for its own go-ahead and the time limit.
+
+| Step | What happens | Needs from the owner |
+|---|---|---|
+| 1. Build | code and tests, no run | nothing |
+| 2. Rehearse on stage 1 | build the table for stage 1's stars, upload it, and time it from the laptop in about a minute. This finds faults before stage 2 depends on it | a written go-ahead |
+| 3. After stage 2 | the same for all of camera 3, then the verdict | covered by the go-ahead for stage 2 |
+
+Written before any code for it exists, and corrected after one review (last fold). Rules are not edited after a run; results go in a separate section.
+
+<details>
+<summary>Terms used</summary>
+
+- **Unit:** a batch of 250 stars, numbered 1 to 2,523 in the job list. **Shard:** the same batch, numbered within its detector.
+- **Star index:** a table with one row per star that says which file holds it.
+- **Gate:** the check that ends a stage. **Items 1, 3 and 4:** the numbered rules of plan 0049.
+- **Runner job:** one GitHub machine working through several units. **Start:** one start of the GitHub workflow. **Chunk:** the units one start covers.
+- **Round (time):** the runner jobs of a start that run side by side. **Dispatch cap:** the most jobs one start may run at once, 10.
+- **Held number:** the number of jobs the account can spare. It is kept out of this repository.
+- **W:** the owner's limit on total running time (`CONFIG_SECTOR$sector_wall_budget_hours`).
+- **Hub:** Hugging Face, where the files are stored.
+- **Accepted copy:** the newest upload of a unit that passed its checks. Any other upload of it is an **orphan**.
+
+</details>
+
+<details>
+<summary>The trial that settled how a star is read (2026-12-28)</summary>
+
+Five rounds from one laptop, one star of unit 50 of stage 1, no login. The file of 10-minute averages is 11,069,977 bytes. It was a scratch trial, not a gate reading.
+
+| Way of reading | First round | Later rounds |
+|---|---|---|
+| DuckDB, filter on the star inside the hosted file | 2.75 s | 2.11 to 2.16 s |
+| download the whole file, then filter | 0.39 s | 0.37 to 0.40 s |
+| one byte-range request on the per-star file (stage 1 only) | 0.42 s | 0.15 to 0.18 s |
+
+These times leave out the download of the star index. The file had been downloaded once just before the rounds, so it may have come from a nearby cache.
+
+A per-star file made of the 10-minute averages would be 10.1 MB per unit, about 24 GB for the sector. The whole-file read makes it unnecessary.
+
+</details>
+
+<details>
+<summary>Speed: the star index and its readings (item 3)</summary>
+
+**The index.** Columns: `tic_id`, `detector` (the predicted one, the folder), `shard`, `label` (the run label of the accepted copy of the light curves; a stage 1 star's status file has another label, which is used only in the build), `n_rows` (rows kept; 0 for a star with no usable data), `header_detector` (from the star's own file; empty where stage 1's fill did not have it). This replaces the byte offsets of plan 0049 item 3, which pointed into the per-star file.
+
+**How it is built.** By code, from the committed job tables (which copy of each unit is accepted, for the light curves and, for stage 1, separately for the status files) and the hosted status files. Each star of the units in scope must appear exactly once; the star count of each unit must equal the job table. Otherwise the build stops, and the reading is INDETERMINATE.
+
+**What is uploaded,** under a new label per run, by a new choice of the workflow (`star_index`):
+
+- the index of the stars run so far, one for all detectors and one per detector;
+- once only, under a label of its own, the **size test**: an index of 628,730 made-up rows with the same columns, row counts per detector from `ccd_slice_selection.csv`. It is plainly marked as made up in its file name (`synthetic_star_index.parquet`), and its bytes are listed as an orphan, as plan 0049 says.
+
+All these bytes count as stored in item 4. The token is in the upload step only, as in the other jobs.
+
+**The two readings.** Each one is timed from the start of the index download to the star's rows in memory:
+
+1. download the index, find the star, download its 10-minute file, keep the star's rows (the reading of the real index);
+2. the size test: download the made-up index and find one of its rows (a made-up star drawn by the seed). That row cannot name a real file, so the reader then downloads a real 10-minute file, of a star not used in reading 1.
+
+- Five rounds each, in a new R process per round. The ten rounds use ten **different** stars in ten different units, chosen by a fixed seed among stars with usable rows. So no light-curve file is read twice. The index itself is the same file in each round and may come from a cache after the first; all five times are recorded.
+- The number of points in the star's rows (the sum of `n_points`) must equal `n_rows` of that star in the **real** index, in both readings. A mismatch is a failed read.
+- **PASS: all five rounds are under 2 s.** FAIL: any round took 2 s or more, or any read failed while the Hub answered. INDETERMINATE, if there is no FAIL: the index was not built, or any round met a Hub that could not be reached or that answered HTTP 429 (too many requests). `sector_index_reading()` gets a state for 429. This is plan 0049's rule for one read, applied to each of five.
+- **Where it is timed:** on the owner's laptop, like the readings the 2-second target came from. It takes about a minute.
+
+**Structure checks,** from the public file listing: every path inside the sector's folder, no path twice, exactly one accepted copy per unit, no folder with 10,000 entries or more. The function exists (`sector_structural_checks()`); the listing is new.
+
+**Outcome at this gate:** as plan 0049 says. A FAIL fails the gate. If all pass, item 3 reads PARTIAL, because the index covers camera 3 only: it neither passes nor blocks.
+
+</details>
+
+<details>
+<summary>Time: item 1</summary>
+
+The rule was fixed in plan 0053, "Item 1": the number of starts of all three stages, times the rounds in each, times the median runner job of stage 2 plus its start-up, compared with W.
+
+- The jobs that run at once are the smaller of the dispatch cap and the held number of plan 0049. The held number is read from the untracked inputs file, as today. The public table says only at most W, above W, or not decided.
+- The median is over the runner jobs of all chunks of stage 2 together, counting only first runs of a full job (`sector_shards_per_job` units). Re-runs and a short last job are left out, because they would pull the median down. The seconds of a unit that was re-run still count in its first job. If a full job's seconds are not known, the reading is INDETERMINATE.
+- If the held number cannot be read, the reading is INDETERMINATE.
+- **Reported beside it, not judged:** the hours the starts of stage 2 really took (first job start to last job end, summed over the starts), and the same per unit times the units of all stages. Plan 0053's results show that the median hides slow machines, so this figure will be higher.
+
+</details>
+
+<details>
+<summary>The verdict, and how it is recorded</summary>
+
+- `scripts/record_sector_gate.R` gets a closing mode for the stage. It reads the committed tables of every chunk of stage 2, never the logs again.
+- It judges: every chunk's own reading; every unit of the stage accepted; the size rule over everything stored; item 1; item 3.
+- A chunk is recorded only after its re-runs are done, because a recorded table is never overwritten.
+- FAIL outranks INDETERMINATE. A chunk that was not recorded makes the gate INDETERMINATE.
+- A chunk's FAIL stays a FAIL at the gate. It is not cured by averaging over chunks.
+- It writes its own table; the chunk tables are not rewritten. `--check` recomputes it from the committed tables. Two things cannot be recomputed from those: the read times, which are measurements, and item 1's outcome, which needs the held number. Both are kept in a table of their own, item 1 as its three-word outcome only, and `--check` reads them from there. Where the held number can be read, `--check` also recomputes item 1 and compares.
+
+</details>
+
+<details>
+<summary>What is built, and the tests that must be able to fail</summary>
+
+One pull request. Tests first, seen failing, on made-up data.
+
+1. The index: build, checks and the made-up one (new file `R/sector_index.R`).
+2. The reader and its timing script.
+3. The workflow choice `star_index`: build, upload, read back. No light curves are fetched.
+4. Item 1 by starts and rounds; the closing mode of the recorder.
+
+Tests:
+
+- a star twice, a star missing, a unit with two accepted copies, a unit whose star count differs from the job table: the build stops;
+- a re-run unit: the index names the newer label;
+- a star with no usable rows: in the index with 0 rows, never chosen for timing;
+- a reader that returns one row too few: a failed read, FAIL; a Hub that does not answer, or answers 429, in one round of five: INDETERMINATE; one round of exactly 2 s: FAIL, even beside an unreachable one;
+- the made-up index has 628,730 rows, the right count per detector, and a name that says it is made up;
+- item 1 on hand-computed starts and rounds, with a re-run and a short last job that must not change the median, with the cap below and above the held number; the public table never holds the held number or the hours derived from it;
+- a gate with one chunk missing, one chunk FAIL, or one unit not accepted;
+- `--check` gives the same answer with and without the inputs file;
+- the token is in the upload step only; the guard refuses a used label.
+
+</details>
+
+<details>
+<summary>Risks, and what this plan does not claim</summary>
+
+- **The size test is an estimate.** Made-up values compress differently from real ones. The real index of the whole sector is read at the end of stage 3.
+- **A laptop's network varies.** Five rounds and the median reduce that; they do not remove it. A FAIL is recorded as it is, not repeated until it passes. A new reading needs a reason written down first.
+- **A reader now downloads about 11 MB for one star,** and gets 10-minute averages. The original time step comes from the archive, as plan 0053 says.
+- **The outcome of item 1 can say a little about the held number.** The cap, W and the job times are public. An "above W" where the public figures alone give "at most W" would show that the held number is below the cap. It would not give the account's limit. Plan 0049 allows the outcome to be published.
+- The rehearsal on stage 1 is not a gate reading and does not change stage 1's recorded FAIL.
+
+</details>
+
+<details>
+<summary>The review of this plan (2026-12-28)</summary>
+
+One review before any code: two findings that had to be fixed and nine minor ones. All 11 were taken into the text above.
+
+| Finding | What changed |
+|---|---|
+| F1 the median of five was looser than plan 0049 | every round must be under 2 s; HTTP 429 and partly unreachable readings have a stated outcome |
+| F2 `--check` could not recompute item 1 without an untracked file | its public outcome is kept in a committed table |
+| F3 the size test re-read the same file | ten different stars and files; the looked-up row and the count are named |
+| F4 the made-up index was uploaded on every run | once, under its own label |
+| F5 the median job was not defined | full first runs only, over all chunks |
+| F6 two labels for a stage 1 star | the light curve's label is kept |
+| F7 the 0.4 s left out the index | said in the summary |
+| F8 late re-runs could not be recorded | a chunk is recorded after its re-runs |
+| F9 what item 1's outcome reveals | added to the risks |
+| F10 readability | the owner's column, the laptop and five terms added |
+| F11 readings on the GitHub machine | cut |
+
+</details>
