@@ -1086,11 +1086,12 @@ rec_fill_res <- function(state = "ok", failed = 0L) {
                                     n_refetch_failed = failed))
 }
 # the lines of one unit; `mode` "stage" prints a compute line (a stage), "fill" prints the fill line instead (the fill of stage 1)
-rec_unit_lines <- function(unit, shard, mode = "stage", res = rec_res(), fill = NULL, upload_bytes = 1e6, layers = rec_cur_text(), when = "2026-12-30") {
+rec_unit_lines <- function(unit, shard, mode = "stage", res = rec_res(), fill = NULL, upload_bytes = 1e6, layers = rec_cur_text(), when = "2026-12-30",
+                           n_stars = 250L, n_usable = 200L) {
   t <- "2026-12-30T10:00:00.1234567Z "
-  comp <- list(phase = "compute", shard = shard, n_stars = 250L, n_ok = 250L, n_usable = 200L, rows_kept = 1e6, bytes = 4e6,
+  comp <- list(phase = "compute", shard = shard, n_stars = n_stars, n_ok = n_stars, n_usable = n_usable, rows_kept = 1e6, bytes = 4e6,
                fetch_seconds = rec_baseline()$fetch_seconds * 0.5, write_seconds = 0, download_seconds = 10, manifest_seconds = 10, search_seconds = 600,
-               n_search_ok = 200L, n_search_error = 0L, n_download_failed = 0L, n_failed_429 = 0L, setup_seconds = 0, setup_rss_bytes = 3e8,
+               n_search_ok = n_usable, n_search_error = 0L, n_download_failed = 0L, n_failed_429 = 0L, setup_seconds = 0, setup_rss_bytes = 3e8,
                peak_rss_bytes = 9e8, started_utc = paste0(when, "T10:00:00Z"), finished_utc = paste0(when, "T10:20:00Z"))
   up <- list(phase = "upload", shard = shard, upload_status = "uploaded", upload_attempts = 1L, upload_seconds = 30, verify_seconds = 1, n_files = 4L,
              n_429_hf = 0L, peak_rss_bytes = 5e8, finished_utc = paste0(when, "T10:21:00Z"), bytes = upload_bytes)
@@ -1100,8 +1101,8 @@ rec_unit_lines <- function(unit, shard, mode = "stage", res = rec_res(), fill = 
               if (identical(mode, "stage")) sector_report_line(c(list(phase = "http", job = unit), as.list(sector_http_classes(NULL)))),
               if (!stopped) c(sector_unit_line(unit, c(up, list(layers = layers))), sector_unit_line(unit, rb), sector_results_line(unit, res))))
 }
-rec_batch_lines <- function(batch, units, mode = "stage", skip = integer(), each = function(u) list(), setup_seconds = 80, when = "2026-12-30") {
-  jl <- rec_chunk_list()
+rec_batch_lines <- function(batch, units, mode = "stage", skip = integer(), each = function(u) list(), setup_seconds = 80, when = "2026-12-30",
+                            jl = rec_chunk_list()) {
   c(paste0("2026-12-30T10:00:00.1234567Z ", sector_setup_line(batch, units, setup_seconds)),
     unlist(lapply(units, function(u) {
       if (u %in% skip) character() else do.call(rec_unit_lines, c(list(u, jl$shard[jl$job == u], mode = mode, when = when), each(u)))
@@ -1947,4 +1948,405 @@ test_that("the size rule at the closing counts everything stored, over the whole
   expect_identical(small$outcome, "FAIL")
   # an earlier chunk's table that nobody wrote is not a smaller store, it is not decided (the size part names it)
   expect_equal(as.numeric(cl_value(small$table, "stored_bytes")), sum(rec_stage1_table()$bytes) + 436 * 1e6)
+})
+
+# ---- plan 0054 review round: the readings table the closing reads, the exit codes, the size rule ----------------------------------------------
+test_that("a readings table that is there but unusable counts as absent: nothing is written (exit 3), and a later close with a good file succeeds", {
+  out <- cl_copy()
+  p <- cl_paths(out)[["readings"]]
+  cfg <- list(sector_wall_budget_hours = cl_wall(out, 27))
+  good <- rd_table()
+  with_col <- function(f) {
+    x <- good
+    f(x)
+  }
+  unusable <- list(
+    "an empty file" = function() file.create(p),
+    "a column missing" = function() cl_write_readings(out, good[, setdiff(names(good), "n_expected")]),
+    "text where a time is" = function() cl_write_readings(out, with_col(function(x) {
+      x$seconds <- as.character(x$seconds)
+      x$seconds[1L] <- "fast"
+      x
+    })),
+    "a round missing" = function() cl_write_readings(out, good[-2L, ]),
+    "a state that is not one of the five" = function() cl_write_readings(out, with_col(function(x) {
+      x$state[1L] <- "whatever"
+      x
+    })),
+    "a time on a round that was not read" = function() cl_write_readings(out, with_col(function(x) {
+      x$state[2L] <- "hub_429"
+      x
+    })),
+    "a read round with no unit" = function() cl_write_readings(out, with_col(function(x) {
+      x$unit[3L] <- NA_integer_
+      x
+    })))
+  for (nm in names(unusable)) {
+    unusable[[nm]]()
+    expect_true(file.exists(p), info = nm)
+    r <- cl_close(out, cfg = cfg)
+    expect_identical(r$exit, 3L, info = nm)
+    expect_identical(r$outcome, "INDETERMINATE", info = nm)
+    expect_identical(r$table$reason_class[r$table$part == "item3_partial_reading"], "readings_unreadable", info = nm)
+    expect_false(any(file.exists(cl_paths(out)[c("gate", "item1")])), info = nm) # nothing was recorded: it could not be written again
+    expect_match(r$message, "readings", fixed = TRUE, info = nm)
+    expect_identical(cl_close(out, extra = "--dry-run", cfg = cfg)$exit, 3L, info = nm)
+  }
+  cl_write_readings(out) # the good file, over the bad one
+  ok <- cl_close(out, cfg = cfg)
+  expect_identical(ok$exit, 0L, info = paste(ok$outcome, ok$reason_class, ok$message))
+  expect_true(all(file.exists(cl_paths(out)[c("gate", "item1")])))
+  expect_identical(cl_judged(ok$table, "item3_partial_reading"), "PASS")
+})
+
+test_that("a measurement that was made and not decided (the Hub unreachable, HTTP 429) is a real result: recorded, exit 3, not an absent input", {
+  cfg <- list(sector_wall_budget_hours = 1e6)
+  for (st in c("hub_unreachable", "hub_429")) {
+    out <- cl_copy()
+    cl_write_readings(out, rbind(rd_rows("index", seconds = c(0.4, NA, 0.4, 0.4, 0.4), state = c("read", st, rep("read", 3L))), rd_rows("size_test"), rd_struct()))
+    r <- cl_close(out, cfg = cfg)
+    expect_identical(r$exit, 3L, info = st)
+    expect_identical(r$table$reason_class[r$table$part == "item3_partial_reading"], paste0("index_", st), info = st)
+    expect_true(all(file.exists(cl_paths(out)[c("gate", "item1")])), info = st)
+    expect_identical(cl_judged(cl_read(out, "gate"), "gate"), "INDETERMINATE", info = st)
+  }
+  # a read that failed while the Hub answered is a real result too, with no star known (the reader met an index it could not read)
+  out <- cl_copy()
+  failed <- rd_rows("index", seconds = rep(NA_real_, 5L), state = rep("read_error", 5L), n_points = rep(NA_real_, 5L), n_expected = rep(NA_real_, 5L))
+  failed$tic_id <- NA_character_
+  failed$unit <- NA_integer_
+  cl_write_readings(out, rbind(failed, rd_rows("size_test"), rd_struct()))
+  r <- cl_close(out, cfg = cfg)
+  expect_identical(r$exit, 1L)
+  expect_identical(cl_judged(r$table, "item3_partial_reading"), "FAIL")
+  expect_true(all(file.exists(cl_paths(out)[c("gate", "item1")]))) # a FAIL is recorded as it is
+})
+
+test_that("ten rounds that were all read must be of ten different units: a unit twice is INDETERMINATE with its own reason, and is recorded", {
+  out <- cl_copy()
+  same <- rbind(rd_rows("index"), transform(rd_rows("size_test"), unit = rd_rows("index")$unit), rd_struct())
+  cl_write_readings(out, same)
+  r <- cl_close(out, cfg = list(sector_wall_budget_hours = 1e6))
+  expect_identical(r$exit, 3L)
+  expect_identical(r$table$reason_class[r$table$part == "item3_partial_reading"], "readings_units_not_distinct")
+  expect_identical(cl_judged(r$table, "item3_partial_size"), "INDETERMINATE")
+  expect_true(all(file.exists(cl_paths(out)[c("gate", "item1")])))
+})
+
+test_that("nothing is written because an input is missing: the exit is always 3, also beside a measured FAIL, which is still printed; a dry run keeps the outcome's code", {
+  cfg <- list(sector_wall_budget_hours = 1e6)
+  slow <- rbind(rd_rows("index"), rd_rows("size_test", seconds = c(0.4, 0.4, 3, 0.4, 0.4)), rd_struct())
+  # the held input is missing
+  out <- cl_copy()
+  cl_write_readings(out, slow)
+  r <- cl_close(out, held = cl_no_held(), cfg = cfg)
+  expect_identical(r$outcome, "FAIL") # the measured FAIL is not hidden
+  expect_identical(r$exit, 3L)
+  expect_true(any(grepl("GATE (one_camera closing): FAIL", r$text, fixed = TRUE)))
+  expect_true(any(grepl("item3_partial_size +FAIL", r$text)))
+  expect_match(r$message, "nothing is written", fixed = TRUE)
+  expect_false(any(file.exists(cl_paths(out)[c("gate", "item1")])))
+  dry <- cl_close(out, held = cl_no_held(), extra = "--dry-run", cfg = cfg)
+  expect_identical(dry$outcome, "FAIL")
+  expect_identical(dry$exit, 1L)
+  # a chunk that was not recorded
+  unlink(sector_record_paths(rec_cam(), cl_plans(out), CONFIG_SECTOR$sector_stage_keys, chunk = 2L))
+  r2 <- cl_close(out, cfg = cfg)
+  expect_identical(r2$outcome, "FAIL")
+  expect_identical(r2$exit, 3L)
+  expect_identical(cl_close(out, extra = "--dry-run", cfg = cfg)$exit, 1L)
+  # the readings table is absent
+  out3 <- cl_copy()
+  cl_write_readings(out3, slow)
+  unlink(cl_paths(out3)[["readings"]])
+  expect_identical(cl_close(out3, cfg = list(sector_wall_budget_hours = 1e6, sector_hf_free_private_gb = 1))$exit, 3L) # a FAIL of the size rule, readings absent
+  # with every input there the same FAIL is exit 1 and is recorded
+  out4 <- cl_copy()
+  cl_write_readings(out4, slow)
+  r4 <- cl_close(out4, cfg = cfg)
+  expect_identical(r4$exit, 1L)
+  expect_true(all(file.exists(cl_paths(out4)[c("gate", "item1")])))
+})
+
+test_that("the size rule of the closing and of a chunk's record is read by one function, and the chunk's record is as it was", {
+  jl <- rec_chunk_list()
+  cam <- jl$job[jl$stage == rec_cam()][1:6]
+  tab <- rec_copy_tab(cam[1:3])
+  g <- rec_size_gate(tab, cam[1:3])
+  selection <- utils::read.csv(file.path(project_root, CONFIG_PILOT$pilot_selection_csv))
+  s <- sector_copy_summary(tab, jl, cam[1:3], rec_cur_layers())
+  r <- sector_size_reading(s, NULL, NULL, jl, selection, rec_hosted(), rec_cfg(), rec_cur_layers())
+  expect_identical(r$size$outcome, rec_judged(g, "size"))
+  expect_identical(r$size$reason_class, g$table$reason_class[g$table$part == "size" & g$table$kind == "judged"])
+  expect_equal(r$size$total_bytes, as.numeric(rec_value(g, "total_bytes")))
+  expect_equal(r$st$bytes, as.numeric(rec_value(g, "accepted_bytes")))
+  # the unread batches of this recording and of the earlier tables make it undecided, as in the record
+  unread <- sector_size_reading(s, NULL, 2L, jl, selection, rec_hosted(), rec_cfg(), rec_cur_layers())
+  expect_match(unread$size$reason_class, "unread_batch", fixed = TRUE)
+  g2 <- rec_size_gate(tab, cam[1:3], unread_batches = 2L)
+  expect_identical(unread$size$reason_class, g2$table$reason_class[g2$table$part == "size" & g2$table$kind == "judged"])
+  expect_identical(unread$size$outcome, rec_judged(g2, "size"))
+  # a prior table of the chunks before it, from the committed tables, is counted by both
+  prior_tab <- rec_copy_tab(cam[4:6], label = "c0")
+  prior <- list(stage1 = rec_stage1_table(), fill = NULL, chunks = list(prior_tab), missing = character(), counted = c("a", "b"), unread = c(0, 0))
+  with_prior <- sector_size_reading(s, prior, NULL, jl, selection, rec_hosted(), rec_cfg(), rec_cur_layers())
+  g3 <- rec_size_gate(tab, cam[1:3], prior = prior)
+  expect_identical(with_prior$size$outcome, rec_judged(g3, "size"))
+  expect_equal(with_prior$size$total_bytes, as.numeric(rec_value(g3, "total_bytes")))
+})
+
+test_that("the closing works after stage 1's tables as they are committed today: the one-detector tables and the fill's two labels", {
+  fill <- file.path(project_root, "plans", "sector_one_detector_results_jobs.csv")
+  fill_gate <- file.path(project_root, "plans", "sector_one_detector_results_gate.csv")
+  expect_true(all(file.exists(fill, fill_gate)))
+  fill_tab <- utils::read.csv(fill, stringsAsFactors = FALSE)
+  expect_setequal(unique(fill_tab$label), c("one-detector-fill-1", "one-detector-fill-2"))
+  expect_setequal(unique(rec_stage1_table()$label), "one-detector-1")
+  out <- cl_copy()
+  file.copy(c(fill, fill_gate), cl_plans(out))
+  cl_write_readings(out)
+  r <- cl_close(out, cfg = list(sector_wall_budget_hours = cl_wall(out, 27)))
+  expect_identical(r$exit, 0L, info = paste(r$outcome, r$reason_class, r$message))
+  gate <- cl_read(out, "gate")
+  expect_identical(cl_judged(gate, "size"), "PASS")
+  expect_identical(cl_judged(gate, "gate"), "PASS")
+  # what the fill stored counts on top of stage 1 and the chunks
+  fill_bytes <- sector_copy_summary(fill_tab, rec_chunk_list(), unique(fill_tab$job))$bytes
+  expect_gt(fill_bytes, 0)
+  expect_equal(as.numeric(cl_value(gate, "stored_bytes")), sum(rec_stage1_table()$bytes) + 436 * 1e6 + fill_bytes)
+  # the same tables give the index its units: a unit's light-curve label is stage 1's, its status label the fill's
+  jl <- rec_chunk_list()
+  tabs <- sector_index_tables_load(file.path(project_root, "plans"), CONFIG_SECTOR$sector_stage_keys, jl)
+  acc <- sector_index_accepted(tabs$lc, tabs$fill, jl, CONFIG_SECTOR$sector_stage_keys, sector_index_required(jl, CONFIG_SECTOR$sector_stage_keys, "one_detector"))
+  expect_identical(nrow(acc$units), 110L)
+  expect_setequal(acc$units$lc_label, "one-detector-1")
+  expect_identical(sort(unique(acc$units$status_label)), c("one-detector-fill-1", "one-detector-fill-2"))
+  expect_identical(sum(acc$units$status_label == "one-detector-fill-1"), 1L) # the fill's first label covers one unit, its second the other 109
+})
+
+# ---- plan 0054, the whole way on made-up data ---------------------------------------------------------------------------------------------------
+# A small sector: three detectors of 5, 7 and 9 stars, one star to a unit (shard size 1), so 21 units: stage 1 is units 1 to 5, stage 2 units
+# 6 to 14 in three chunks of three, stage 3 the rest. Two units make one runner job. The committed job tables of stage 1, its fill and the
+# three chunks are written the way the recorder writes them (the chunks by the recorder itself, from made-up batch logs); the star index
+# is built from made-up status files on a fake Hub, written, "uploaded" to it, read back, timed with a fake clock (each round in the same
+# process, through the line a child process prints), the readings table is written by the functions of the timing script, and the closing
+# runs on it. Nothing here uses the network, a child process or a sleep.
+e2e_stages <- function() CONFIG_SECTOR$sector_stage_keys
+e2e_cfg <- function() utils::modifyList(rec_cfg(), list(sector_chunk_units = 3L, sector_shards_per_job = 2L, sector_hf_repo = "someone/new-sector-dataset"))
+e2e_jobs <- function() sector_job_list(si_selection(), 1L, 3L, e2e_stages())
+e2e_ctx <- function(root) {
+  list(root = root, cfg = e2e_cfg(), shard_size = 1L, stages = e2e_stages(), repo = CONFIG_SECTOR$sector_gh_repo, sector = CONFIG_PILOT$sector,
+       tries = CONFIG_SECTOR$sector_gate_gh_tries, wait_s = CONFIG_SECTOR$sector_gate_gh_wait_s, out_dir = file.path(root, "plans"),
+       run_log_csv = file.path(root, "plans", "run_log.csv"), data_dir = file.path(root, "data"), git_sha = "abc123def456")
+}
+e2e_res <- function(n = 1L) {
+  ids <- seq_len(n)
+  st <- data.frame(tic_id = ids, shard = 1L, status = "ok", message = NA_character_, rows_kept = 5, magnitude = 12, camera = 2L, ccd = 1L, source = "fetched",
+                   stringsAsFactors = FALSE)
+  se <- data.frame(tic_id = ids, shard = 1L, search_status = "ok", message = NA_character_, stringsAsFactors = FALSE)
+  sector_results_compare(ids, st, se, data.frame(tic_id = ids, n = 5), list(n_stars = n, n_usable = n, n_searched = n, n_search_ok = n, n_search_error = 0L))
+}
+e2e_batch_lines <- function(batch, units) rec_batch_lines(batch, units, each = function(u) list(res = e2e_res(1L), n_stars = 1L, n_usable = 1L), jl = e2e_jobs())
+e2e_record_chunk <- function(root, k) {
+  jl <- e2e_jobs()
+  units <- jl$job[jl$stage == rec_cam() & jl$chunk == k]
+  dir <- file.path(root, paste0("saved-", k))
+  rec_make_batch_dir(dir, rec_groups(units, per = 2L), log = function(n, u) e2e_batch_lines(n, u))
+  opts <- sector_record_args(c(paste0("--stage=", rec_cam()), paste0("--chunk=", k), paste0("--from-dir=", dir, ":one-camera-", k)), e2e_stages())
+  utils::capture.output(res <- sector_record_main(opts, e2e_ctx(root), gh_fn = function(args) stop("no network in a test"), now = as.POSIXct("2026-12-31 20:00:00", tz = "UTC")))
+  unlink(dir, recursive = TRUE)
+  res
+}
+e2e_cache <- new.env()
+e2e_build <- function() {
+  root <- tempfile("e2e-")
+  plans <- file.path(root, "plans")
+  dir.create(plans, recursive = TRUE)
+  for (f in c("ccd_full_branches.csv", "actions_pilot_verdict.csv", "actions_pilot_shards.csv", "ccd_full_run.csv")) file.copy(file.path(project_root, "plans", f), file.path(plans, f))
+  utils::write.csv(si_selection(), file.path(plans, "ccd_slice_selection.csv"), row.names = FALSE)
+  st <- e2e_stages()
+  for (spec in list(list(stage = st[1L], tab = si_table(1:5, "one-detector-1", rep(1, 5))),
+                    list(stage = SECTOR_FILL_STAGE, tab = si_table(1:5, "one-detector-fill-1", rep(1, 5), layers = "status,search")))) {
+    paths <- sector_record_paths(spec$stage, plans, st)
+    utils::write.csv(cbind(stage = spec$stage, spec$tab), paths[["jobs"]], row.names = FALSE)
+    utils::write.csv(data.frame(stage = spec$stage, part = "gate", kind = "judged", outcome = "PASS", reason_class = "ok", value = ""), paths[["gate"]], row.names = FALSE)
+  }
+  for (k in 1:3) {
+    res <- e2e_record_chunk(root, k)
+    stopifnot(identical(res$exit, 0L))
+  }
+  root
+}
+e2e_copy <- function(frame = parent.frame()) {
+  if (is.null(e2e_cache$root)) {
+    e2e_cache$root <- e2e_build()
+    withr::defer(unlink(e2e_cache$root, recursive = TRUE), envir = testthat::teardown_env())
+  }
+  root <- withr::local_tempdir(.local_envir = frame)
+  file.copy(file.path(e2e_cache$root, "plans"), root, recursive = TRUE)
+  root
+}
+
+# A fake Hub: files by URL (a made-up status file and a 10-minute file for each unit of stages 1 and 2), `drop` the URLs that answer 404 and
+# `limit` the ones that answer 429. It also answers the listing of the sector's folder.
+e2e_bytes <- function(df) {
+  p <- withr::local_tempfile(fileext = ".parquet")
+  nanoparquet::write_parquet(df, p)
+  readBin(p, "raw", file.size(p))
+}
+e2e_hub <- function(root) {
+  jl <- e2e_jobs()
+  st <- e2e_stages()
+  cfg <- e2e_cfg()
+  tabs <- sector_index_tables_load(file.path(root, "plans"), st, jl)
+  acc <- sector_index_accepted(tabs$lc, tabs$fill, jl, st, sector_index_required(jl, st, "one_camera"))
+  hub <- new.env()
+  hub$files <- list()
+  hub$drop <- character()
+  hub$limit <- character()
+  url_of <- function(path) sector_hub_url(cfg$sector_hf_repo, path)
+  for (i in seq_len(nrow(acc$units))) {
+    u <- acc$units[i, ]
+    status <- si_status(u$job, 1L, u$camera, u$ccd, shard = u$shard)
+    hub$files[[url_of(unname(sector_shard_paths(cfg$sector_prefix_root, CONFIG_PILOT$sector, u$status_label, u$camera, u$ccd, u$shard, layers = "status")))]] <- e2e_bytes(status)
+    hub$files[[url_of(sector_index_cadence_path(cfg$sector_prefix_root, CONFIG_PILOT$sector, u$lc_label, u$detector, u$shard))]] <- si_cad_bytes(status)
+  }
+  hub$put <- function(path, file) hub$files[[url_of(path)]] <- readBin(file, "raw", file.size(file))
+  hub$get <- function(url) {
+    if (url %in% hub$limit) return(list(status = 429L, content = raw()))
+    hit <- hub$files[[url]]
+    if (is.null(hit) || url %in% hub$drop) list(status = 404L, content = raw()) else list(status = 200L, content = hit)
+  }
+  hub$tree <- function(url) {
+    paths <- sub(url_of(""), "", names(hub$files), fixed = TRUE)
+    items <- lapply(paths, function(p) list(type = "file", path = p, size = 10))
+    list(status = 200L, headers = character(), body = charToRaw(as.character(jsonlite::toJSON(items, auto_unbox = TRUE))))
+  }
+  hub
+}
+e2e_index_ctx <- function(dir) {
+  list(cfg = e2e_cfg(), sector = CONFIG_PILOT$sector, label = "index-a", size_label = "size-test-a", scope = "one_camera", stages = e2e_stages(), job_list = e2e_jobs(),
+       selection = si_selection(), shard_size = 1L, configs = s1_all_configs(), code_paths = character(), dir = dir, tries = 3L, wait_s = 7,
+       seed = CONFIG_SECTOR$sector_index_seed, rounds = CONFIG_SECTOR$sector_index_rounds)
+}
+e2e_index_fns <- function(root, hub) {
+  list(tables = function() sector_index_tables_load(file.path(root, "plans"), e2e_stages(), e2e_jobs()), get_fn = hub$get,
+       hub_fn = function(path) if (grepl("/tree/main/", path, fixed = TRUE)) 404L else 200L,
+       upload_fn_of = function(prefix) function(dir, message, append) {
+         for (f in list.files(dir, recursive = TRUE)) hub$put(paste0(prefix, "/", f), file.path(dir, f))
+         list(status = 0L, stdout = "", stderr = "")
+       },
+       sleep_fn = function(s) NULL)
+}
+# build, upload and read back the index and the made-up index; returns the staged index
+e2e_publish <- function(root, hub) {
+  dir <- withr::local_tempdir(.local_envir = parent.frame())
+  fns <- e2e_index_fns(root, hub)
+  for (phase in SECTOR_INDEX_PHASES) {
+    txt <- utils::capture.output(res <- sector_index_run(phase, e2e_index_ctx(dir), fns))
+    stopifnot(identical(res$exit, 0L))
+  }
+  as.data.frame(nanoparquet::read_parquet(file.path(dir, "index", "star_index.parquet")))
+}
+# the timing script's work, with a fake clock and no child process: writes plans/sector_one_camera_readings.csv and returns the table
+e2e_time <- function(root, hub) {
+  cfg <- e2e_cfg()
+  jl <- e2e_jobs()
+  st <- e2e_stages()
+  repo <- cfg$sector_hf_repo
+  got <- sector_index_fetch(hub$get, sector_hub_url(repo, sector_index_whole_path(cfg$sector_prefix_root, CONFIG_PILOT$sector, "index-a")), "not_built")
+  stopifnot(is.na(got$state))
+  real <- list(state = "read", data = sector_index_parse(got$content))
+  spawn <- function(spec) {
+    res <- sector_index_child_run(spec, hub$get, now_fn = si_clock(0.5), utc_fn = function() "2026-12-31T09:00:00Z")
+    sector_index_child_parse(sector_index_child_line(res))
+  }
+  rounds <- sector_index_time_rounds(real, jl, cfg$sector_index_rounds, cfg$sector_index_seed, sum(si_selection()$n_stars), "size-test-a", repo,
+                                     cfg$sector_prefix_root, CONFIG_PILOT$sector, "index-a", spawn)
+  listing <- sector_hub_listing(repo, sector_prefix(cfg$sector_prefix_root, CONFIG_PILOT$sector), hub$tree)
+  tabs <- sector_index_tables_load(file.path(root, "plans"), st, jl)
+  acc <- sector_index_accepted(tabs$lc, tabs$fill, jl, st, sector_index_required(jl, st, rec_cam()))
+  structure <- sector_index_structure(acc, jl, cfg$sector_prefix_root, CONFIG_PILOT$sector, c("index-a", "size-test-a"), listing, cfg)
+  tab <- sector_index_readings_table(rec_cam(), "index-a", "size-test-a", rounds$index, rounds$size_test, structure$checks)
+  stopifnot(identical(sector_index_readings_check(tab, cfg$sector_index_rounds)$outcome, "PASS"))
+  sector_index_readings_write(tab, sector_index_readings_path(rec_cam(), file.path(root, "plans")))
+  tab
+}
+e2e_close <- function(root, held = cl_held(frame = parent.frame()), extra = character(), cfg = list(), now = as.POSIXct("2027-01-05 12:00:00", tz = "UTC")) {
+  ctx <- e2e_ctx(root)
+  ctx$held <- held
+  ctx$cfg <- utils::modifyList(ctx$cfg, cfg)
+  opts <- sector_record_args(c(paste0("--stage=", rec_cam()), "--close", extra), e2e_stages())
+  txt <- utils::capture.output(res <- sector_record_main(opts, ctx, gh_fn = function(args) stop("no network in a test"), now = now))
+  c(res, list(text = txt))
+}
+e2e_files <- function(root) file.path(root, "plans", sprintf("sector_%s_%s.csv", rec_cam(), c("close_gate", "item1")))
+# the closing, then --check with the inputs file and without it: the same answer
+e2e_close_and_check <- function(root, exit) {
+  r <- e2e_close(root, held = cl_held(frame = parent.frame()))
+  expect_identical(r$exit, exit, info = paste(r$outcome, r$reason_class, r$message))
+  expect_true(all(file.exists(e2e_files(root)))) # recorded, whatever the outcome
+  with_file <- e2e_close(root, held = cl_held(frame = parent.frame()), extra = "--check")
+  without <- e2e_close(root, held = cl_no_held(), extra = "--check")
+  expect_identical(c(with_file$exit, without$exit), c(0L, 0L), info = paste(with_file$message, without$message))
+  expect_identical(with_file$outcome, r$outcome)
+  expect_identical(without$outcome, r$outcome)
+  expect_identical(without$text, with_file$text)
+  r
+}
+
+test_that("the whole way: tables as committed, the index built, uploaded and read back, timed, the readings table written, the stage closed, and --check with and without the inputs file", {
+  root <- e2e_copy()
+  hub <- e2e_hub(root)
+  index <- e2e_publish(root, hub)
+  expect_identical(nrow(index), 14L) # one star in each of the 14 units of stages 1 and 2
+  expect_false(anyDuplicated(index$tic_id) > 0L)
+  tab <- e2e_time(root, hub)
+  expect_identical(nrow(tab), 14L)
+  expect_identical(tab$state[tab$reading != "structure"], rep("read", 10L))
+  expect_identical(anyDuplicated(tab$unit[tab$reading != "structure"]), 0L) # ten different units
+  expect_equal(tab$seconds[tab$reading == "index"], rep(0.5, 5L)) # the fake clock steps half a second
+  expect_identical(tab$value[tab$reading == "structure"], rep("PASS", 4L))
+  expect_identical(sector_index_readings_check(sector_index_readings_read(sector_index_readings_path(rec_cam(), file.path(root, "plans"))), 5L)$outcome, "PASS")
+  r <- e2e_close_and_check(root, 0L)
+  expect_identical(r$outcome, "PASS")
+  gate <- utils::read.csv(e2e_files(root)[[1L]], stringsAsFactors = FALSE, colClasses = "character", na.strings = character())
+  for (k in 1:3) expect_identical(cl_judged(gate, paste0("chunk", k)), "PASS", info = k)
+  for (part in c("units", "size", "item1", "item3_structural", "item3_partial_reading", "item3_partial_size")) expect_identical(cl_judged(gate, part), "PASS", info = part)
+  expect_identical(cl_judged(gate, "item3"), "PARTIAL")
+  expect_identical(cl_value(gate, "index_read_max_seconds"), "0.5")
+  expect_identical(cl_judged(gate, "gate"), "PASS")
+})
+
+test_that("the same with one 10-minute file missing on the fake Hub: a failed read, item 3 is FAIL, and the FAIL is recorded", {
+  root <- e2e_copy()
+  hub <- e2e_hub(root)
+  index <- e2e_publish(root, hub)
+  jl <- e2e_jobs()
+  first <- sector_index_pick(index, jl, 10L, CONFIG_SECTOR$sector_index_seed)[1L, ] # the star of round 1 of reading 1
+  hub$drop <- sector_hub_url(e2e_cfg()$sector_hf_repo, sector_index_cadence_path(CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, first$label, first$detector, first$shard))
+  tab <- e2e_time(root, hub)
+  expect_identical(tab$state[tab$reading == "index"], c("read_error", rep("read", 4L))) # the Hub answered 404 on the file: a failed read
+  expect_true(is.na(tab$seconds[1L]))
+  r <- e2e_close_and_check(root, 1L)
+  expect_identical(r$outcome, "FAIL")
+  expect_identical(cl_judged(r$table, "item3_partial_reading"), "FAIL")
+  expect_identical(cl_judged(r$table, "item3_partial_size"), "PASS")
+  expect_identical(cl_judged(r$table, "item3_structural"), "PASS")
+  expect_identical(cl_judged(utils::read.csv(e2e_files(root)[[1L]], stringsAsFactors = FALSE, colClasses = "character"), "gate"), "FAIL")
+})
+
+test_that("the same with one HTTP 429 on a 10-minute file: item 3 is INDETERMINATE, and that is recorded", {
+  root <- e2e_copy()
+  hub <- e2e_hub(root)
+  index <- e2e_publish(root, hub)
+  jl <- e2e_jobs()
+  second <- sector_index_pick(index, jl, 10L, CONFIG_SECTOR$sector_index_seed)[2L, ] # the star of round 2 of reading 1
+  hub$limit <- sector_hub_url(e2e_cfg()$sector_hf_repo, sector_index_cadence_path(CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, second$label, second$detector, second$shard))
+  tab <- e2e_time(root, hub)
+  expect_identical(tab$state[tab$reading == "index"], c("read", "hub_429", rep("read", 3L)))
+  r <- e2e_close_and_check(root, 3L)
+  expect_identical(r$outcome, "INDETERMINATE")
+  expect_identical(r$table$reason_class[r$table$part == "item3_partial_reading"], "index_hub_429")
+  expect_identical(cl_judged(r$table, "item3_partial_size"), "PASS")
 })

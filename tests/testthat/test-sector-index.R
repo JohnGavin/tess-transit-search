@@ -225,45 +225,6 @@ test_that("the made-up index is written under a label of its own, with its own f
 })
 
 # ---- the reader ---------------------------------------------------------------------------------------------------------------------------------
-# A fake clock: each call moves it on by `step`, so the two readings of it around a read differ by exactly `step` seconds.
-si_clock <- function(step = 0.5) {
-  t <- 0
-  function() {
-    t <<- t + step
-    t
-  }
-}
-# The 10-minute file of one unit: every star of the unit has `n_points` summing to its rows kept, split over several bins.
-si_cad_bytes <- function(status, drop = 0L) {
-  rows <- lapply(seq_len(nrow(status)), function(i) {
-    n <- status$rows_kept[i]
-    bins <- 3L
-    pts <- c(n %/% bins, n %/% bins, n - 2 * (n %/% bins))
-    data.frame(tic_id = status$tic_id[i], time = seq_len(bins), flux = 1, flux_err = 0.1, n_points = as.integer(pts))
-  })
-  d <- do.call(rbind, rows)
-  if (drop > 0L) d <- d[-seq_len(drop), ]
-  p <- withr::local_tempfile(fileext = ".parquet")
-  nanoparquet::write_parquet(d, p)
-  readBin(p, "raw", file.size(p))
-}
-si_url_index <- "https://hub.example/index.parquet"
-si_file_url <- function(label, detector, shard) paste("https://hub.example/lc", label, detector, shard, sep = "/")
-# a fake GET: `files` maps a URL to bytes; any other URL is a 404
-si_get <- function(files, log = NULL) {
-  function(url) {
-    if (!is.null(log)) log$urls <- c(log$urls, url)
-    hit <- files[[url]]
-    if (is.null(hit)) list(status = 404L, content = raw()) else list(status = 200L, content = hit)
-  }
-}
-si_index_bytes <- function(idx) {
-  d <- withr::local_tempdir()
-  man <- sector_index_write(idx, CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, "index-a", d)
-  p <- file.path(d, "star_index.parquet")
-  stopifnot("star_index.parquet" %in% man$file)
-  readBin(p, "raw", file.size(p))
-}
 si_world_files <- function(drop = 0L) {
   s <- si_world_status()
   files <- list()
@@ -538,13 +499,26 @@ test_that("with a complete listing the four checks PASS; a path outside the fold
   dup <- sector_index_structure(twice, jobs, CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, c("index-a", "size-test-a"), full, CONFIG_SECTOR, detectors = c("1-1", "2-1"))
   expect_identical(dup$checks[["one_accepted_copy"]], "FAIL")
   expect_identical(dup$outcome, "FAIL")
+  # a path planned twice: a second unit that names the same detector, shard and label as unit 1 plans the same files again
+  same <- a
+  same$units <- rbind(a$units, transform(a$units[1L, ], job = 6L))
+  twice_planned <- sector_index_structure(same, jobs, CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, c("index-a", "size-test-a"), full, CONFIG_SECTOR, detectors = c("1-1", "2-1"))
+  expect_identical(twice_planned$checks[["unique_paths"]], "FAIL")
+  expect_identical(twice_planned$checks[["inside_prefix"]], "PASS") # the other checks are not what failed
+  expect_identical(twice_planned$outcome, "FAIL")
+  # a path outside the sector's folder: the planner is replaced by one that also plans a file under another folder
+  local_override("sector_index_planned_paths", function(...) c(planned, "other-folder/s0098/index-a/star_index.parquet"))
+  outside <- sector_index_structure(a, jobs, CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, c("index-a", "size-test-a"), full, CONFIG_SECTOR, detectors = c("1-1", "2-1"))
+  expect_identical(outside$checks[["inside_prefix"]], "FAIL")
+  expect_identical(outside$checks[["unique_paths"]], "PASS")
+  expect_identical(outside$outcome, "FAIL")
 })
 
 # ---- the table of readings -----------------------------------------------------------------------------------------------------------------------
 test_that("the table of readings has the columns of the shared interface in order, 5 + 5 + 4 rows, and passes its own check", {
   tab <- si_table_ok()
   expect_identical(names(tab), c("stage", "reading", "round", "tic_id", "unit", "seconds", "state", "n_points", "n_expected", "index_label", "value", "read_utc"))
-  expect_identical(names(tab), SECTOR_READINGS_COLUMNS)
+  expect_identical(names(tab), SECTOR_READING_COLUMNS)
   expect_equal(nrow(tab), 14L)
   expect_identical(as.character(table(tab$reading)[c("index", "size_test", "structure")]), c("5", "5", "4"))
   expect_identical(tab$round[tab$reading == "index"], 1:5)
@@ -566,7 +540,7 @@ test_that("the table is written without row names, empty where unknown, and read
   p <- file.path(d, "readings.csv")
   sector_index_readings_write(tab, p)
   txt <- readLines(p)
-  expect_identical(txt[1L], paste(SECTOR_READINGS_COLUMNS, collapse = ","))
+  expect_identical(txt[1L], paste(SECTOR_READING_COLUMNS, collapse = ","))
   expect_equal(length(txt), 15L)
   expect_true(grepl("^one_detector,index,2,,,,hub_429,,,", txt[3L])) # the second index round: no star, no unit, no time, no count
   back <- sector_index_readings_read(p)
@@ -589,6 +563,80 @@ test_that("the states of a round keep the star and the count only when the Hub a
   expect_identical(is.na(i$unit), c(FALSE, TRUE, TRUE, TRUE, FALSE))
   expect_identical(is.na(i$n_points), c(FALSE, TRUE, TRUE, TRUE, FALSE))
   expect_identical(sector_index_readings_check(tab, 5L)$outcome, "PASS")
+})
+
+# Real results, not hand-made lists: a child's reading through sector_index_child_run(), as the child prints it and the parent parses it.
+si_child_files <- function() {
+  s <- si_world_status()
+  files <- list()
+  files[[sector_hub_url("owner/name", "sector/s0098/index-a/star_index.parquet")]] <- si_index_bytes(si_index())
+  files[[sector_hub_url("owner/name", "sector/s0098/one-detector-1/cam1-ccd1/cadences_10min/shard-00001.parquet")]] <- si_cad_bytes(s[["1"]])
+  files[[sector_hub_url("owner/name", "sector/s0098/one-detector-1/cam1-ccd1/cadences_10min/shard-00002.parquet")]] <- si_cad_bytes(s[["2"]])
+  files
+}
+si_child_spec <- function(reading, round, lookup, unit) {
+  list(reading = reading, round = round, repo = "owner/name", root = "sector", sector = 98L, index_path = "sector/s0098/index-a/star_index.parquet",
+       lookup_id = lookup, target = NULL, unit = unit)
+}
+si_child_round <- function(reading, round, lookup, unit, get) {
+  res <- sector_index_child_run(si_child_spec(reading, round, lookup, unit), get, now_fn = si_clock(0.5), utc_fn = function() "2026-12-29T09:00:00Z")
+  sector_index_child_parse(sector_index_child_line(res)) # through the line the child prints
+}
+# Five rounds of each reading, all read except round 3 of reading 1, which met `get` instead of the good Hub; the star of that round is `lookup`.
+si_table_with_failed_round <- function(get, lookup = 1001L) {
+  good <- si_get(si_child_files())
+  ids <- c(1002L, 1003L, 1001L, 1004L, 2001L) # round 3 is star 1001, the first star of the first 10-minute file
+  units <- c(1L, 1L, 1L, 1L, 2L)
+  index <- lapply(1:5, function(k) si_child_round("index", k, if (k == 3L) lookup else ids[k], units[k], if (k == 3L) get else good))
+  size <- lapply(1:5, function(k) si_child_round("size_test", k, ids[k], units[k], good))
+  sector_index_readings_table("one_detector", "index-a", "size-test-a", index, size, si_checks())
+}
+
+test_that("a read_error round from a real reader result goes through the table and the check: a failed read is a row, never a table that is refused", {
+  files <- si_child_files()
+  file_url <- sector_hub_url("owner/name", "sector/s0098/one-detector-1/cam1-ccd1/cadences_10min/shard-00001.parquet")
+  on_file <- function(code) function(url) if (identical(url, file_url)) list(status = code, content = raw()) else si_get(files)(url)
+  cases <- list(
+    "404 on the 10-minute file" = list(get = on_file(404L)),
+    "403 on the 10-minute file" = list(get = on_file(403L)),
+    "an index that is not a parquet file" = list(get = function(url) if (grepl("star_index", url, fixed = TRUE)) list(status = 200L, content = as.raw(1:30)) else si_get(files)(url)),
+    "a star that is not in the index" = list(get = si_get(files), lookup = 99999L),
+    "a count that differs" = list(get = function(url) if (identical(url, file_url)) list(status = 200L, content = si_cad_bytes(si_world_status()[["1"]], drop = 1L)) else si_get(files)(url)))
+  for (nm in names(cases)) {
+    tab <- si_table_with_failed_round(cases[[nm]]$get, cases[[nm]]$lookup %||% 1001L)
+    row <- tab[tab$reading == "index" & tab$round == 3L, ]
+    expect_identical(row$state, "read_error", info = nm) # the Hub answered and the read failed
+    expect_true(is.na(row$seconds), info = nm)
+    chk <- sector_index_readings_check(tab, 5L)
+    expect_identical(chk$outcome, "PASS", info = paste(nm, paste(chk$reasons, collapse = "; ")))
+    # written and read back: the same table, and the closing reads the failed read as a FAIL of item 3's reading
+    d <- withr::local_tempdir()
+    p <- file.path(d, "readings.csv")
+    sector_index_readings_write(tab, p)
+    back <- sector_index_readings_read(p)
+    expect_identical(sector_index_readings_check(back, 5L)$outcome, "PASS", info = nm)
+    judged <- sector_judge_readings(back, "one_detector", utils::modifyList(CONFIG_PILOT, CONFIG_SECTOR))
+    expect_identical(judged$index$outcome, "FAIL", info = nm)
+    expect_identical(judged$index$reason_class, "index_read_error", info = nm)
+    expect_identical(judged$size_test$outcome, "PASS", info = nm)
+  }
+})
+
+test_that("the star, the unit and the counts are required of a read round only; a time is still refused on a round that was not read", {
+  tab <- si_table_ok(index = list(si_result("index", 1L, "read_error"), si_result("index", 2L), si_result("index", 3L), si_result("index", 4L), si_result("index", 5L)))
+  chk <- function(x) sector_index_readings_check(x, 5L)
+  bad <- tab
+  bad[1L, c("tic_id", "unit", "n_points", "n_expected")] <- NA # a failed read with nothing known about it
+  expect_identical(chk(bad)$outcome, "PASS")
+  for (col in c("tic_id", "unit", "n_points", "n_expected")) {
+    read_row <- tab
+    read_row[2L, col] <- NA # a read round without one of the four
+    expect_identical(chk(read_row)$outcome, "FAIL", info = col)
+  }
+  timed <- bad
+  timed$seconds[1L] <- 0.4 # a time on a round that was not read
+  expect_identical(chk(timed)$outcome, "FAIL")
+  expect_match(paste(chk(timed)$reasons, collapse = " "), "time", fixed = TRUE)
 })
 
 test_that("the check of the table finds an incomplete or malformed one: a missing round, an unknown state, a time on a failed read, a missing check", {
@@ -721,4 +769,38 @@ test_that("a child run reads through the Hub address of the dataset and reports 
   expect_true(is.na(back$seconds))
   expect_null(sector_index_child_parse(c("noise", "no result line")))
   expect_null(sector_index_child_parse(character()))
+})
+
+test_that("a parent that could not read the index gives ten rounds of that state, and the table of them passes its check and is recorded", {
+  for (st in c("read_error", "not_built", "hub_429", "hub_unreachable")) {
+    s <- si_time_setup(st)
+    out <- sector_index_time_rounds(s$real, s$jobs, 5L, 54L, 628730L, s$size, "owner/name", "sector", 98L, "index-a", function(spec) stop("no child is started"))
+    tab <- sector_index_readings_table("one_detector", "index-a", "size-test-a", out$index, out$size_test, si_checks())
+    expect_identical(unique(tab$state[tab$reading != "structure"]), st, info = st)
+    chk <- sector_index_readings_check(tab, 5L)
+    expect_identical(chk$outcome, "PASS", info = paste(st, paste(chk$reasons, collapse = "; ")))
+    d <- withr::local_tempdir()
+    sector_index_readings_write(tab, file.path(d, "readings.csv"))
+    expect_identical(sector_index_readings_check(sector_index_readings_read(file.path(d, "readings.csv")), 5L)$outcome, "PASS", info = st)
+  }
+})
+
+# ---- one home for each constant and helper of the two parts -------------------------------------------------------------------------------------
+test_that("no constant or function of the sector files is defined in two files, so part A and part B share one home for each", {
+  files <- list.files(file.path(project_root, "R"), pattern = "^sector_.*[.]R$", full.names = TRUE)
+  expect_gt(length(files), 5L)
+  defs <- lapply(files, function(f) {
+    ex <- parse(f, keep.source = FALSE)
+    nm <- vapply(ex, function(e) if (is.call(e) && as.character(e[[1L]])[1L] %in% c("<-", "=") && is.name(e[[2L]])) as.character(e[[2L]]) else NA_character_, character(1))
+    unique(nm[!is.na(nm)])
+  })
+  all_names <- unlist(defs)
+  twice <- unique(all_names[duplicated(all_names)])
+  expect_identical(twice, character(), info = paste(twice, collapse = ", "))
+  # the names the two parts had each in their own copy
+  expect_true(exists("SECTOR_READING_COLUMNS"))
+  expect_false(exists("SECTOR_READINGS_COLUMNS"))
+  expect_false(exists("SECTOR_INDEX_ROUNDS"))
+  # the check of the table takes its values from the same home as the judge: the outcome words of the structure rows
+  expect_true(all(SECTOR_OUTCOMES %in% c("PASS", "FAIL", "INDETERMINATE")))
 })

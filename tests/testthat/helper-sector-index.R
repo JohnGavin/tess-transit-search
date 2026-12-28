@@ -58,3 +58,43 @@ si_table_ok <- function(index = lapply(1:5, function(k) si_result("index", k)), 
   sector_index_readings_table("one_detector", "index-a", "size-test-a", index, size, checks)
 }
 
+# ---- the reader's fakes (used by the tests of the reader and of the whole way, plan 0054) -------------------------------------------------
+# A fake clock: each call moves it on by `step`, so the two readings of it around a read differ by exactly `step` seconds.
+si_clock <- function(step = 0.5) {
+  t <- 0
+  function() {
+    t <<- t + step
+    t
+  }
+}
+# The 10-minute file of one unit: every star of the unit has `n_points` summing to its rows kept, split over several bins.
+si_cad_bytes <- function(status, drop = 0L) {
+  rows <- lapply(seq_len(nrow(status)), function(i) {
+    n <- status$rows_kept[i]
+    bins <- 3L
+    pts <- c(n %/% bins, n %/% bins, n - 2 * (n %/% bins))
+    data.frame(tic_id = status$tic_id[i], time = seq_len(bins), flux = 1, flux_err = 0.1, n_points = as.integer(pts))
+  })
+  d <- do.call(rbind, rows)
+  if (drop > 0L) d <- d[-seq_len(drop), ]
+  p <- withr::local_tempfile(fileext = ".parquet")
+  nanoparquet::write_parquet(d, p)
+  readBin(p, "raw", file.size(p))
+}
+si_url_index <- "https://hub.example/index.parquet"
+si_file_url <- function(label, detector, shard) paste("https://hub.example/lc", label, detector, shard, sep = "/")
+# a fake GET: `files` maps a URL to bytes; any other URL is a 404
+si_get <- function(files, log = NULL) {
+  function(url) {
+    if (!is.null(log)) log$urls <- c(log$urls, url)
+    hit <- files[[url]]
+    if (is.null(hit)) list(status = 404L, content = raw()) else list(status = 200L, content = hit)
+  }
+}
+si_index_bytes <- function(idx) {
+  d <- withr::local_tempdir()
+  man <- sector_index_write(idx, CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, "index-a", d)
+  p <- file.path(d, "star_index.parquet")
+  stopifnot("star_index.parquet" %in% man$file)
+  readBin(p, "raw", file.size(p))
+}

@@ -937,6 +937,39 @@ test_that("fewer or more than five rounds, or a round numbered twice, is INDETER
   expect_identical(outcome(sector_index_five_rounds(data.frame(x = 1), vc())), "INDETERMINATE") # not a readings table
 })
 
+test_that("the number of rounds is the setting sector_index_rounds, passed through cfg: it has no second home", {
+  expect_false(exists("SECTOR_INDEX_ROUNDS")) # the setting is the one home
+  expect_identical(CONFIG_SECTOR$sector_index_rounds, 5L)
+  three <- rd_rows(seconds = rep(0.4, 3L))
+  expect_identical(outcome(sector_index_five_rounds(three, vc(sector_index_rounds = 3L))), "PASS")
+  expect_identical(sector_index_five_rounds(three, vc())$reason_class, "rounds_not_five") # five are asked for by the setting as it is
+  expect_identical(outcome(sector_index_five_rounds(rd_rows(), vc(sector_index_rounds = 3L))), "INDETERMINATE")
+})
+
+test_that("when all ten rounds were read they must be of ten different units: a unit twice is INDETERMINATE with a reason of its own, a measured FAIL still wins", {
+  same <- rbind(rd_rows("index"), transform(rd_rows("size_test"), unit = rd_rows("index")$unit))
+  j <- sector_judge_readings(rbind(same, rd_struct()), "one_camera", vc())
+  expect_identical(c(j$index$outcome, j$size_test$outcome), rep("INDETERMINATE", 2L))
+  expect_match(j$index$reason_class, "readings_units_not_distinct", fixed = TRUE)
+  expect_match(j$size_test$reason_class, "readings_units_not_distinct", fixed = TRUE)
+  expect_identical(sector_judge_readings(rbind(rd_table()), "one_camera", vc())$index$outcome, "PASS") # ten different units
+  # one round was not read: the rule asks nothing of the units
+  not_all <- same
+  not_all$state[2L] <- "hub_429"
+  not_all$seconds[2L] <- NA_real_
+  j2 <- sector_judge_readings(rbind(not_all, rd_struct()), "one_camera", vc())
+  expect_false(grepl("readings_units_not_distinct", j2$index$reason_class, fixed = TRUE))
+  expect_identical(j2$index$outcome, "INDETERMINATE") # the 429
+  # a unit that is not recorded on a round that was read is not a different unit
+  blank <- rbind(rd_rows("index"), rd_rows("size_test"))
+  blank$unit[3L] <- NA_integer_
+  expect_match(sector_judge_readings(rbind(blank, rd_struct()), "one_camera", vc())$index$reason_class, "readings_units_not_distinct", fixed = TRUE)
+  # a round at the target is a FAIL whatever the units are
+  slow <- same
+  slow$seconds[1L] <- CONFIG_SECTOR$sector_index_read_target_s
+  expect_identical(sector_judge_readings(rbind(slow, rd_struct()), "one_camera", vc())$index$outcome, "FAIL")
+})
+
 test_that("the readings table is judged: reading 1, reading 2 and the structure rows; the structure rows give the structural outcome", {
   j <- sector_judge_readings(rd_table(), "one_camera", vc())
   expect_identical(c(j$structural$outcome, j$index$outcome, j$size_test$outcome), rep("PASS", 3L))
@@ -1019,12 +1052,24 @@ test_that("the first runs of full runner jobs: a re-run label's jobs and a short
   r <- sector_item1_round_seconds(rbind(first_runs(), reruns()), 10L)
   expect_identical(r$reason_class, "ok")
   expect_identical(r$n_jobs, 3L)
-  # (10,610 + 60), (10,710 + 60) and (10,810 + 60): the median job plus its start-up, without the wait for a runner
-  expect_equal(r$seconds, 10770)
-  expect_equal(sector_item1_round_seconds(first_runs(), 10L)$seconds, 10770) # the re-runs and the short job do not move it
-  expect_equal(sector_item1_round_seconds(first_runs()[1:20, ], 10L)$seconds, (10670 + 10770) / 2) # two jobs: the mean of the two middle ones
-  # read as the judged rows (the re-run units dropped from their first jobs) the second job would have had 9 units: 9,659 + 60 = 9,719 s
-  expect_equal(sector_runner_jobs(rbind(first_runs(), reruns()))$job_seconds[2L] + 60, 9719)
+  # (10,610 + 63), (10,710 + 63) and (10,810 + 63): the median job plus its start-up of 63 s (wait 3, restore 40, build 20; plan 0053 item 7:
+  # the start-up includes the wait in the queue)
+  expect_equal(r$seconds, 10773)
+  expect_equal(sector_item1_round_seconds(first_runs(), 10L)$seconds, 10773) # the re-runs and the short job do not move it
+  expect_equal(sector_item1_round_seconds(first_runs()[1:20, ], 10L)$seconds, (10673 + 10773) / 2) # two jobs: the mean of the two middle ones
+  # read as the judged rows (the re-run units dropped from their first jobs) the second job would have had 9 units: 9,659 + 63 = 9,722 s
+  expect_equal(sector_runner_jobs(rbind(first_runs(), reruns()))$job_seconds[2L] + 63, 9722)
+})
+
+test_that("item 1's round includes the wait for a runner in the start-up, and a wait that is not recorded leaves it undecided", {
+  # one full job of ten units: 10,610 s of job; wait 300 + restore 40 + build 20 = 360 s of start-up
+  waited <- bt(10L, 1L, 1L, 100, label = "c1", queue_seconds = 300)
+  expect_equal(sector_item1_round_seconds(waited, 10L)$seconds, 10610 + 360)
+  expect_false(isTRUE(all.equal(sector_item1_round_seconds(waited, 10L)$seconds, 10610 + 60))) # not the start-up without the wait
+  # no queue time recorded: the start-up is not known, so the round is not decided
+  unknown <- sector_item1_round_seconds(bt(10L, 1L, 1L, 100, label = "c1", queue_seconds = NA_real_), 10L)
+  expect_true(is.na(unknown$seconds))
+  expect_identical(unknown$reason_class, "startup_not_recorded")
 })
 
 test_that("item 1's median job is INDETERMINATE, with a reason of its own, when a full first job has no known seconds or start-up, no first run is known, or there is none", {
