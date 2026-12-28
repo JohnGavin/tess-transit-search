@@ -9,7 +9,7 @@
 
 | Step | What happens | Needs from the owner |
 |---|---|---|
-| 1. Build | code and tests, no run | nothing |
+| 1. Build (done 2026-12-28) | code and tests, no run | nothing |
 | 2. Rehearse on stage 1 | build the table for stage 1's stars, upload it, and time it from the laptop in about a minute. This finds faults before stage 2 depends on it | a written go-ahead |
 | 3. After stage 2 | the same for all of camera 3, then the verdict | covered by the go-ahead for stage 2 |
 

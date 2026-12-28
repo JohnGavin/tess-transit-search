@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-28 (the check that ends stage 2 of the sector run; refs GitHub #85)
+
+### Completed
+- `plans/0054-stage-2-check.md` fixes the check before any code or run: how fast one star can be found, the total running time, and the verdict on the whole stage. One review, 11 findings taken in.
+- Found while planning: the speed rule read the per-star file, which stages 2 and 3 no longer store. One star is now read by downloading its shard's 10-minute file whole: about 0.4 s in a trial, against 2.1 to 2.8 s for a search inside the hosted file.
+- The star index: `R/sector_index.R`, `R/sector_index_upload.R`, `scripts/upload_star_index.R` and a new choice of the sector workflow, `star_index`, started by hand. `scripts/time_star_index.R` times ten reads; every one must be under 2 s.
+- The verdict: `scripts/record_sector_gate.R --stage=one_camera --close` judges the stage from its committed tables (`R/sector_close.R`). Item 1 now counts starts and rounds, as plan 0053 worded it, with the wait for a runner in the start-up time.
+- `--check` still reproduces the recorded tables of stage 1.
+- Nothing was run or uploaded by this change. Not built: the check that ends stage 3.
+- `VERSION` 0.1.42 to 0.1.43 (patch); `README.md` version line and file counts edited by hand.
+
 ## 2026-12-27 (stage 1 of the sector run now has its search results; refs GitHub #85)
 
 ### Completed
