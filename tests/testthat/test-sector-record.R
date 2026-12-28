@@ -1699,6 +1699,20 @@ test_that("a stage is closed: every chunk's own reading, every unit accepted, th
   expect_identical(cl_judged(gate, "gate"), r$outcome)
 })
 
+test_that("the largest read time is taken over the rounds that were read only: a Hub that refused one round does not hide the other four", {
+  one_429 <- rd_rows("index", seconds = c(0.4, NA, 0.7, 0.3, 0.5), state = c("read", "hub_429", rep("read", 3L)))
+  expect_equal(sector_close_max_seconds(one_429, "index"), 0.7)
+  tab <- rbind(one_429, rd_rows("size_test", seconds = c(0.2, 0.9, 0.1, 0.3, 0.4)), rd_struct())
+  expect_equal(sector_close_max_seconds(tab, "size_test"), 0.9)
+  expect_equal(sector_close_max_seconds(tab, "index"), 0.7) # the rows of the other reading and of the structure checks are not in it
+  # a round that was read and has no time is not a number to leave out
+  expect_true(is.na(sector_close_max_seconds(rd_rows("index", seconds = c(0.4, NA, 0.7, 0.3, 0.5)), "index")))
+  # no round was read, or no table: NA
+  expect_true(is.na(sector_close_max_seconds(rd_rows("index", seconds = rep(NA_real_, 5L), state = rep("hub_unreachable", 5L)), "index")))
+  expect_true(is.na(sector_close_max_seconds(NULL, "index")))
+  expect_true(is.na(sector_close_max_seconds(data.frame(), "index")))
+})
+
 test_that("the closing refuses to overwrite, and a dry run reads and prints and writes nothing", {
   out <- cl_copy()
   cl_write_readings(out)
@@ -1878,6 +1892,68 @@ test_that("the held number, the reserve and the hours derived from them reach no
   refused <- cl_close(out, held = bad, extra = "--dry-run")
   expect_identical(refused$exit, 3L)
   expect_false(grepl("31", paste(c(refused$text, refused$message, refused$reason_class), collapse = " "), fixed = TRUE))
+})
+
+test_that("a held number BELOW the cap: the hours, the rounds and the jobs at once it gives reach no output and no table, and no row reports them, in the record run, the dry run and --check", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  low <- cl_held(8L, 4L) # 8 minus 4: four jobs at once, below the cap of 10, so what is derived from it differs from every public figure
+  w <- cl_wall(out, 27)
+  cfg <- list(sector_wall_budget_hours = w)
+  starts <- sector_item1_starts(rec_chunk_list(), 10L)$runner_jobs
+  round_s <- sector_item1_round_seconds(cl_chunk_tables(out), 10L)$seconds
+  private <- sector_item1_one_camera_gate(sector_parallel_slots(low), utils::modifyList(rec_cfg(), cfg), starts, round_s)$private
+  expect_equal(private$jobs_at_once, 4)
+  expect_equal(sum(ceiling(starts / 4)), 76) # counted by hand: the starts of 3, 1, ... jobs, as the comment of the item 1 test has it
+  expect_equal(private$rounds, 76)
+  expect_equal(private$hours, 76 * round_s / 3600)
+  expect_gt(private$hours, w) # it is a FAIL, ABOVE_W
+  # every way the hours (and the rounds) could be written: 0 to 7 and 15 decimals, with and without the trailing zeros
+  forms <- function(x) {
+    f <- c(vapply(c(0:7, 15L), function(d) formatC(x, format = "f", digits = d), ""), format(x, digits = 7), format(x, digits = 15), as.character(x),
+           vapply(0:7, function(d) as.character(round(x, d)), ""))
+    trimmed <- ifelse(grepl(".", f, fixed = TRUE), sub("[.]$", "", sub("0+$", "", f)), f)
+    unique(c(f, trimmed))
+  }
+  # a figure is found only as a whole number: not inside a longer number, and not as the whole-number part of a decimal
+  has_whole <- function(x, text) grepl(paste0("(?<![0-9.])", gsub(".", "[.]", x, fixed = TRUE), "(?![0-9]|[.][0-9])"), text, perl = TRUE)
+  expect_true(has_whole("30.12", "x,30.12") && has_whole("30", "is 30.") && has_whole("30", "30,AT_MOST_W"))
+  expect_false(has_whole("30", "130 and 30.5 and 0.30 and 2030"))
+  derived <- unique(c(forms(private$hours), forms(private$rounds)))
+  expect_true(all(c(formatC(private$hours, format = "f", digits = 0), formatC(private$hours, format = "f", digits = 1), formatC(private$hours, format = "f", digits = 2)) %in% derived))
+  found <- function(texts) derived[vapply(derived, function(x) any(has_whole(x, texts)), logical(1))]
+  reported_parts <- c("stage_units", "item1_starts", "item1_first_full_jobs", "item1_round_seconds", "item1_time_vs_W", "stage2_hours_took", "stage2_hours_took_all_units",
+                      "stage2_hours_basis", "stored_bytes", "orphan_bytes", "total_bytes", "lower_bound_bytes", "budget_bytes", "index_read_max_seconds", "size_test_read_max_seconds")
+  everything <- function(res, files = character()) {
+    c(res$text, res$message, res$reason_class, utils::capture.output(str(res)), unlist(lapply(res$table, as.character)), unlist(lapply(files, readLines)))
+  }
+  before <- list.files(out, recursive = TRUE)
+  dry <- cl_close(out, held = low, extra = "--dry-run", cfg = cfg)
+  expect_identical(dry$exit, 1L)
+  expect_identical(list.files(out, recursive = TRUE), before) # a dry run writes nothing
+  rec <- cl_close(out, held = low, cfg = cfg)
+  expect_identical(rec$exit, 1L)
+  written <- cl_paths(out)[c("gate", "item1")]
+  expect_identical(sort(setdiff(list.files(out, recursive = TRUE), before)), sort(file.path("plans", basename(written)))) # the record run writes these two tables and nothing else
+  chk <- cl_close(out, held = low, extra = "--check", cfg = cfg)
+  expect_identical(chk$outcome, "FAIL")
+  # the same held number read again does not move what was recorded: --check says the tables are as they were
+  expect_false(grepl("item 1", chk$message, fixed = TRUE))
+  gate <- cl_read(out, "gate")
+  for (tbl in list(dry$table, rec$table, chk$table, gate)) {
+    # the reported rows are exactly these fifteen: a new row for the rounds, the jobs at once or the hours of the held number fails here
+    expect_identical(sort(unique(tbl$part[tbl$kind == "reported"])), sort(reported_parts))
+  }
+  expect_identical(cl_value(gate, "item1_time_vs_W"), "ABOVE_W") # the public words stay
+  expect_equal(as.numeric(cl_value(gate, "item1_starts")), 27)
+  expect_equal(as.numeric(cl_value(gate, "stage2_hours_took")), round(5 * 1463 / 3600, 2))
+  expect_identical(found(everything(dry)), character(0))
+  expect_identical(found(everything(rec, written)), character(0))
+  expect_identical(found(everything(chk)), character(0))
+  expect_identical(found(unlist(lapply(written, readLines))), character(0))
+  # the search can find: the hours written into the output are found, in each of the ways they might be written
+  expect_identical(found(paste0("hours,", formatC(private$hours, format = "f", digits = 0))), formatC(private$hours, format = "f", digits = 0))
+  expect_true(length(found(paste0("x ", format(private$hours, digits = 7)))) >= 1L)
 })
 
 test_that("--check recomputes from the committed tables: the same answer with and without the inputs file, item 1 compared where it can be recomputed", {

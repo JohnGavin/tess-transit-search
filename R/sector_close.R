@@ -166,12 +166,13 @@ sector_close_read_readings <- function(path, rounds) {
   list(table = data.frame(), state = "unusable")
 }
 
-# The largest read time of the rounds that were read, as text; "" when a round has none.
+# The largest read time (a number) of the rounds of reading `kind` that were read (state "read"); a round the Hub refused or could not be reached
+# for has no time and is left out. NA when no round was read, or when a round that was read has no time.
 sector_close_max_seconds <- function(readings, kind) {
-  if (!is.data.frame(readings) || !all(c("reading", "seconds") %in% names(readings))) {
+  if (!is.data.frame(readings) || !all(c("reading", "seconds", "state") %in% names(readings))) {
     return(NA_real_)
   }
-  s <- sector_reading_num(readings$seconds[readings$reading %in% kind])
+  s <- sector_reading_num(readings$seconds[readings$reading %in% kind & readings$state %in% "read"])
   if (length(s) == 0L || anyNA(s)) NA_real_ else max(s)
 }
 

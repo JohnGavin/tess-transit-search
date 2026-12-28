@@ -502,9 +502,10 @@ test_that("with a complete listing the four checks PASS; a path outside the fold
   # a path planned twice: a second unit that names the same detector, shard and label as unit 1 plans the same files again
   same <- a
   same$units <- rbind(a$units, transform(a$units[1L, ], job = 6L))
+  same$lc <- rbind(a$lc, transform(a$lc[1L, ], job = 6L)) # the extra unit has its one accepted copy, so that only the paths are at fault
   twice_planned <- sector_index_structure(same, jobs, CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, c("index-a", "size-test-a"), full, CONFIG_SECTOR, detectors = c("1-1", "2-1"))
   expect_identical(twice_planned$checks[["unique_paths"]], "FAIL")
-  expect_identical(twice_planned$checks[["inside_prefix"]], "PASS") # the other checks are not what failed
+  expect_identical(unname(twice_planned$checks[c("inside_prefix", "one_accepted_copy", "folder_entries")]), rep("PASS", 3L)) # the other three are not what failed
   expect_identical(twice_planned$outcome, "FAIL")
   # a path outside the sector's folder: the planner is replaced by one that also plans a file under another folder
   local_override("sector_index_planned_paths", function(...) c(planned, "other-folder/s0098/index-a/star_index.parquet"))
@@ -802,5 +803,14 @@ test_that("no constant or function of the sector files is defined in two files, 
   expect_false(exists("SECTOR_READINGS_COLUMNS"))
   expect_false(exists("SECTOR_INDEX_ROUNDS"))
   # the check of the table takes its values from the same home as the judge: the outcome words of the structure rows
-  expect_true(all(SECTOR_OUTCOMES %in% c("PASS", "FAIL", "INDETERMINATE")))
+  # shown by what it does: the check follows the one home, SECTOR_OUTCOMES
+  maybe <- si_table_ok(checks = c(inside_prefix = "PASS", unique_paths = "PASS", one_accepted_copy = "PASS", folder_entries = "INDETERMINATE"))
+  expect_identical(sector_index_readings_check(maybe, 5L)$outcome, "PASS")
+  local_override("SECTOR_OUTCOMES", c("PASS", "FAIL"))
+  narrowed <- sector_index_readings_check(maybe, 5L)
+  expect_identical(narrowed$outcome, "FAIL")
+  expect_true(any(grepl("structure: a value", narrowed$reasons, fixed = TRUE)))
+  local_override("SECTOR_OUTCOMES", c("PASS", "FAIL", "INDETERMINATE", "MAYBE"))
+  widened <- si_table_ok(checks = c(inside_prefix = "PASS", unique_paths = "PASS", one_accepted_copy = "PASS", folder_entries = "MAYBE"))
+  expect_identical(sector_index_readings_check(widened, 5L)$outcome, "PASS")
 })
