@@ -80,3 +80,18 @@ s1_fake_job <- function(name, created = "2026-12-30T09:00:00Z", queue = 3, resto
   list(name = name, created_at = created, started_at = started, completed_at = t, steps = steps)
 }
 s1_jobs_json <- function(jobs) as.character(jsonlite::toJSON(list(total_count = length(jobs), jobs = jobs), auto_unbox = TRUE))
+
+# ---- plan 0054: the readings table of the shared format (plans/sector_<stage key>_readings.csv) ----------------------------------------
+# One row per round of a reading (`index` and `size_test`, five rounds each) and one row per structure check. All values are made up.
+rd_rows <- function(reading = "index", seconds = rep(0.4, 5L), state = rep("read", 5L), n_points = rep(100, 5L), n_expected = rep(100, 5L),
+                    stage = "one_camera") {
+  data.frame(stage = stage, reading = reading, round = seq_along(seconds), tic_id = as.character(1000L + seq_along(seconds)),
+             unit = 1L + seq_along(seconds), seconds = seconds, state = state, n_points = n_points, n_expected = n_expected,
+             index_label = "idx-1", value = NA_character_, read_utc = "2026-12-30T10:00:00Z", stringsAsFactors = FALSE)
+}
+rd_struct <- function(values = c(inside_prefix = "PASS", unique_paths = "PASS", one_accepted_copy = "PASS", folder_entries = "PASS"), stage = "one_camera") {
+  data.frame(stage = stage, reading = "structure", round = NA_integer_, tic_id = NA_character_, unit = NA_integer_, seconds = NA_real_,
+             state = names(values), n_points = NA_real_, n_expected = NA_real_, index_label = NA_character_, value = unname(values),
+             read_utc = NA_character_, stringsAsFactors = FALSE)
+}
+rd_table <- function(...) rbind(rd_rows("index"), rd_rows("size_test"), rd_struct(), ...)

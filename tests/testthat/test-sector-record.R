@@ -1576,3 +1576,375 @@ test_that("a chunk and the fill whose batch logs have no result line are INDETER
   expect_identical(resf$outcome, "INDETERMINATE")
   expect_match(resf$reason_class, "log_rejected", fixed = TRUE)
 })
+
+# ---- plan 0054: the closing of the one-camera stage (scripts/record_sector_gate.R --stage=one_camera --close) ----------------------------
+# The plans folder of stage 1 and the five recorded chunks of stage 2 (made-up batch logs, recorded by the recorder itself) is built once and
+# copied for each test. The held numbers below are made up and written to a file in a temporary folder, as the real ones are kept in one.
+cl_cache <- new.env()
+cl_n_chunks <- function() max(rec_chunk_list()$chunk[rec_chunk_list()$stage == rec_cam()])
+cl_record_chunk <- function(out, k, label, log = function(n, u) rec_batch_lines(n, u)) {
+  jl <- rec_chunk_list()
+  units <- jl$job[jl$stage == rec_cam() & jl$chunk == k]
+  dir <- file.path(out, paste0("saved-", label))
+  rec_make_batch_dir(dir, rec_groups(units), log = log)
+  utils::capture.output(res <- rec_batch_main(list(out = out, dir = dir), rec_cam(), rec_one(dir, label), chunk = k))
+  unlink(dir, recursive = TRUE)
+  res
+}
+cl_build <- function() {
+  out <- tempfile("close-")
+  dir.create(file.path(out, "plans"), recursive = TRUE)
+  for (f in c("sector_one_detector_jobs.csv", "sector_one_detector_gate.csv")) file.copy(file.path(project_root, "plans", f), file.path(out, "plans", f))
+  for (k in seq_len(cl_n_chunks())) {
+    res <- cl_record_chunk(out, k, paste0("one-camera-", k))
+    stopifnot(identical(res$exit, 0L))
+  }
+  out
+}
+cl_copy <- function(frame = parent.frame()) {
+  if (is.null(cl_cache$out)) {
+    cl_cache$out <- cl_build()
+    withr::defer(unlink(cl_cache$out, recursive = TRUE), envir = testthat::teardown_env())
+  }
+  out <- withr::local_tempdir(.local_envir = frame)
+  file.copy(file.path(cl_cache$out, intersect(c("plans", "data"), list.files(cl_cache$out))), out, recursive = TRUE)
+  out
+}
+cl_plans <- function(out) file.path(out, "plans")
+cl_paths <- function(out) sector_close_paths(rec_cam(), cl_plans(out), CONFIG_SECTOR$sector_stage_keys)
+cl_write_readings <- function(out, tbl = rd_table()) {
+  utils::write.csv(tbl, cl_paths(out)[["readings"]], row.names = FALSE, na = "")
+}
+cl_chunk_tables <- function(out) {
+  dplyr::bind_rows(lapply(seq_len(cl_n_chunks()), function(k) {
+    utils::read.csv(sector_record_paths(rec_cam(), cl_plans(out), CONFIG_SECTOR$sector_stage_keys, chunk = k)[["jobs"]], stringsAsFactors = FALSE)
+  }))
+}
+# the made-up held inputs: a file in a temporary folder, read by the same reader the script uses
+cl_held <- function(limit = 31L, reserve = 5L, frame = parent.frame()) {
+  p <- file.path(withr::local_tempdir(.local_envir = frame), "inputs.csv")
+  writeLines(c(paste(SECTOR_INPUT_FIELDS, collapse = ","), sprintf("concurrent_job_limit,%d,READ,a made-up page,2026-12-24", limit),
+               sprintf("job_reserve,%d,DECIDED,made-up,2026-12-24", reserve)), p)
+  sector_read_inputs(p)
+}
+cl_no_held <- function() list(state = "absent", limit = NA_real_, reserve = NA_real_, limit_incomplete = FALSE)
+# the budget W that lets `rounds` rounds of the median job of the made-up chunks through, and no more
+cl_wall <- function(out, rounds) rounds * sector_item1_round_seconds(cl_chunk_tables(out), CONFIG_SECTOR$sector_shards_per_job)$seconds / 3600 + 0.01
+cl_close <- function(out, held = cl_held(frame = parent.frame()), extra = character(), cfg = list(), now = as.POSIXct("2027-01-05 12:00:00", tz = "UTC")) {
+  ctx <- rec_ctx(out)
+  ctx$held <- held
+  ctx$cfg <- utils::modifyList(ctx$cfg, cfg)
+  opts <- sector_record_args(c("--stage=one_camera", "--close", extra), CONFIG_SECTOR$sector_stage_keys)
+  txt <- utils::capture.output(res <- sector_record_main(opts, ctx, gh_fn = function(args) stop("no network in a test"), now = now))
+  c(res, list(text = txt))
+}
+cl_read <- function(out, which) utils::read.csv(cl_paths(out)[[which]], stringsAsFactors = FALSE, colClasses = "character", na.strings = character())
+cl_judged <- function(gate, part) gate$outcome[gate$part == part & gate$kind == "judged"]
+cl_value <- function(gate, part) gate$value[gate$part == part & gate$kind == "reported"]
+
+test_that("the closing mode's arguments: the one-camera stage only, no run, no folder, no chunk, no cap; the other stages say why", {
+  st <- CONFIG_SECTOR$sector_stage_keys
+  ok <- sector_record_args(c("--stage=one_camera", "--close"), st)
+  expect_null(ok$usage_error)
+  expect_identical(ok$mode, "close")
+  expect_false(ok$check)
+  expect_true(sector_record_args(c("--stage=one_camera", "--close", "--check", "--dry-run", "--out=/x"), st)$check)
+  for (bad in list(c("--stage=one_detector", "--close"), c(paste0("--stage=", SECTOR_FILL_STAGE), "--close"), c("--stage=one_camera", "--close", "--run=1:a-1"),
+                   c("--stage=one_camera", "--close", "--from-dir=/x:a-1"), c("--stage=one_camera", "--close", "--chunk=1"),
+                   c("--stage=one_camera", "--close", "--max-parallel=4"), c("--stage=one_camera", "--close", "--save=/x"))) {
+    expect_false(is.null(sector_record_args(bad, st)$usage_error), info = paste(bad, collapse = " "))
+  }
+  rest <- sector_record_args(c("--stage=rest_of_sector", "--close"), st)
+  expect_match(rest$usage_error, "not built", fixed = TRUE) # the closing of the last stage is a later step
+  # the other modes are as they were
+  expect_false(is.null(sector_record_args(c("--stage=one_camera", "--check"), st)$usage_error)) # a chunk is still required without --close
+  expect_identical(sector_record_args(c("--stage=one_camera", "--chunk=2", "--check"), st)$mode, "check")
+  expect_identical(sector_record_args(c("--stage=one_detector", "--run=1:a-1"), st)$mode, "record")
+  # through the main routine a usage error is exit 2 and nothing is written
+  out <- withr::local_tempdir()
+  ctx <- rec_ctx(out)
+  res <- sector_record_main(sector_record_args(c("--stage=one_detector", "--close"), st), ctx, gh_fn = function(args) stop("no network in a test"))
+  expect_identical(res$exit, 2L)
+})
+
+test_that("a stage is closed: every chunk's own reading, every unit accepted, the size over everything stored, item 1 and item 3; two tables are written", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  r <- cl_close(out, cfg = list(sector_wall_budget_hours = cl_wall(out, 27)))
+  expect_identical(r$exit, 0L, info = paste(r$outcome, r$reason_class, r$message))
+  expect_identical(r$outcome, "PASS")
+  p <- cl_paths(out)
+  expect_identical(basename(unname(p)), c("sector_one_camera_close_gate.csv", "sector_one_camera_item1.csv", "sector_one_camera_readings.csv"))
+  gate <- cl_read(out, "gate")
+  expect_identical(names(gate), SECTOR_GATE_FIELDS) # the columns of the other gate tables
+  for (k in seq_len(cl_n_chunks())) expect_identical(cl_judged(gate, paste0("chunk", k)), "PASS", info = k)
+  for (part in c("units", "size", "item1", "item3_structural", "item3_partial_reading", "item3_partial_size")) expect_identical(cl_judged(gate, part), "PASS", info = part)
+  expect_identical(cl_judged(gate, "item3"), "PARTIAL") # the index covers one camera: it neither passes nor blocks
+  expect_identical(cl_judged(gate, "gate"), "PASS")
+  item1 <- cl_read(out, "item1")
+  expect_identical(names(item1), c("stage", "outcome", "reason_class", "time_vs_W", "read_date"))
+  expect_identical(nrow(item1), 1L)
+  expect_identical(unlist(item1[1L, ], use.names = FALSE), c("one_camera", "PASS", "ok", "AT_MOST_W", "2027-01-05"))
+  # the size rule counts everything stored over the whole stage: stage 1's bytes and 436 units of 1e6 bytes uploaded
+  expect_equal(as.numeric(cl_value(gate, "stored_bytes")), sum(rec_stage1_table()$bytes) + 436 * 1e6)
+  # item 1's median: first runs of full runner jobs of the chunks (4 chunks of 10 jobs and 3 full jobs of the fifth)
+  expect_equal(as.numeric(cl_value(gate, "item1_first_full_jobs")), 43)
+  expect_equal(as.numeric(cl_value(gate, "item1_starts")), 27)
+  # the hours the starts took, from the public times: 5 starts of 1,463 s (the first job 143 s before its first unit, the last read back 22 minutes after it)
+  expect_equal(as.numeric(cl_value(gate, "stage2_hours_took")), round(5 * 1463 / 3600, 2))
+  expect_equal(as.numeric(cl_value(gate, "stage2_hours_took_all_units")), round(5 * 1463 / 3600 / 436 * nrow(rec_chunk_list()), 2))
+  expect_identical(cl_value(gate, "stage2_hours_basis"), "started_utc")
+  expect_identical(cl_judged(gate, "gate"), r$outcome)
+})
+
+test_that("the closing refuses to overwrite, and a dry run reads and prints and writes nothing", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  cfg <- list(sector_wall_budget_hours = cl_wall(out, 27))
+  dry <- cl_close(out, extra = "--dry-run", cfg = cfg)
+  expect_identical(dry$exit, 0L)
+  expect_false(any(file.exists(cl_paths(out)[c("gate", "item1")])))
+  expect_true(any(grepl("GATE", dry$text, fixed = TRUE)))
+  cl_close(out, cfg = cfg)
+  before <- unname(tools::md5sum(cl_paths(out)[c("gate", "item1")]))
+  again <- cl_close(out, cfg = cfg)
+  expect_identical(again$exit, 2L)
+  expect_identical(again$reason_class, "table_exists")
+  expect_identical(unname(tools::md5sum(cl_paths(out)[c("gate", "item1")])), before)
+})
+
+test_that("a chunk that was not recorded makes the gate INDETERMINATE and names it; nothing is written", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  unlink(sector_record_paths(rec_cam(), cl_plans(out), CONFIG_SECTOR$sector_stage_keys, chunk = 3L))
+  r <- cl_close(out, extra = "--dry-run", cfg = list(sector_wall_budget_hours = 1e6))
+  expect_identical(r$exit, 3L)
+  expect_identical(r$outcome, "INDETERMINATE")
+  expect_match(r$reason_class, "chunk3", fixed = TRUE)
+  expect_identical(cl_judged(r$table, "chunk3"), "INDETERMINATE")
+  expect_identical(r$table$reason_class[r$table$part == "chunk3"], "chunk_not_recorded")
+  expect_identical(cl_judged(r$table, "chunk2"), "PASS")
+  expect_identical(cl_judged(r$table, "units"), "INDETERMINATE") # its units have no accepted copy in any table
+  expect_match(r$table$reason_class[r$table$part == "size" & r$table$kind == "judged"], "earlier_chunk_not_recorded", fixed = TRUE)
+  wrote <- cl_close(out, cfg = list(sector_wall_budget_hours = 1e6))
+  expect_identical(wrote$exit, 3L)
+  expect_false(any(file.exists(cl_paths(out)[c("gate", "item1")]))) # a close with an input missing is not recorded: it could not be written again
+  expect_match(wrote$message, "nothing is written", fixed = TRUE)
+})
+
+test_that("a chunk's own FAIL stays a FAIL at the gate, and a unit that failed its upload is not accepted", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  p5 <- sector_record_paths(rec_cam(), cl_plans(out), CONFIG_SECTOR$sector_stage_keys, chunk = cl_n_chunks())
+  unlink(p5)
+  failed <- FALSE
+  bad_log <- function(n, u) {
+    lines <- rec_batch_lines(n, u)
+    if (n == 1L) {
+      at <- grep("\"upload_status\":\"uploaded\"", lines, fixed = TRUE)[1L]
+      lines[at] <- sub("\"upload_status\":\"uploaded\"", "\"upload_status\":\"upload_failed\"", lines[at], fixed = TRUE)
+      failed <<- !identical(lines[at], rec_batch_lines(n, u)[at])
+    }
+    lines
+  }
+  res <- cl_record_chunk(out, cl_n_chunks(), "one-camera-5b", log = bad_log)
+  expect_true(failed) # the planted failure is in the log
+  expect_identical(res$exit, 1L, info = paste(res$outcome, res$reason_class))
+  r <- cl_close(out)
+  expect_identical(r$exit, 1L)
+  expect_identical(r$outcome, "FAIL")
+  expect_identical(cl_judged(r$table, paste0("chunk", cl_n_chunks())), "FAIL")
+  expect_false(identical(r$table$reason_class[r$table$part == paste0("chunk", cl_n_chunks()) & r$table$kind == "judged"], "chunk_gate_differs"))
+  expect_identical(cl_judged(r$table, "units"), "FAIL")
+  expect_identical(cl_judged(r$table, "chunk1"), "PASS") # the chunks that passed are not averaged into it, and it is not averaged into them
+  expect_true(all(file.exists(cl_paths(out)[c("gate", "item1")]))) # a FAIL is recorded as it is
+})
+
+test_that("a unit whose rows say it did not report leaves the gate INDETERMINATE through its chunk and the units part", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  unlink(sector_record_paths(rec_cam(), cl_plans(out), CONFIG_SECTOR$sector_stage_keys, chunk = cl_n_chunks()))
+  jl <- rec_chunk_list()
+  units <- jl$job[jl$stage == rec_cam() & jl$chunk == cl_n_chunks()]
+  res <- cl_record_chunk(out, cl_n_chunks(), "one-camera-5c", log = function(n, u) rec_batch_lines(n, u, skip = if (n == 1L) units[3L] else integer()))
+  expect_identical(res$exit, 3L)
+  r <- cl_close(out, cfg = list(sector_wall_budget_hours = 1e6))
+  expect_identical(r$exit, 3L)
+  expect_identical(r$outcome, "INDETERMINATE")
+  expect_identical(cl_judged(r$table, "units"), "INDETERMINATE")
+  expect_identical(cl_judged(r$table, paste0("chunk", cl_n_chunks())), "INDETERMINATE")
+  expect_identical(cl_judged(r$table, "chunk1"), "PASS")
+})
+
+test_that("a chunk whose committed gate table is not what its committed jobs table gives is a FAIL with its own reason", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  p2 <- sector_record_paths(rec_cam(), cl_plans(out), CONFIG_SECTOR$sector_stage_keys, chunk = 2L)[["gate"]]
+  g <- utils::read.csv(p2, stringsAsFactors = FALSE, colClasses = "character", na.strings = character())
+  g$value[g$part == "accepted_stars"] <- "1"
+  utils::write.csv(g, p2, row.names = FALSE)
+  r <- cl_close(out, cfg = list(sector_wall_budget_hours = 1e6))
+  expect_identical(r$exit, 1L)
+  expect_identical(cl_judged(r$table, "chunk2"), "FAIL")
+  expect_identical(r$table$reason_class[r$table$part == "chunk2" & r$table$kind == "judged"], "chunk_gate_differs")
+  expect_identical(cl_judged(r$table, "chunk1"), "PASS")
+})
+
+test_that("item 3 is judged from the readings table: a 429 or an unreachable Hub is INDETERMINATE, a round at the target is FAIL, no table is INDETERMINATE and not written", {
+  cfg <- list(sector_wall_budget_hours = 1e6)
+  out <- cl_copy()
+  cl_write_readings(out, rbind(rd_rows("index", seconds = c(0.4, NA, 0.4, 0.4, 0.4), state = c("read", "hub_429", rep("read", 3L))), rd_rows("size_test"), rd_struct()))
+  r <- cl_close(out, cfg = cfg)
+  expect_identical(r$exit, 3L)
+  expect_identical(cl_judged(r$table, "item3_partial_reading"), "INDETERMINATE")
+  expect_match(r$table$reason_class[r$table$part == "item3_partial_reading"], "index_hub_429", fixed = TRUE)
+  expect_true(all(file.exists(cl_paths(out)[c("gate", "item1")]))) # a measurement that was not decided is recorded
+  out2 <- cl_copy()
+  cl_write_readings(out2, rbind(rd_rows("index"), rd_rows("size_test", seconds = c(0.4, NA, 0.4, 0.4, CONFIG_SECTOR$sector_index_read_target_s),
+                                                           state = c("read", "hub_unreachable", rep("read", 3L))), rd_struct()))
+  r2 <- cl_close(out2, cfg = cfg)
+  expect_identical(r2$exit, 1L) # the round at exactly the target fails the gate even beside an unreachable round
+  expect_identical(cl_judged(r2$table, "item3_partial_size"), "FAIL")
+  out3 <- cl_copy()
+  r3 <- cl_close(out3, cfg = cfg) # no readings table at all
+  expect_identical(r3$exit, 3L)
+  expect_match(r3$reason_class, "readings_not_recorded", fixed = TRUE)
+  expect_false(any(file.exists(cl_paths(out3)[c("gate", "item1")])))
+  out4 <- cl_copy()
+  cl_write_readings(out4, rbind(rd_rows("index"), rd_rows("size_test"), rd_struct(c(inside_prefix = "PASS", unique_paths = "FAIL", one_accepted_copy = "PASS", folder_entries = "PASS"))))
+  expect_identical(cl_close(out4, cfg = cfg)$exit, 1L)
+})
+
+test_that("item 1 at the closing: the held number and the cap give the jobs at once, the outcome is a word, and a held input that cannot be read stops the recording", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  w <- cl_wall(out, 27) # 27 rounds: one for every start when ten jobs run at once
+  # a held number above the cap: ten at once, 27 rounds, at most W
+  expect_identical(cl_close(out, held = cl_held(31L, 5L), extra = "--dry-run", cfg = list(sector_wall_budget_hours = w))$outcome, "PASS")
+  # a held number of 4 (8 minus 4): 76 rounds (3 + 1, then 3 x 4 + 1, then 3 x 19 + 2), above the same W
+  low <- cl_close(out, held = cl_held(8L, 4L), extra = "--dry-run", cfg = list(sector_wall_budget_hours = w))
+  expect_identical(low$outcome, "FAIL")
+  expect_identical(cl_judged(low$table, "item1"), "FAIL")
+  expect_identical(low$table$reason_class[low$table$part == "item1"], "wall_over_W")
+  expect_identical(cl_value(low$table, "item1_time_vs_W"), "ABOVE_W")
+  # a cap below the held number
+  capped <- cl_close(out, held = cl_held(31L, 5L), extra = "--dry-run", cfg = list(sector_wall_budget_hours = w, sector_max_runner_jobs = 5L))
+  expect_identical(capped$outcome, "FAIL") # five at once: more rounds than the 27 that W allows
+  # no held input, an unreadable one, an incomplete one: INDETERMINATE with a reason class and no number, and nothing is written
+  for (h in list(cl_no_held(), list(state = "unreadable", limit = NA_real_, reserve = NA_real_, limit_incomplete = FALSE),
+                 list(state = "ok", limit = NA_real_, reserve = 5, limit_incomplete = TRUE))) {
+    r <- cl_close(out, held = h, cfg = list(sector_wall_budget_hours = w))
+    expect_identical(r$exit, 3L)
+    expect_identical(cl_judged(r$table, "item1"), "INDETERMINATE")
+    expect_false(grepl("[0-9]", r$table$reason_class[r$table$part == "item1"]))
+    expect_identical(cl_value(r$table, "item1_time_vs_W"), "NOT_DECIDED")
+    expect_false(any(file.exists(cl_paths(out)[c("gate", "item1")])))
+  }
+  expect_identical(cl_close(out, held = NULL, extra = "--dry-run")$exit, 3L) # no held list at all is no held input
+})
+
+test_that("the held number, the reserve and the hours derived from them reach no output, no file, no message and no result", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  held <- cl_held(31L, 5L)
+  w <- cl_wall(out, 27)
+  r <- cl_close(out, held = held, cfg = list(sector_wall_budget_hours = w))
+  expect_identical(r$exit, 0L)
+  # the hours item 1 derives from the held number: 27 rounds of the median job
+  hours <- sector_item1_one_camera_gate(sector_parallel_slots(held), utils::modifyList(rec_cfg(), list(sector_wall_budget_hours = w)),
+                                        sector_item1_starts(rec_chunk_list(), 10L)$runner_jobs,
+                                        sector_item1_round_seconds(cl_chunk_tables(out), 10L)$seconds)$private$hours
+  expect_equal(hours, 27 * sector_item1_round_seconds(cl_chunk_tables(out), 10L)$seconds / 3600)
+  # everything the closing says or writes, in one folder, and the scan of the held keys with its made-up values
+  scan <- withr::local_tempdir()
+  writeLines(c(r$text, r$message, r$reason_class, capture.output(str(r))), file.path(scan, "output.txt"))
+  for (f in c("gate", "item1")) file.copy(cl_paths(out)[[f]], file.path(scan, paste0(f, ".csv")))
+  files <- list.files(scan)
+  expect_identical(sort(files), c("gate.csv", "item1.csv", "output.txt"))
+  values <- sector_held_values(held)
+  expect_identical(sort(names(values)), c("concurrent_job_limit", "job_reserve", "usable_jobs"))
+  expect_identical(sector_held_leaks(scan, files, values), character(0))
+  text <- paste(unlist(lapply(file.path(scan, files), readLines)), collapse = "\n")
+  expect_false(grepl(format(hours, digits = 7), text, fixed = TRUE)) # not the hours, in any of the figures that carry them
+  expect_false(grepl("private", text, fixed = TRUE))
+  expect_false(grepl("raw/", text, fixed = TRUE))
+  # the scan can fail: the same files with the value written beside its key are found
+  writeLines(c(readLines(file.path(scan, "output.txt")), "The reserve of jobs is 5."), file.path(scan, "output.txt"))
+  expect_identical(length(sector_held_leaks(scan, files, values)), 1L)
+  # a held input that is refused says so without the numbers it holds
+  bad <- list(state = "ok", limit = 31, reserve = 31, limit_incomplete = FALSE)
+  refused <- cl_close(out, held = bad, extra = "--dry-run")
+  expect_identical(refused$exit, 3L)
+  expect_false(grepl("31", paste(c(refused$text, refused$message, refused$reason_class), collapse = " "), fixed = TRUE))
+})
+
+test_that("--check recomputes from the committed tables: the same answer with and without the inputs file, item 1 compared where it can be recomputed", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  w <- cl_wall(out, 27)
+  cfg <- list(sector_wall_budget_hours = w)
+  rec <- cl_close(out, held = cl_held(31L, 5L), cfg = cfg)
+  expect_identical(rec$exit, 0L)
+  with_file <- cl_close(out, held = cl_held(31L, 5L), extra = "--check", cfg = cfg)
+  without <- cl_close(out, held = cl_no_held(), extra = "--check", cfg = cfg)
+  expect_identical(with_file$exit, 0L, info = with_file$message)
+  expect_identical(without$exit, 0L, info = without$message)
+  expect_identical(with_file$outcome, without$outcome) # item 1 is read from its committed row when the file is absent
+  expect_identical(with_file$outcome, "PASS")
+  expect_identical(without$text, with_file$text)
+  # an unreadable or incomplete file is as good as none for the same answer
+  expect_identical(cl_close(out, held = list(state = "unreadable", limit = NA_real_, reserve = NA_real_, limit_incomplete = FALSE), extra = "--check", cfg = cfg)$exit, 0L)
+  expect_identical(cl_close(out, held = NULL, extra = "--check", cfg = cfg)$exit, 0L)
+  # a different held number, where the file can be read, gives a different item 1: the tables differ from the recomputation
+  moved <- cl_close(out, held = cl_held(8L, 4L), extra = "--check", cfg = cfg)
+  expect_identical(moved$exit, 1L)
+  expect_match(moved$message, "item 1", fixed = TRUE)
+  expect_false(grepl("[0-9]+ rounds|jobs at once", paste(moved$text, moved$message)))
+  # the committed item 1 row altered: the gate table no longer equals the recomputation, with or without the file
+  it <- cl_paths(out)[["item1"]]
+  d <- cl_read(out, "item1")
+  d$outcome <- "FAIL"
+  utils::write.csv(d, it, row.names = FALSE)
+  expect_identical(cl_close(out, held = cl_no_held(), extra = "--check", cfg = cfg)$exit, 1L)
+  expect_identical(cl_close(out, held = cl_held(31L, 5L), extra = "--check", cfg = cfg)$exit, 1L)
+  d$outcome <- "PASS"
+  utils::write.csv(d, it, row.names = FALSE)
+  expect_identical(cl_close(out, held = cl_no_held(), extra = "--check", cfg = cfg)$exit, 0L)
+  # the committed gate table altered
+  g <- cl_read(out, "gate")
+  g$outcome[g$part == "size"] <- "FAIL"
+  utils::write.csv(g, cl_paths(out)[["gate"]], row.names = FALSE)
+  expect_identical(cl_close(out, held = cl_no_held(), extra = "--check", cfg = cfg)$exit, 1L)
+})
+
+test_that("--check cannot read a table that is gone: exit 3, naming it", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  cfg <- list(sector_wall_budget_hours = cl_wall(out, 27))
+  expect_identical(cl_close(out, extra = "--check", cfg = cfg)$exit, 3L) # nothing was recorded yet
+  cl_close(out, cfg = cfg)
+  unlink(cl_paths(out)[["item1"]])
+  r <- cl_close(out, extra = "--check", cfg = cfg)
+  expect_identical(r$exit, 3L)
+  expect_match(r$message, "sector_one_camera_item1.csv", fixed = TRUE)
+  out2 <- cl_copy()
+  cl_write_readings(out2)
+  cfg2 <- list(sector_wall_budget_hours = cl_wall(out2, 27))
+  cl_close(out2, cfg = cfg2)
+  unlink(sector_record_paths(rec_cam(), cl_plans(out2), CONFIG_SECTOR$sector_stage_keys, chunk = 2L))
+  r2 <- cl_close(out2, extra = "--check", cfg = cfg2)
+  expect_identical(r2$exit, 3L)
+  unlink(cl_paths(out2)[["readings"]])
+  expect_identical(cl_close(out2, extra = "--check")$exit, 3L)
+})
+
+test_that("the size rule at the closing counts everything stored, over the whole stage, and a stage over the budget is FAIL", {
+  out <- cl_copy()
+  cl_write_readings(out)
+  small <- cl_close(out, extra = "--dry-run", cfg = list(sector_wall_budget_hours = 1e6, sector_hf_free_private_gb = 1))
+  expect_identical(cl_judged(small$table, "size"), "FAIL")
+  expect_match(small$table$reason_class[small$table$part == "size" & small$table$kind == "judged"], "over_budget", fixed = TRUE)
+  expect_identical(small$outcome, "FAIL")
+  # an earlier chunk's table that nobody wrote is not a smaller store, it is not decided (the size part names it)
+  expect_equal(as.numeric(cl_value(small$table, "stored_bytes")), sum(rec_stage1_table()$bytes) + 436 * 1e6)
+})
