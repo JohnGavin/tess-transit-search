@@ -4,17 +4,62 @@
 - **Change 1, results:** every star gets a saved status, and every star with usable data gets a saved search result. A new check fails the stage if one is missing.
 - **Change 2, size:** for the stars still to run, only the 10-minute and 30-minute averages are stored: about 47 GB for the whole sector instead of 173 GB.
 - **Change 3, waiting:** each job handles 10 batches of 250 stars, and one start launches at most 10 jobs, so no job waits for another.
-- **First run after this is built:** search 27,060 stars of stage 1 again from their stored data, and fetch again the 219 that have none. About 3 hours on GitHub.
-- **You decide later, before stage 2:** at 10 jobs at a time the whole sector takes about 96 hours, over your limit of 72. Either raise the limit, or allow 14 or more jobs. The build and the first run do not wait for the answer.
+- **Status, 2026-12-27:** built, and the first run is done. All 27,279 stars of stage 1 have a saved status, and all 27,060 with usable data have a saved search result. The check reads PASS.
+- **You decide, before stage 2:** at 10 jobs at a time, stages 2 and 3 need about 120 hours of running, over your limit of 72. Proposed: raise the limit to 130 hours, and give each job 8 batches instead of 10. The first run showed why (first fold).
 
 | Step | What happens | Needs from the owner |
 |---|---|---|
-| 1. Build | code and tests, no run | your merge |
-| 2. Fill the gap in stage 1 | one start, 10 jobs | nothing: it is part of change 1 |
+| 1. Build (done) | code and tests, no run | nothing |
+| 2. Fill the gap in stage 1 (done) | a trial of one batch, then one start of 10 jobs | nothing |
 | 3. Prepare the check that will end stage 2 (time, and speed of finding a star) | code only | nothing more |
-| 4. Stage 2 | 5 starts of about 3.6 hours each | a written go-ahead, and the 72-hour decision |
+| 4. Stage 2 | about 22 hours in all | a written go-ahead, and the 72-hour decision |
 
 Written before any code for it exists, and corrected after one review (last fold). The rules below are not edited after a run; results go in a separate section.
+
+<details>
+<summary>Results, 2026-12-27: stage 1 is complete, and slow machines matter</summary>
+
+**The check.** Recorded by `scripts/record_sector_gate.R` in [`sector_one_detector_results_gate.csv`](sector_one_detector_results_gate.csv) and [`sector_one_detector_results_jobs.csv`](sector_one_detector_results_jobs.csv), from two runs: a [trial of one unit](https://github.com/JohnGavin/tess-transit-search/actions/runs/52164461201) and [the other 109](https://github.com/JohnGavin/tess-transit-search/actions/runs/52165279030).
+
+| Reading | Value |
+|---|---|
+| gate; units reported | PASS; 110 of 110 |
+| stars assigned; with a status row | 27,279; 27,279 |
+| usable stars; with a search row | 27,060; 27,060 |
+| search errors; rows missing, doubled or unexpected | 0; 0 |
+| stars fetched again; failed; now usable | 219; 0; 0 |
+| units whose search counts differ from the first run | 0 |
+| bytes added on the Hub | 2.6 MB |
+| longest wait in the queue | 3 s |
+| highest memory of one process | 631 MB |
+
+The recorded stage 1 gate stays FAIL. This table stands beside it.
+
+**What was not expected.** The run took 3.6 hours, not about 3. GitHub's machines differ in speed, and a job of several units stays on one machine. Search time per unit, median within a job: 575 to 591 s in four jobs, 703 to 747 s in three, 1,107 to 1,123 s in the other three.
+
+The table below ("Where the numbers come from") joined consecutive units of stage 1, which had run on different machines, so slow and fast ones averaged out. That hid the slow case. The first run of stage 1 shows the same three speeds. With its full shards sorted by search time (under 700 s, 700 to 1,000 s, over 1,000 s; [`sector_machine_speeds.csv`](sector_machine_speeds.csv)):
+
+| Machine | Shards | One unit, without setup | A job of 10 units | A job of 8 units |
+|---|---|---|---|---|
+| fast | 39 | 1,007 s | 2.8 h | 2.3 h |
+| middle | 44 | 1,291 s | 3.6 h | 2.9 h |
+| slow | 26 | 1,703 s | 4.8 h | 3.8 h |
+
+- **Ten units do not fit on a slow machine.** No unit starts after 4 hours, so a slow job leaves its tenth unit for another start. The 4 hours limit when the last unit may start, not when the job ends; the hard limit is the 300 minutes of the job. Eight units fit.
+- **A start ends with its slowest job,** and most starts of 10 jobs hold a slow one. A simulation that draws each job's speed from the stage 1 shards gives the hours below for stages 2 and 3 together. They are the median of 1,500 draws, with the 5 % to 95 % range in brackets:
+
+| Units per job | 10 jobs at a time | 14 jobs at a time |
+|---|---|---|
+| 8 | 120 h (117 to 122), 31 starts | 87 h (85 to 89), 22 starts |
+| 10 | 112 h (110 to 114), 27 starts, with units left over and run again | 83 h (81 to 85), 20 starts |
+
+The script is [`scripts/sector_time_estimate.R`](../scripts/sector_time_estimate.R); it writes [`sector_time_estimate.csv`](sector_time_estimate.csv), and `--check` recomputes it. The simulation assumes that machines are drawn at random in the proportions of stage 1, and that a job keeps one speed. It leaves out pauses between starts and any failed unit, so the real spread is wider than the ranges. The proposed 130 hours leaves about 10 for them.
+
+**Item 1 as worded reads lower than the real time,** because it uses the median job: 33 starts of 2.9 h are about 95 hours at 8 units. The wording stays; the hours that starts really took will be reported beside it.
+
+**Proposed to the owner, not decided:** a limit of 130 hours, 10 jobs at a time, 8 units per job. No setting is changed here.
+
+</details>
 
 <details>
 <summary>Terms used</summary>

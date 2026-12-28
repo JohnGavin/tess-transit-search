@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-27 (stage 1 of the sector run now has its search results; refs GitHub #85)
+
+### Completed
+- The search results and fetch statuses of stage 1 are stored and checked: 27,279 stars with a status, 27,060 usable stars with a search row, none missing. Runs 52164461201 (one unit) and 52165279030 (the other 109). Gate PASS in `plans/sector_one_detector_results_gate.csv` and `plans/sector_one_detector_results_jobs.csv`, with 14 rows in `plans/run_log.csv`; `--check` finds the tables equal to a recomputation. The stage 1 gate itself stays FAIL.
+- `R/sector_record.R`: recording several runs of the fill, fixed before the results were recorded. A failed or cancelled batch that a later run covers no longer spoils the gate, a run whose log is lost gets an empty total in the run log rather than one that is too small, and the search accounting counts only the accepted attempt of a unit.
+- Found: GitHub's machines differ in speed by a factor of about two, and a job of several shards stays on one of them. A job of ten shards takes about 4.8 hours on a slow machine, past the 4-hour stop. Stages 2 and 3 need about 120 hours at ten jobs at a time, not 96 for the whole sector. `plans/0053-sector-results-fewer-jobs.md` has the figures and a proposal for the owner (130 hours, eight shards per job); no setting of the run is changed.
+- `scripts/sector_time_estimate.R` and `R/sector_time.R` (new) make those hours from the stage 1 table with a fixed seed, and write `plans/sector_time_estimate.csv` and `plans/sector_machine_speeds.csv`; `--check` compares them with a recomputation.
+- In `plans/run_log.csv` the `job_total` of a fill run is always empty: its logs do not time the download of the stored file or the repeated fetches, so a total would be too small.
+- `VERSION` 0.1.41 to 0.1.42 (patch); `README.md` version line and file counts edited by hand.
+
 ## 2026-12-27 (the sector run keeps its search results, stores less and stops queuing; refs GitHub #85)
 
 ### Completed
