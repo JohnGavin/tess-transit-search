@@ -525,6 +525,8 @@ test_that("no sector test starts a guarded script outside the one safe helper, a
   time_lines <- startsWith(body, "test-sector-time.R: ")
   expect_length(grep(paste0("system2\\(.*", r_word), body[time_lines], value = TRUE), 1L)
   expect_identical(grep("sector_(shard|preflight)|upload_sector_card", body[time_lines], value = TRUE), character())
+  expect_identical(regmatches(body[time_lines], regexpr("[A-Za-z0-9_]+[.]R\"", body[time_lines])), "sector_time_estimate.R\"") # the only script it names
+  expect_length(grep("stdout = TRUE, stderr = TRUE, timeout = [0-9]+\\)\\)$", body[time_lines]), 1L) # its one launch has a timeout
   others <- body[!time_lines]
   launches <- grep(r_word, others, value = TRUE)
   expect_true(all(startsWith(launches, "test-sector-workflow.R: ")), info = paste(launches, collapse = "\n")) # no other test file starts R
