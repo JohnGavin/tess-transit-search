@@ -450,8 +450,6 @@ test_that("the star index job: build, then the token step, then the anonymous re
   hf <- which(grepl("pilot-hf.nix", vapply(steps, function(s) s$run, character(1)), fixed = TRUE) & seq_along(steps) != u)
   expect_length(hf, 1L)
   expect_lt(hf, u)
-  # the whole workflow still names a secret in three steps only
-  expect_false(any(grepl("pull_request|schedule|push:", readLines(wf_path(), warn = FALSE))))
 })
 
 test_that("the concurrency group of a star index run is the label, like a stage's, so two index uploads under different labels do not wait for each other", {

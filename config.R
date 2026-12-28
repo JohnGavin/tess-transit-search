@@ -1478,3 +1478,10 @@ CONFIG_SECTOR$sector_time_seed <- 53L # MANUAL, WAIVER (2026-12-28, #85): Source
 CONFIG_SECTOR$sector_time_draws <- 1500L # MANUAL, WAIVER (2026-12-28, #85): Source: none. Reason: a choice of the number of simulated runs of stages 2 and 3 for each pair of jobs at a time and units per job.
 CONFIG_SECTOR$sector_time_jobs_at_a_time <- c(10L, 14L) # MANUAL, WAIVER (2026-12-28, #85): Source: the two numbers of runner jobs at a time that plans/0053 compares. Reason: a choice of candidates.
 CONFIG_SECTOR$sector_time_units_per_job <- 6L:10L # MANUAL, WAIVER (2026-12-28, #85): Source: none. Reason: a choice of the sizes of a runner job (units) the simulation tries.
+# ---- the star index and its reading times (plans/0054, R/sector_index.R, scripts/time_star_index.R, scripts/upload_star_index.R) ------------
+# The made-up index's row count and its rows per detector come from plans/ccd_slice_selection.csv, the one-star read target from
+# CONFIG$read_one_star_target_s (sector_index_read_target_s above); only what no file holds is entered here.
+CONFIG_SECTOR$sector_index_rounds <- 5L # MANUAL, WAIVER (2026-12-28, #85): Source: plans/0054-stage-2-check.md (the index reading and the size test are each made in five rounds, each round in a new R process). Reason: the plan's count of readings of each kind.
+CONFIG_SECTOR$sector_index_seed <- 54L # MANUAL, WAIVER (2026-12-28, #85): Source: none. Reason: a choice; any whole number gives a valid draw of the ten stars and of the made-up rows, and a fixed one makes the choice the same on every run.
+CONFIG_SECTOR$sector_index_hub_tries <- 5L # MANUAL, WAIVER (2026-12-28, #85): Source: the same rule as sector_card_hub_tries (a read over the network waits out a lost connection and ends INDETERMINATE past a cap). The most reads of one hosted file in scripts/upload_star_index.R (a status file in the build, an index file in the read back). Reason: a choice, not a measurement.
+CONFIG_SECTOR$sector_index_hub_wait_s <- 10 # MANUAL, WAIVER (2026-12-28, #85): Source: the same rule. The seconds between two reads of one hosted file. Reason: a choice, not a measurement.
