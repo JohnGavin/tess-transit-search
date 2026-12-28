@@ -1899,7 +1899,7 @@ test_that("--check recomputes from the committed tables: the same answer with an
   moved <- cl_close(out, held = cl_held(8L, 4L), extra = "--check", cfg = cfg)
   expect_identical(moved$exit, 1L)
   expect_match(moved$message, "item 1", fixed = TRUE)
-  expect_false(grepl("[0-9]+ rounds|jobs at once", paste(moved$text, moved$message)))
+  expect_false(any(grepl("[0-9]+ rounds|jobs at once", c(moved$text, moved$message))))
   # the committed item 1 row altered: the gate table no longer equals the recomputation, with or without the file
   it <- cl_paths(out)[["item1"]]
   d <- cl_read(out, "item1")

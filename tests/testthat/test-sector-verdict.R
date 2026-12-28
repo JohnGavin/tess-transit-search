@@ -1072,9 +1072,9 @@ test_that("the hours the starts of stage 2 took: from the first job's start to t
           upload_finished_utc = "2026-12-30T10:39:00Z", readback_finished_utc = "2026-12-30T10:40:00Z")
   d <- later(1L, 1L, 7L, 100, label = "c2")
   # a job starts its units 100 s of setup and 63 s of start-up (wait 3, restore 40, build 20) after it was created
-  # c1: first job created 09:57:17, last job ended 10:40:00 = 2,563 s; c2: 10:00:00 - 163 s to 10:22:00 = 1,363 s
+  # c1: first job created 09:57:17, last job ended 10:40:00 = 2,563 s; c2: 10:00:00 - 163 s to 10:22:00 = 1,483 s
   s <- sector_start_spans(rbind(a, b, d))
-  expect_equal(s$hours, (2563 + 1363) / 3600)
+  expect_equal(s$hours, (2563 + 1483) / 3600)
   expect_identical(s$basis, "started_utc")
   # no start time: the job's own seconds and start-up give it, counted back from its end: 100 + 2 x 1,051 + 63 = 2,265 s
   nostart <- sector_start_spans(bt(2L, 1L, 1L, 100, label = "c1", started_utc = NA))

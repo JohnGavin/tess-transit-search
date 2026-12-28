@@ -1,8 +1,9 @@
 # Plan 0049 (GitHub #85): the recorder of the sector gates. A finished dispatch of the sector run is read from its job records and
 # its job logs (fetched read-only with `gh`, or already saved in a folder), parsed by R/sector_logs.R, judged by the verdict functions of
 # R/sector_verdict.R, and written as two committed tables (one row per job, and the gate with each part's outcome and the figures it
-# reports) and as rows of the run log. Results are read from the logs, never typed. Only the one-detector gate is built here: the later
-# gates need readings (the index, the wall time at the account's own allowance) that no code makes yet.
+# reports) and as rows of the run log. Results are read from the logs, never typed. A later stage is recorded one chunk at a time; plan 0054's
+# --close mode (R/sector_close.R) closes the one-camera stage from the committed tables of its chunks and its readings table. The closing of
+# the rest-of-sector stage is not built.
 # Outcomes are PASS, FAIL and INDETERMINATE and never share an exit: 0, 1 and 3 (2 is usage). A job that is still running, a log that is
 # missing, a log the parser rejects, a lost network past its cap: INDETERMINATE with a reason class, never FAIL.
 # No function here reads CONFIG: the settings arrive in `ctx` (the script builds it) and in `cfg`. The one-detector gate reads nothing
@@ -731,12 +732,12 @@ sector_card_records <- function(plans_dir, stages, job_list) {
 
 # ---- arguments -----------------------------------------------------------------------------------------------------------------------------------------
 
-# The arguments of scripts/record_sector_gate.R. Returns list(usage_error = NULL or text, stage, mode = "record" or "check", runs, dry_run,
-# max_parallel, save, out). `runs` has one row per --run=<id>:<label> (kind "run") or --from-dir=<folder>:<label> (kind "dir").
+# The arguments of scripts/record_sector_gate.R. Returns list(usage_error = NULL or text, stage, mode = "record", "check" or "close" (--close, the
+# closing of the one-camera stage: R/sector_close.R), check, runs, dry_run, max_parallel, save, out). `runs` has one row per --run=<id>:<label> (kind "run") or --from-dir=<folder>:<label> (kind "dir").
 sector_record_args <- function(args, stages) {
   bad <- function(msg) list(usage_error = msg)
   flags <- c("stage", "run", "from-dir", "max-parallel", "save", "out", "chunk")
-  switches <- c("check", "dry-run")
+  switches <- c("check", "dry-run", "close")
   known <- vapply(args, function(a) any(startsWith(a, paste0("--", flags, "="))) || a %in% paste0("--", switches), logical(1))
   if (!all(known)) {
     return(bad(paste0("unknown argument: ", args[!known][1L])))
@@ -752,7 +753,19 @@ sector_record_args <- function(args, stages) {
   if (length(chunk_txt) > 1L) {
     return(bad("--chunk is given once"))
   }
-  if (stage %in% stages[-1L]) {
+  # plan 0054: --close closes the one-camera stage from the committed tables of all its chunks, so it takes no chunk, run or folder
+  close <- "--close" %in% args
+  if (close && identical(stage, stages[3L])) {
+    return(bad(paste0("closing of the stage ", stage, " is not built here")))
+  }
+  if (close && !identical(stage, stages[2L])) {
+    return(bad(paste0("--close is for the stage ", stages[2L], " only")))
+  }
+  if (close) {
+    if (length(chunk_txt) > 0L) {
+      return(bad("--chunk is not used with --close: the closing reads every chunk"))
+    }
+  } else if (stage %in% stages[-1L]) {
     chunk <- if (length(chunk_txt) == 1L) pilot_whole_number(chunk_txt) else NA_integer_
     if (is.na(chunk) || chunk < 1L) {
       return(bad(paste0("--chunk=<a whole number of at least 1> is required for the stage ", stage)))
@@ -764,6 +777,9 @@ sector_record_args <- function(args, stages) {
   split_label <- function(x) data.frame(head = sub(":[^:]*$", "", x), label = sub("^.*:", "", x), has = grepl(":", x, fixed = TRUE), stringsAsFactors = FALSE)
   runs <- split_label(val("run"))
   dirs <- split_label(val("from-dir"))
+  if (close && (nrow(runs) + nrow(dirs) > 0L || length(val("max-parallel")) > 0L || length(val("save")) > 0L)) {
+    return(bad("--close reads the committed tables only: --run, --from-dir, --max-parallel and --save are not allowed with it"))
+  }
   if (nrow(runs) > 0L && (!all(runs$has) || !all(grepl("^[0-9]+$", runs$head)) || !all(vapply(runs$label, pilot_label_ok, logical(1))))) {
     return(bad("--run=<run id (digits)>:<label (lower case letters, digits, hyphens)>"))
   }
@@ -787,7 +803,7 @@ sector_record_args <- function(args, stages) {
   if (check && nrow(runs) > 0L) {
     return(bad("--check reads the committed tables and, with --from-dir, saved logs; it fetches nothing, so --run is not allowed"))
   }
-  if (!check && nrow(runs) + nrow(dirs) == 0L) {
+  if (!check && !close && nrow(runs) + nrow(dirs) == 0L) {
     return(bad("give at least one --run=<id>:<label> or --from-dir=<folder>:<label>, or --check"))
   }
   mp <- val("max-parallel")
@@ -806,7 +822,7 @@ sector_record_args <- function(args, stages) {
   if (length(out) > 1L || (length(out) == 1L && !nzchar(out))) {
     return(bad("--out=<folder> is given once and is not empty"))
   }
-  list(usage_error = NULL, stage = stage, chunk = chunk, mode = if (check) "check" else "record",
+  list(usage_error = NULL, stage = stage, chunk = chunk, mode = if (close) "close" else if (check) "check" else "record", check = check,
        runs = rbind(data.frame(kind = character(), id = character(), dir = character(), label = character(), stringsAsFactors = FALSE),
                     if (nrow(runs) > 0L) data.frame(kind = "run", id = runs$head, dir = NA_character_, label = runs$label, stringsAsFactors = FALSE),
                     if (nrow(dirs) > 0L) data.frame(kind = "dir", id = NA_character_, dir = dirs$head, label = dirs$label, stringsAsFactors = FALSE)),
@@ -855,6 +871,13 @@ sector_record_main <- function(opts, ctx, gh_fn, sleep_fn = Sys.sleep, now = Sys
     return(done(3L, "INDETERMINATE", "committed_table_unreadable", paste0("a committed table could not be read: ", inputs$error)))
   }
   job_list <- sector_job_list(inputs$selection, ctx$shard_size, ctx$cfg$sector_chunk_units, ctx$stages)
+  if (identical(opts$mode, "close")) {
+    recheck <- function(k) {
+      sector_record_main(sector_record_args(c(paste0("--stage=", stage), paste0("--chunk=", k), "--check"), ctx$stages), ctx,
+                         gh_fn = function(args) cli::cli_abort("The closing reads no run."), now = now)
+    }
+    return(sector_close_main(opts, ctx, inputs, job_list, recheck, now))
+  }
   # the units the table covers: the whole stage 1, the whole fill (the units of stage 1), or one chunk of a later stage
   base_stage <- if (is_fill) ctx$stages[1L] else stage
   in_chunk <- if (is.na(chunk)) rep(TRUE, nrow(job_list)) else job_list$chunk == chunk

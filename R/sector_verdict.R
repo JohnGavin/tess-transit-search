@@ -8,6 +8,13 @@
 # it the rule answers INDETERMINATE.
 # Items 5 (compaction) and 9 (a filter) are not built in step 1: the plan decides them at a later gate.
 
+SECTOR_READING_STATES <- c("read", "read_error", "not_built", "hub_unreachable", "hub_429")
+# The shared format of plans/sector_<stage key>_readings.csv: one row per round of the index read and the size test, one per structure check.
+SECTOR_READING_COLUMNS <- c("stage", "reading", "round", "tic_id", "unit", "seconds", "state", "n_points", "n_expected", "index_label", "value", "read_utc")
+SECTOR_STRUCTURE_CHECKS <- c("inside_prefix", "unique_paths", "one_accepted_copy", "folder_entries")
+# The rounds of one reading: the plan fixes five (plan 0054). A file constant, as the shared format is.
+SECTOR_INDEX_ROUNDS <- 5L
+
 # ---- outcomes -------------------------------------------------------------------------------------------------------------------
 
 # The exit code of an outcome: 0 PASS, 1 FAIL, 3 INDETERMINATE (2 is usage). Stops on any other word.
@@ -239,11 +246,12 @@ sector_judged_rows <- function(tab) {
 
 # The runner jobs of a job table (plan 0053): one row per label and runner job with its units, its start-up seconds (queue + restore +
 # build, paid once; also without the queue) and its seconds (the job's own setup once, plus every unit's seconds), over the judged rows.
+# With `judged = FALSE` every row counts, so a unit that was run again still counts in the job that first ran it (item 1 reads first runs).
 # A table without the `runner_job` column is of old jobs of one unit each: every row is its own runner job and its seconds are the row's,
 # as before. A unit whose seconds are unknown makes the seconds of its job unknown, never smaller; a row with no runner job is its own
 # job of unknown seconds.
-sector_runner_jobs <- function(tab) {
-  tab <- sector_judged_rows(tab)
+sector_runner_jobs <- function(tab, judged = TRUE) {
+  if (judged) tab <- sector_judged_rows(tab)
   unit_s <- pilot_job_seconds(tab)
   restore_build <- pilot_num(tab$restore_seconds) + pilot_num(tab$build_seconds)
   startup <- pilot_num(tab$queue_seconds) + restore_build
@@ -500,21 +508,28 @@ sector_parallel_slots <- function(p) {
   list(slots = p$limit - p$reserve, reason_class = "ok")
 }
 
-# Item 1 at the one-camera gate: the wall time ceiling(jobs / slots) x (job seconds + start-up seconds) against W. `private` holds the hours (not for
-# the public record); the public fields say only AT_MOST_W, ABOVE_W or NOT_DECIDED.
-sector_item1_one_camera_gate <- function(slots, cfg, total, remaining, job_s, start_s) {
+# Item 1 at the one-camera gate (plan 0054): the wall time of every start of the sector against W. `held` is what sector_parallel_slots() returns;
+# `starts` the runner jobs of each start (sector_item1_starts()); `round_s` the seconds of one round, the median first-run full runner job plus its
+# start-up (sector_item1_round_seconds(), `round_why` its reason when it is NA). The jobs at once are the smaller of the dispatch cap
+# (sector_max_runner_jobs) and the held number; a start of n runner jobs takes ceiling(n / jobs at once) rounds. `private` holds the figures that
+# depend on the held number (not for the public record); the public fields say only AT_MOST_W, ABOVE_W or NOT_DECIDED.
+sector_item1_one_camera_gate <- function(held, cfg, starts, round_s, round_why = "job_seconds_missing") {
   num <- function(x) is.numeric(x) && length(x) == 1L && !is.na(x)
   w <- cfg$sector_wall_budget_hours
-  unsure <- c(if (!num(slots) || slots < 1) "parallel_not_recorded", if (!num(w)) "wall_budget_not_recorded",
-              if (!num(job_s)) "job_seconds_missing", if (!num(start_s)) "startup_not_recorded")
+  cap <- cfg$sector_max_runner_jobs
+  slots_ok <- is.list(held) && num(held$slots) && held$slots >= 1
+  held_why <- if (is.list(held) && is.character(held$reason_class) && !identical(held$reason_class, "ok")) held$reason_class else "parallel_not_recorded"
+  unsure <- c(if (!slots_ok) held_why, if (!num(cap) || cap < 1) "cap_not_recorded", if (!num(w)) "wall_budget_not_recorded",
+              if (length(starts) == 0L || anyNA(starts) || any(starts < 1)) "starts_not_known", if (!num(round_s)) round_why)
   if (length(unsure) > 0L) {
     r <- sector_result(unsure = unsure)
-    return(c(r, list(time_vs_W = "NOT_DECIDED", private = list(hours = NA_real_, remaining_hours = NA_real_))))
+    return(c(r, list(time_vs_W = "NOT_DECIDED", private = list(hours = NA_real_, jobs_at_once = NA_real_, rounds = NA_real_))))
   }
-  hours <- ceiling(total / slots) * (job_s + start_s) / 3600
-  rest <- ceiling(remaining / slots) * (job_s + start_s) / 3600
+  at_once <- min(cap, held$slots)
+  rounds <- sum(ceiling(starts / at_once))
+  hours <- rounds * round_s / 3600
   r <- if (hours <= w) sector_result() else sector_result(fail = "wall_over_W")
-  c(r, list(time_vs_W = if (hours <= w) "AT_MOST_W" else "ABOVE_W", private = list(hours = hours, remaining_hours = rest)))
+  c(r, list(time_vs_W = if (hours <= w) "AT_MOST_W" else "ABOVE_W", private = list(hours = hours, jobs_at_once = at_once, rounds = rounds)))
 }
 
 # The record that goes into the public repository: everything except the `private` fields.
@@ -523,11 +538,11 @@ sector_public_view <- function(x) x[setdiff(names(x), "private")]
 # ---- item 3: the index and the structure ---------------------------------------------------------------------------------------------
 
 # One reading of the index file: `seconds` to read one star through it, `state` one of read, read_error (the Hub answered and the read
-# raised an error: a failed read), not_built or hub_unreachable (it could not be made: not decided). PASS under the target, FAIL at it
-# or over it.
+# raised an error: a failed read), not_built, hub_unreachable or hub_429 (it could not be made, or the Hub refused: not decided). PASS under the
+# target, FAIL at it or over it.
 sector_index_reading <- function(seconds, state, cfg) {
-  if (!is.character(state) || length(state) != 1L || !state %in% c("read", "read_error", "not_built", "hub_unreachable")) {
-    cli::cli_abort("The reading {.arg state} must be read, read_error, not_built or hub_unreachable.")
+  if (!is.character(state) || length(state) != 1L || !state %in% SECTOR_READING_STATES) {
+    cli::cli_abort("The reading {.arg state} must be one of {.val {SECTOR_READING_STATES}}.")
   }
   if (state == "read_error") {
     return(sector_result(fail = "index_read_error"))
@@ -536,6 +551,71 @@ sector_index_reading <- function(seconds, state, cfg) {
     return(sector_result(unsure = if (state == "read") "index_time_not_recorded" else paste0("index_", state)))
   }
   if (seconds < cfg$sector_index_read_target_s) sector_result() else sector_result(fail = "index_read_over_target")
+}
+
+# A column of a readings table as numbers: text that is not a number is NA (an unreadable value is never a number, and never an error here:
+# the reading is then INDETERMINATE).
+sector_reading_num <- function(x) {
+  if (is.numeric(x)) {
+    return(as.numeric(x))
+  }
+  txt <- trimws(as.character(x))
+  ok <- !is.na(txt) & grepl("^[-+]?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]+)?$", txt)
+  out <- rep(NA_real_, length(txt))
+  out[ok] <- as.numeric(txt[ok])
+  out
+}
+
+# The five rounds of one reading (plan 0054): PASS only if all five were read under the target with the star's own number of rows; FAIL if any round
+# took the target or more, was a failed read (read_error) or returned a number of rows that is not the star's; otherwise INDETERMINATE (a round the
+# Hub did not answer, a missing time or count, or fewer or more than five rounds). A measured failure outranks what is missing.
+sector_index_five_rounds <- function(rounds, cfg) {
+  if (!is.data.frame(rounds) || !all(c("round", "seconds", "state", "n_points", "n_expected") %in% names(rounds))) {
+    return(sector_result(unsure = "readings_unreadable"))
+  }
+  st <- as.character(rounds$state)
+  secs <- sector_reading_num(rounds$seconds)
+  got <- sector_reading_num(rounds$n_points)
+  want <- sector_reading_num(rounds$n_expected)
+  read <- st %in% "read"
+  fail <- c(if (any(st %in% "read_error")) "index_read_error", if (any(read & !is.na(secs) & secs >= cfg$sector_index_read_target_s)) "index_read_over_target",
+            if (any(read & !is.na(got) & !is.na(want) & got != want)) "index_points_mismatch")
+  hub <- setdiff(unique(st[!is.na(st) & st %in% setdiff(SECTOR_READING_STATES, c("read", "read_error"))]), character())
+  unsure <- c(if (any(read & is.na(secs))) "index_time_not_recorded", if (any(read & (is.na(got) | is.na(want)))) "index_points_not_recorded",
+              if (length(hub) > 0L) paste0("index_", hub), if (any(is.na(st) | !st %in% SECTOR_READING_STATES)) "index_state_unknown",
+              if (!identical(sort(sector_reading_num(rounds$round)), as.numeric(seq_len(SECTOR_INDEX_ROUNDS)))) "rounds_not_five")
+  sector_result(fail, unsure)
+}
+
+# The readings table of one stage (plan 0054; the shared format of SECTOR_READING_COLUMNS) as the three readings item 3 needs: the structure
+# rows (one row per check, state = the check, value = its outcome), the index read and the size test (five rounds each). A table that is absent
+# or not in the format is INDETERMINATE for every reading, with a reason class of its own; a row of another stage is not this stage's; a reading
+# with no rows was not made. Returns list(structural, index, size_test), each with `outcome` and `reason_class`.
+sector_judge_readings <- function(readings, stage, cfg) {
+  all_unsure <- function(why) {
+    r <- sector_result(unsure = why)
+    list(structural = r, index = r, size_test = r)
+  }
+  if (is.null(readings)) {
+    return(all_unsure("readings_not_recorded"))
+  }
+  if (!is.data.frame(readings) || !all(SECTOR_READING_COLUMNS %in% names(readings))) {
+    return(all_unsure("readings_unreadable"))
+  }
+  rows <- readings[as.character(readings$stage) %in% stage, , drop = FALSE]
+  rounds_of <- function(kind) {
+    at <- rows[as.character(rows$reading) %in% kind, , drop = FALSE]
+    if (nrow(at) == 0L) sector_result(unsure = "reading_not_made") else sector_index_five_rounds(at, cfg)
+  }
+  struct <- rows[as.character(rows$reading) %in% "structure", , drop = FALSE]
+  value <- vapply(SECTOR_STRUCTURE_CHECKS, function(chk) {
+    at <- which(as.character(struct$state) == chk)
+    v <- if (length(at) == 1L) as.character(struct$value[at]) else NA_character_
+    if (!is.na(v) && v %in% SECTOR_OUTCOMES) v else "NOT_RECORDED"
+  }, character(1))
+  structural <- sector_result(names(value)[value == "FAIL"], c(names(value)[value == "INDETERMINATE"], if (any(value == "NOT_RECORDED")) paste0(names(value)[value == "NOT_RECORDED"], "_not_recorded")))
+  structural$checks <- value
+  list(structural = structural, index = rounds_of("index"), size_test = rounds_of("size_test"))
 }
 
 # The most entries any folder of `paths` holds directly (files and sub-folders).
