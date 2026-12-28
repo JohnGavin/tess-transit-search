@@ -399,30 +399,60 @@ test_that("the one-detector gate: the chunk reading and the running size project
   expect_identical(sector_gate_one_detector(reading(tab(3L)), size(stars_left = 1e7))$outcome, "FAIL")
 })
 
-item1b <- function(slots = 40, w = 72, total = 2523, remaining = 1977, job_s = 1000, start_s = 125, cfg = vc(sector_wall_budget_hours = w)) {
-  sector_item1_one_camera_gate(slots, cfg, total, remaining, job_s, start_s)
+# Item 1 by starts and rounds (plan 0054): the starts of the whole sector, the runner jobs of each, and the jobs that run at once: the smaller of
+# the dispatch cap (sector_max_runner_jobs, 10) and the held number of jobs. `held` is what sector_parallel_slots() returns.
+held_slots <- function(n) list(slots = n, reason_class = if (is.na(n)) "held_input_absent" else "ok")
+# starts of 10, 10, 10, 10 and 4 runner jobs, each round the median job plus its start-up: 3,600 s = 1 h
+item1b <- function(held = 26, w = 72, starts = c(10L, 10L, 10L, 10L, 4L), round_s = 3600, cfg = vc(sector_wall_budget_hours = w), ...) {
+  sector_item1_one_camera_gate(held_slots(held), cfg, starts, round_s, ...)
 }
-test_that("item 1 at the one-camera gate: ceiling(jobs / J) times (job seconds + start-up seconds) against W; INDETERMINATE when J, W, or a timing is missing", {
-  # 2,523 jobs over 40 at a time is 64 rounds of 1,125 s = 20 h exactly
-  expect_identical(outcome(item1b(w = 20)), "PASS") # exactly W
-  r <- item1b(w = 19.999)
+test_that("item 1 at the one-camera gate: the sum over the starts of ceiling(runner jobs / jobs at once) times the median job plus start-up, against W; INDETERMINATE when a figure is missing", {
+  # the held number 26 is above the cap of 10: 10 jobs at once, one round for every start: 5 rounds of 1 h
+  expect_identical(outcome(item1b(w = 5)), "PASS") # exactly W
+  r <- item1b(w = 4.999)
   expect_identical(r$outcome, "FAIL")
+  expect_identical(r$reason_class, "wall_over_W")
   expect_identical(r$time_vs_W, "ABOVE_W")
-  expect_identical(item1b(w = 20)$time_vs_W, "AT_MOST_W")
-  expect_equal(r$private$hours, 20)
-  expect_equal(r$private$remaining_hours, ceiling(1977 / 40) * 1125 / 3600) # reported next to it, not compared with W
-  expect_identical(outcome(item1b(slots = NA_real_)), "INDETERMINATE")
+  expect_identical(item1b(w = 5)$time_vs_W, "AT_MOST_W")
+  expect_equal(r$private$hours, 5)
+  expect_equal(r$private$rounds, 5)
+  expect_equal(r$private$jobs_at_once, 10)
+  expect_identical(outcome(item1b(held = NA_real_)), "INDETERMINATE")
+  expect_identical(item1b(held = NA_real_)$reason_class, "held_input_absent") # the reason class of the held reading, with no number
   expect_identical(outcome(item1b(w = NA_real_)), "INDETERMINATE")
-  expect_identical(outcome(item1b(start_s = NA_real_)), "INDETERMINATE")
-  expect_identical(outcome(item1b(job_s = NA_real_)), "INDETERMINATE")
-  expect_identical(outcome(item1b(slots = NA_real_, w = 0.001)), "INDETERMINATE") # a FAIL needs J
-  expect_identical(item1b(w = 20)$reason_class, "ok")
-  expect_identical(item1b(slots = NA_real_)$time_vs_W, "NOT_DECIDED")
+  expect_identical(outcome(item1b(round_s = NA_real_)), "INDETERMINATE")
+  expect_identical(item1b(round_s = NA_real_, round_why = "first_run_not_known")$reason_class, "first_run_not_known")
+  expect_identical(outcome(item1b(starts = integer())), "INDETERMINATE")
+  expect_identical(outcome(item1b(starts = c(10L, NA))), "INDETERMINATE")
+  expect_identical(outcome(item1b(held = NA_real_, w = 0.001)), "INDETERMINATE") # a FAIL needs the held number
+  expect_identical(item1b(w = 5)$reason_class, "ok")
+  expect_identical(item1b(held = NA_real_)$time_vs_W, "NOT_DECIDED")
+  expect_true(is.na(item1b(held = NA_real_)$private$hours))
+})
+
+test_that("item 1: the jobs that run at once are the smaller of the dispatch cap and the held number, in both directions", {
+  # the held number 4 is below the cap of 10: rounds are ceiling(10 / 4) = 3 for each of four starts and ceiling(4 / 4) = 1 for the last: 13 rounds
+  r <- item1b(held = 4, w = 13)
+  expect_identical(r$outcome, "PASS")
+  expect_equal(r$private$rounds, 13)
+  expect_equal(r$private$jobs_at_once, 4)
+  expect_identical(item1b(held = 4, w = 12.999)$outcome, "FAIL")
+  # a cap of 6 below the held number 26: ceiling(10 / 6) = 2 for each of four starts, ceiling(4 / 6) = 1: 9 rounds
+  low <- vc(sector_wall_budget_hours = 9, sector_max_runner_jobs = 6L)
+  expect_identical(sector_item1_one_camera_gate(held_slots(26), low, c(10L, 10L, 10L, 10L, 4L), 3600)$outcome, "PASS")
+  expect_equal(sector_item1_one_camera_gate(held_slots(26), low, c(10L, 10L, 10L, 10L, 4L), 3600)$private$rounds, 9)
+  low$sector_wall_budget_hours <- 8.999
+  expect_identical(sector_item1_one_camera_gate(held_slots(26), low, c(10L, 10L, 10L, 10L, 4L), 3600)$outcome, "FAIL")
+  # the round is the median job plus its start-up: 10,770 s over 5 rounds is 14.958333 h
+  expect_equal(item1b(round_s = 10770, w = 100)$private$hours, 5 * 10770 / 3600)
+  expect_identical(item1b(round_s = 10770, w = 14.9583)$time_vs_W, "ABOVE_W")
+  expect_identical(item1b(round_s = 10770, w = 14.9584)$time_vs_W, "AT_MOST_W")
 })
 
 test_that("the account's number stays private: the public view of item 1 holds words only, and the slots come from the held file, never from a tracked one", {
-  pub <- sector_public_view(item1b(w = 20))
+  pub <- sector_public_view(item1b(w = 5))
   expect_false("private" %in% names(pub))
+  expect_identical(sort(names(pub)), c("outcome", "reason_class", "time_vs_W"))
   expect_false(any(grepl("[0-9]", unlist(pub))))
   p <- function(limit, reserve, state = "ok") list(state = state, limit = limit, reserve = reserve, limit_incomplete = FALSE)
   expect_equal(sector_parallel_slots(p(37, 9))$slots, 28)
@@ -467,9 +497,11 @@ test_that("an index reading: PASS under the target, FAIL at it or over it or on 
   expect_identical(outcome(rd(tgt)), "FAIL") # exactly the target is not under it
   expect_identical(outcome(rd(tgt + 5)), "FAIL")
   expect_identical(outcome(rd(NA_real_, "read_error")), "FAIL") # a read that errors while the Hub answered is a failed read, not a time
-  for (st in c("not_built", "hub_unreachable")) expect_identical(outcome(rd(NA_real_, st)), "INDETERMINATE", info = st)
+  for (st in c("not_built", "hub_unreachable", "hub_429")) expect_identical(outcome(rd(NA_real_, st)), "INDETERMINATE", info = st)
+  expect_identical(rd(NA_real_, "hub_429")$reason_class, "index_hub_429") # a Hub that answers HTTP 429 (too many requests) is not decided, and says so
   expect_identical(outcome(rd(NA_real_)), "INDETERMINATE") # the time was not recorded
   expect_identical(outcome(rd(1, "hub_unreachable")), "INDETERMINATE")
+  expect_identical(outcome(rd(1, "hub_429")), "INDETERMINATE") # a time beside a 429 is not a reading
   expect_error(rd(1, "whatever"), "state")
 })
 
@@ -504,14 +536,14 @@ test_that("structural checks: no path outside the prefix, no path twice, one acc
 })
 
 test_that("the one-camera gate: the same rules as the one-detector gate, item 1 recomputed, item 3 with a partial reading left out of the PASS test; item 5 is not named", {
-  g <- function(chunk = reading(), s = size(), i1 = item1b(w = 20), i3 = list(outcome = "PARTIAL", reason_class = "partial")) sector_gate_one_camera(chunk, s, i1, i3)
+  g <- function(chunk = reading(), s = size(), i1 = item1b(w = 5), i3 = list(outcome = "PARTIAL", reason_class = "partial")) sector_gate_one_camera(chunk, s, i1, i3)
   expect_identical(g()$outcome, "PASS") # a partial reading of item 3 is not a PASS and not a blocker
-  expect_identical(g(i1 = item1b(w = 19))$outcome, "FAIL")
+  expect_identical(g(i1 = item1b(w = 4))$outcome, "FAIL")
   expect_identical(g(i3 = list(outcome = "FAIL", reason_class = "x"))$outcome, "FAIL")
   expect_identical(g(i3 = list(outcome = "INDETERMINATE", reason_class = "x"))$outcome, "INDETERMINATE")
-  expect_identical(g(i1 = item1b(slots = NA_real_))$outcome, "INDETERMINATE")
+  expect_identical(g(i1 = item1b(held = NA_real_))$outcome, "INDETERMINATE")
   expect_identical(g(chunk = reading(tab(3L)))$outcome, "INDETERMINATE")
-  expect_identical(g(chunk = reading(tab(3L)), i1 = item1b(w = 19))$outcome, "FAIL")
+  expect_identical(g(chunk = reading(tab(3L)), i1 = item1b(w = 4))$outcome, "FAIL")
   expect_identical(g(s = size(stars_left = 1e7))$outcome, "FAIL")
   expect_false(any(grepl("item5", g()$parts$part)))
 })
@@ -854,4 +886,252 @@ test_that("search accounting of a table of batches reads each unit's accepted at
   # a mismatch in an attempt that was not accepted is cured with it
   bad_first <- bt(1L, upload_status = "upload_failed", readback_state = NA, results_n_searched = 150L)
   expect_identical(outcome(sector_search_accounting(rbind(bad_first, again), 1L)), "PASS")
+})
+
+# ---- plan 0054: the readings table (item 3 by five rounds), and item 1 by starts and rounds -----------------------------------------------
+# The readings table is made by rd_rows(), rd_struct() and rd_table() of helper-sector.R (the shared format, made-up values).
+
+test_that("the five rounds of a reading: PASS only if all five are under the target; any round at or over it, or a failed read, is FAIL; otherwise INDETERMINATE", {
+  tgt <- CONFIG_SECTOR$sector_index_read_target_s
+  five <- function(...) sector_index_five_rounds(rd_rows(...), vc())
+  expect_identical(outcome(five()), "PASS")
+  expect_identical(outcome(five(seconds = c(0.4, 0.4, 0.4, 0.4, tgt - 0.001))), "PASS")
+  at <- five(seconds = c(0.4, 0.4, 0.4, 0.4, tgt)) # exactly the target is not under it
+  expect_identical(at$outcome, "FAIL")
+  expect_identical(at$reason_class, "index_read_over_target")
+  # a read that errors while the Hub answered, and a count that is not the star's: failed reads
+  expect_identical(outcome(five(seconds = c(0.4, NA, 0.4, 0.4, 0.4), state = c("read", "read_error", rep("read", 3L)))), "FAIL")
+  few <- five(n_points = c(100, 100, 99, 100, 100)) # the reader returned one row too few in one round
+  expect_identical(few$outcome, "FAIL")
+  expect_identical(few$reason_class, "index_points_mismatch")
+  expect_identical(outcome(five(n_points = c(100, 100, 101, 100, 100))), "FAIL") # one too many is a mismatch as well
+  # a Hub that could not be reached, or answered 429, in one round of five: not decided
+  for (st in c("hub_unreachable", "hub_429", "not_built")) {
+    r <- five(seconds = c(0.4, NA, 0.4, 0.4, 0.4), state = c("read", st, rep("read", 3L)))
+    expect_identical(r$outcome, "INDETERMINATE", info = st)
+    expect_identical(r$reason_class, paste0("index_", st), info = st)
+  }
+  # exactly the target in one round FAILs even beside an unreachable round: FAIL outranks INDETERMINATE
+  both <- five(seconds = c(tgt, NA, 0.4, 0.4, 0.4), state = c("read", "hub_unreachable", rep("read", 3L)))
+  expect_identical(both$outcome, "FAIL")
+  expect_identical(five(seconds = c(tgt, NA, 0.4, 0.4, 0.4), state = c("read", "hub_429", rep("read", 3L)))$outcome, "FAIL")
+  # a read with no count to compare is not a pass
+  expect_identical(outcome(five(n_points = c(100, NA, 100, 100, 100))), "INDETERMINATE")
+  expect_identical(outcome(five(seconds = c(0.4, NA, 0.4, 0.4, 0.4))), "INDETERMINATE") # a read with no time
+})
+
+test_that("fewer or more than five rounds, or a round numbered twice, is INDETERMINATE; a round over the target still FAILs", {
+  r5 <- rd_rows()
+  four <- sector_index_five_rounds(r5[1:4, ], vc())
+  expect_identical(four$outcome, "INDETERMINATE")
+  expect_identical(four$reason_class, "rounds_not_five")
+  six <- rbind(r5, transform(r5[1L, ], round = 6L))
+  expect_identical(outcome(sector_index_five_rounds(six, vc())), "INDETERMINATE")
+  twice <- r5
+  twice$round[5L] <- 4L
+  expect_identical(outcome(sector_index_five_rounds(twice, vc())), "INDETERMINATE")
+  slow4 <- r5[1:4, ]
+  slow4$seconds[2L] <- 5
+  expect_identical(outcome(sector_index_five_rounds(slow4, vc())), "FAIL") # a measured failure is not hidden by a missing round
+  expect_identical(outcome(sector_index_five_rounds(r5[0L, ], vc())), "INDETERMINATE")
+  expect_identical(outcome(sector_index_five_rounds(data.frame(x = 1), vc())), "INDETERMINATE") # not a readings table
+})
+
+test_that("the number of rounds is the setting sector_index_rounds, passed through cfg: it has no second home", {
+  expect_false(exists("SECTOR_INDEX_ROUNDS")) # the setting is the one home
+  expect_identical(CONFIG_SECTOR$sector_index_rounds, 5L)
+  three <- rd_rows(seconds = rep(0.4, 3L), state = rep("read", 3L), n_points = rep(100, 3L), n_expected = rep(100, 3L))
+  expect_identical(outcome(sector_index_five_rounds(three, vc(sector_index_rounds = 3L))), "PASS")
+  expect_identical(sector_index_five_rounds(three, vc())$reason_class, "rounds_not_five") # five are asked for by the setting as it is
+  expect_identical(outcome(sector_index_five_rounds(rd_rows(), vc(sector_index_rounds = 3L))), "INDETERMINATE")
+})
+
+test_that("when all ten rounds were read they must be of ten different units: a unit twice is INDETERMINATE with a reason of its own, a measured FAIL still wins", {
+  same <- rbind(rd_rows("index"), transform(rd_rows("size_test"), unit = rd_rows("index")$unit))
+  j <- sector_judge_readings(rbind(same, rd_struct()), "one_camera", vc())
+  expect_identical(c(j$index$outcome, j$size_test$outcome), rep("INDETERMINATE", 2L))
+  expect_match(j$index$reason_class, "readings_units_not_distinct", fixed = TRUE)
+  expect_match(j$size_test$reason_class, "readings_units_not_distinct", fixed = TRUE)
+  expect_identical(sector_judge_readings(rbind(rd_table()), "one_camera", vc())$index$outcome, "PASS") # ten different units
+  # one round was not read: the rule asks nothing of the units
+  not_all <- same
+  not_all$state[2L] <- "hub_429"
+  not_all$seconds[2L] <- NA_real_
+  j2 <- sector_judge_readings(rbind(not_all, rd_struct()), "one_camera", vc())
+  expect_false(grepl("readings_units_not_distinct", j2$index$reason_class, fixed = TRUE))
+  expect_identical(j2$index$outcome, "INDETERMINATE") # the 429
+  # a unit that is not recorded on a round that was read is not a different unit
+  blank <- rbind(rd_rows("index"), rd_rows("size_test"))
+  blank$unit[3L] <- NA_integer_
+  expect_match(sector_judge_readings(rbind(blank, rd_struct()), "one_camera", vc())$index$reason_class, "readings_units_not_distinct", fixed = TRUE)
+  # a round at the target is a FAIL whatever the units are
+  slow <- same
+  slow$seconds[1L] <- CONFIG_SECTOR$sector_index_read_target_s
+  expect_identical(sector_judge_readings(rbind(slow, rd_struct()), "one_camera", vc())$index$outcome, "FAIL")
+})
+
+test_that("the readings table is judged: reading 1, reading 2 and the structure rows; the structure rows give the structural outcome", {
+  j <- sector_judge_readings(rd_table(), "one_camera", vc())
+  expect_identical(c(j$structural$outcome, j$index$outcome, j$size_test$outcome), rep("PASS", 3L))
+  i3 <- sector_item3("one_camera", j$structural, j$index, j$size_test, stages = CONFIG_SECTOR$sector_stage_keys)
+  expect_identical(i3$outcome, "PARTIAL") # never a PASS at this gate
+  slow <- rbind(rd_rows("index"), rd_rows("size_test", seconds = c(0.4, 0.4, 3, 0.4, 0.4)), rd_struct())
+  expect_identical(sector_judge_readings(slow, "one_camera", vc())$size_test$outcome, "FAIL")
+  expect_identical(sector_item3("one_camera", sector_judge_readings(slow, "one_camera", vc())$structural,
+                                sector_judge_readings(slow, "one_camera", vc())$index, sector_judge_readings(slow, "one_camera", vc())$size_test,
+                                stages = CONFIG_SECTOR$sector_stage_keys)$outcome, "FAIL")
+  bad <- sector_judge_readings(rbind(rd_rows("index"), rd_rows("size_test"), rd_struct(c(inside_prefix = "PASS", unique_paths = "FAIL", one_accepted_copy = "PASS", folder_entries = "PASS"))), "one_camera", vc())
+  expect_identical(bad$structural$outcome, "FAIL")
+  expect_match(bad$structural$reason_class, "unique_paths", fixed = TRUE)
+  unsure <- sector_judge_readings(rbind(rd_rows("index"), rd_rows("size_test"), rd_struct(c(inside_prefix = "PASS", unique_paths = "PASS", one_accepted_copy = "PASS", folder_entries = "INDETERMINATE"))), "one_camera", vc())
+  expect_identical(unsure$structural$outcome, "INDETERMINATE")
+  # FAIL outranks INDETERMINATE among the structure checks
+  both <- sector_judge_readings(rbind(rd_rows("index"), rd_rows("size_test"), rd_struct(c(inside_prefix = "FAIL", unique_paths = "PASS", one_accepted_copy = "PASS", folder_entries = "INDETERMINATE"))), "one_camera", vc())
+  expect_identical(both$structural$outcome, "FAIL")
+  # a check that has no row, or two rows, or a value that is not an outcome, is not a pass
+  missing <- sector_judge_readings(rbind(rd_rows("index"), rd_rows("size_test"), rd_struct()[-4L, ]), "one_camera", vc())
+  expect_identical(missing$structural$outcome, "INDETERMINATE")
+  twice <- sector_judge_readings(rbind(rd_rows("index"), rd_rows("size_test"), rd_struct(), rd_struct()[1L, ]), "one_camera", vc())
+  expect_identical(twice$structural$outcome, "INDETERMINATE")
+  odd <- rd_struct()
+  odd$value[2L] <- "OK"
+  expect_identical(sector_judge_readings(rbind(rd_rows("index"), rd_rows("size_test"), odd), "one_camera", vc())$structural$outcome, "INDETERMINATE")
+  # a reading that has no rows at all was not made
+  none <- sector_judge_readings(rbind(rd_rows("index"), rd_struct()), "one_camera", vc())
+  expect_identical(none$size_test$outcome, "INDETERMINATE")
+  expect_identical(none$index$outcome, "PASS")
+  # rows of another stage are not this stage's
+  other <- sector_judge_readings(rbind(rd_rows("index", stage = "one_detector"), rd_rows("size_test", stage = "one_detector"), rd_struct(stage = "one_detector")), "one_camera", vc())
+  expect_identical(c(other$structural$outcome, other$index$outcome, other$size_test$outcome), rep("INDETERMINATE", 3L))
+  expect_identical(sector_judge_readings(rd_table(), "one_camera", vc())$index$outcome, "PASS")
+})
+
+test_that("a readings table that is absent or not in the shared format is INDETERMINATE for every reading, with a reason class of its own", {
+  none <- sector_judge_readings(NULL, "one_camera", vc())
+  expect_identical(c(none$structural$outcome, none$index$outcome, none$size_test$outcome), rep("INDETERMINATE", 3L))
+  expect_identical(none$index$reason_class, "readings_not_recorded")
+  odd <- sector_judge_readings(rd_table()[, c("stage", "reading", "round")], "one_camera", vc())
+  expect_identical(odd$index$outcome, "INDETERMINATE")
+  expect_identical(odd$index$reason_class, "readings_unreadable")
+  badstate <- rd_table()
+  badstate$state[1L] <- "whatever"
+  r <- sector_judge_readings(badstate, "one_camera", vc())
+  expect_identical(r$index$outcome, "INDETERMINATE") # an unknown state is not decided, and no error stops the closing
+})
+
+# ---- item 1: the runner jobs of the first runs ------------------------------------------------------------------------------------------
+# Times of a table row that are all later than bt()'s own (which are 2026-12-30): a re-run label.
+later <- function(...) {
+  bt(..., started_utc = "2026-12-31T10:00:00Z", finished_utc = "2026-12-31T10:20:00Z", upload_finished_utc = "2026-12-31T10:21:00Z",
+     readback_finished_utc = "2026-12-31T10:22:00Z")
+}
+# Three full first runs of ten units (10,610 s, 10,710 s and 10,810 s of job, 60 s of start-up each) and a short last job of four units.
+first_runs <- function() {
+  rbind(bt(10L, 1L, 1L, 100, label = "c1"), bt(10L, 2L, 11L, 200, label = "c1"), bt(10L, 3L, 21L, 300, label = "c1"), bt(4L, 4L, 31L, 100, label = "c1"))
+}
+# Re-runs under a later label: unit 15 alone (it is in the first run's batch 2) and a full job of units 21 to 30 with far fewer seconds.
+reruns <- function() rbind(later(1L, 1L, 15L, 50, label = "c2"), later(10L, 2L, 21L, 10, label = "c2"))
+
+test_that("the runner jobs of a table can be read without judging: a unit that was run again still counts in the job that first ran it", {
+  all <- rbind(first_runs(), reruns())
+  judged <- sector_runner_jobs(all)
+  whole <- sector_runner_jobs(all, judged = FALSE)
+  expect_equal(whole$job_seconds[1:3], c(10610, 10710, 10810)) # unit 15 and units 21 to 30 stay in their first jobs
+  expect_identical(whole$n_units[1:3], c(10L, 10L, 10L))
+  expect_equal(judged$job_seconds[2L], 200 + 9 * 1051) # judged: unit 15's seconds are the re-run's and leave the first job
+  expect_identical(judged$n_units[2L], 9L)
+  expect_identical(nrow(whole), 6L) # c1: four jobs, c2: two
+  expect_identical(sector_runner_jobs(first_runs())$job_seconds, sector_runner_jobs(first_runs(), judged = FALSE)$job_seconds) # no re-run: the same
+})
+
+test_that("the first runs of full runner jobs: a re-run label's jobs and a short last job are left out, and how a first run is known is the first label of its units, by time", {
+  j <- sector_first_run_jobs(rbind(first_runs(), reruns()), 10L)
+  expect_identical(j$label, c("c1", "c1", "c1", "c1", "c2", "c2"))
+  expect_identical(j$first, c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE))
+  expect_identical(j$full, c(TRUE, TRUE, TRUE, FALSE, FALSE, TRUE)) # the short job has four units; a re-run of ten units is full and not first
+  r <- sector_item1_round_seconds(rbind(first_runs(), reruns()), 10L)
+  expect_identical(r$reason_class, "ok")
+  expect_identical(r$n_jobs, 3L)
+  # (10,610 + 63), (10,710 + 63) and (10,810 + 63): the median job plus its start-up of 63 s (wait 3, restore 40, build 20; plan 0053 item 7:
+  # the start-up includes the wait in the queue)
+  expect_equal(r$seconds, 10773)
+  expect_equal(sector_item1_round_seconds(first_runs(), 10L)$seconds, 10773) # the re-runs and the short job do not move it
+  expect_equal(sector_item1_round_seconds(first_runs()[1:20, ], 10L)$seconds, (10673 + 10773) / 2) # two jobs: the mean of the two middle ones
+  # read as the judged rows (the re-run units dropped from their first jobs) the second job would have had 9 units: 9,659 + 63 = 9,722 s
+  expect_equal(sector_runner_jobs(rbind(first_runs(), reruns()))$job_seconds[2L] + 63, 9722)
+})
+
+test_that("item 1's round includes the wait for a runner in the start-up, and a wait that is not recorded leaves it undecided", {
+  # one full job of ten units: 10,610 s of job; wait 300 + restore 40 + build 20 = 360 s of start-up
+  waited <- bt(10L, 1L, 1L, 100, label = "c1", queue_seconds = 300)
+  expect_equal(sector_item1_round_seconds(waited, 10L)$seconds, 10610 + 360)
+  expect_false(isTRUE(all.equal(sector_item1_round_seconds(waited, 10L)$seconds, 10610 + 60))) # not the start-up without the wait
+  # no queue time recorded: the start-up is not known, so the round is not decided
+  unknown <- sector_item1_round_seconds(bt(10L, 1L, 1L, 100, label = "c1", queue_seconds = NA_real_), 10L)
+  expect_true(is.na(unknown$seconds))
+  expect_identical(unknown$reason_class, "startup_not_recorded")
+})
+
+test_that("item 1's median job is INDETERMINATE, with a reason of its own, when a full first job has no known seconds or start-up, no first run is known, or there is none", {
+  expect_identical(sector_item1_round_seconds(bt(10L, 1L, 1L, 100, label = "c1", search_seconds = c(NA, rep(600, 9L))), 10L)$reason_class, "job_seconds_missing")
+  expect_identical(sector_item1_round_seconds(bt(10L, 1L, 1L, 100, label = "c1", restore_seconds = NA_real_), 10L)$reason_class, "startup_not_recorded")
+  expect_identical(sector_item1_round_seconds(bt(4L, 1L, 1L, 100, label = "c1"), 10L)$reason_class, "no_full_first_job") # only a short job
+  expect_identical(sector_item1_round_seconds(tab(), 10L)$reason_class, "not_batch_table") # a table of one-unit jobs has no runner jobs of several units
+  expect_identical(sector_item1_round_seconds(NULL, 10L)$reason_class, "not_batch_table")
+  # the order of two labels that have no time is not known: a tie is not an order, and a missing time is not an early one
+  a <- bt(10L, 1L, 1L, 100, label = "c1")
+  tie <- rbind(a, bt(10L, 1L, 1L, 100, label = "c2"))
+  expect_identical(sector_item1_round_seconds(tie, 10L)$reason_class, "first_run_not_known")
+  blank <- rbind(a, bt(10L, 1L, 1L, 100, label = "c2", started_utc = NA, finished_utc = NA, upload_finished_utc = NA, readback_finished_utc = NA))
+  expect_identical(sector_item1_round_seconds(blank, 10L)$reason_class, "first_run_not_known")
+  expect_true(is.na(sector_item1_round_seconds(blank, 10L)$seconds))
+  # the same two labels with their times known (c2 later) have a first run
+  expect_identical(sector_item1_round_seconds(rbind(a, later(10L, 1L, 1L, 100, label = "c2")), 10L)$reason_class, "ok")
+  # a failed attempt's unknown seconds stay in the first job: the reading cannot be decided, not made smaller
+  crashed <- rbind(crashed_first(), rerun_of(10L))
+  crashed$label[crashed$label == "a1"] <- "c1"
+  crashed$label[crashed$label == "a2"] <- "c2"
+  crashed$runner_job[crashed$label == "c2"] <- "batch 2"
+  crashed[crashed$label == "c2", c("started_utc", "finished_utc", "upload_finished_utc")] <- "2026-12-31T10:00:00Z"
+  expect_identical(sector_item1_round_seconds(crashed, 10L)$reason_class, "job_seconds_missing")
+})
+
+test_that("the starts of item 1 are the chunks of the job list over all three stages, each with its runner jobs", {
+  jl <- data.frame(stage = rep(c("a", "b"), c(110L, 25L)), chunk = c(rep(1L, 100L), rep(2L, 10L), rep(1L, 25L)))
+  s <- sector_item1_starts(jl, 10L)
+  expect_identical(s$stage, c("a", "a", "b"))
+  expect_identical(s$units, c(100L, 10L, 25L))
+  expect_identical(s$runner_jobs, c(10L, 1L, 3L)) # ceiling(25 / 10) = 3: a short last job
+  # the real job list, cut as the recorder cuts it: stages of 110, 436 and 1,977 units in chunks of 100, as plan 0053 counts: 27 starts
+  real <- sector_item1_starts(s1_jobs(max_jobs = CONFIG_SECTOR$sector_chunk_units), CONFIG_SECTOR$sector_shards_per_job)
+  expect_identical(nrow(real), 27L)
+  expect_identical(sum(real$units), nrow(s1_jobs()))
+  expect_identical(as.vector(tapply(real$units, factor(real$stage, levels = CONFIG_SECTOR$sector_stage_keys), sum)), c(110L, 436L, 1977L))
+  expect_identical(real$runner_jobs[1:2], c(10L, 1L))
+  expect_error(sector_item1_starts(data.frame(x = 1), 10L), "stage")
+})
+
+test_that("the hours the starts of stage 2 took: from the first job's start to the last job's end, summed over the starts, from public time columns only", {
+  a <- bt(2L, 1L, 1L, 100, label = "c1") # starts 10:00:00 and ends 10:22:00
+  b <- bt(2L, 2L, 3L, 100, label = "c1", started_utc = "2026-12-30T10:05:00Z", finished_utc = "2026-12-30T10:38:00Z",
+          upload_finished_utc = "2026-12-30T10:39:00Z", readback_finished_utc = "2026-12-30T10:40:00Z")
+  d <- later(1L, 1L, 7L, 100, label = "c2")
+  # a job starts its units 100 s of setup and 63 s of start-up (wait 3, restore 40, build 20) after it was created
+  # c1: first job created 09:57:17, last job ended 10:40:00 = 2,563 s; c2: 10:00:00 - 163 s to 10:22:00 = 1,483 s
+  s <- sector_start_spans(rbind(a, b, d))
+  expect_equal(s$hours, (2563 + 1483) / 3600)
+  expect_identical(s$basis, "started_utc")
+  # no start time: the job's own seconds and start-up give it, counted back from its end: 100 + 2 x 1,051 + 63 = 2,265 s
+  nostart <- sector_start_spans(bt(2L, 1L, 1L, 100, label = "c1", started_utc = NA))
+  expect_equal(nostart$hours, 2265 / 3600)
+  expect_identical(nostart$basis, "job_seconds")
+  # neither start nor seconds: the earliest time the table holds (10:20:00 to 10:22:00), which is later than the start, and it is named
+  least <- sector_start_spans(bt(2L, 1L, 1L, 100, label = "c1", started_utc = NA, search_seconds = NA_real_))
+  expect_equal(least$hours, 120 / 3600)
+  expect_identical(least$basis, "first_time")
+  expect_identical(sector_start_spans(rbind(a, bt(2L, 1L, 1L, 100, label = "c3", started_utc = NA, search_seconds = NA_real_)))$basis, "first_time") # the least exact one named
+  # no time at all: not known
+  blank <- bt(2L, 1L, 1L, 100, label = "c1", started_utc = NA, finished_utc = NA, upload_finished_utc = NA, readback_finished_utc = NA)
+  expect_true(is.na(sector_start_spans(blank)$hours))
+  expect_true(is.na(sector_start_spans(tab())$hours)) # a table of one-unit jobs has no runner job
 })

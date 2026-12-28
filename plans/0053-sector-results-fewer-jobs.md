@@ -11,7 +11,7 @@
 |---|---|---|
 | 1. Build (done) | code and tests, no run | nothing |
 | 2. Fill the gap in stage 1 (done) | a trial of one batch, then one start of 10 jobs | nothing |
-| 3. Prepare the check that will end stage 2 (time, and speed of finding a star) | code only | nothing more |
+| 3. Prepare the check that will end stage 2 (time, and speed of finding a star): [plan 0054](0054-stage-2-check.md) | code, then a rehearsal on stage 1 | a go-ahead for the rehearsal |
 | 4. Stage 2 | about 22 hours in all | a written go-ahead, and the 72-hour decision |
 
 Written before any code for it exists, and corrected after one review (last fold). The rules below are not edited after a run; results go in a separate section.

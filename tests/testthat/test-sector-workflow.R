@@ -17,7 +17,7 @@ s1_child_result <- function(out) {
 
 # Run a script that cannot reach the network on any path (a usage error, the cache check). The three guarded scripts are refused here:
 # they go only through run_refusing_script().
-SECTOR_GUARDED_SCRIPTS <- c("sector_shard.R", "sector_preflight.R", "upload_sector_card.R")
+SECTOR_GUARDED_SCRIPTS <- c("sector_shard.R", "sector_preflight.R", "upload_sector_card.R", "upload_star_index.R", "time_star_index.R")
 run_script <- function(script, args = character(), env = character()) {
   if (script %in% SECTOR_GUARDED_SCRIPTS) {
     stop("run ", script, " only through run_refusing_script(): it runs a copy of the project with the dataset name forced empty", call. = FALSE)
@@ -80,24 +80,32 @@ test_that("the sector workflow exists, parses, and follows the hosted-minutes ru
   expect_equal(nrow(v), 0L, info = ci_budget_report(v))
 })
 
-test_that("it can be started only by workflow_dispatch, with the input stage (required) and chunk, label, only, max_parallel and card_sha256 (optional, empty by default)", {
+test_that("it can be started only by workflow_dispatch, with the input stage (required) and chunk, label, only, max_parallel, card_sha256 and size_test_label (optional, empty by default) and index_scope (a choice of the stage keys)", {
   wf <- read_wf()
   trig <- ci_budget_trigger_block(wf)
   expect_identical(trig$names, "workflow_dispatch")
   inp <- wf[[intersect(c("on", "TRUE"), names(wf))[1L]]]$workflow_dispatch$inputs
-  expect_setequal(names(inp), c("stage", "chunk", "label", "only", "max_parallel", "card_sha256"))
+  expect_setequal(names(inp), c("stage", "chunk", "label", "only", "max_parallel", "card_sha256", "index_scope", "size_test_label"))
   expect_true(isTRUE(inp$stage$required))
   # chunk and label are needed by the three stages of the run (the preflight refuses them empty, tested below) but not by the card
-  for (k in c("chunk", "label", "only", "max_parallel", "card_sha256")) {
+  for (k in c("chunk", "label", "only", "max_parallel", "card_sha256", "size_test_label")) {
     expect_false(isTRUE(inp[[k]]$required), info = k)
     expect_identical(as.character(inp[[k]]$default), "", info = k)
   }
+  # plan 0054: the stage key in scope of the star index is a choice of the stage keys, the first by default
+  expect_identical(inp$index_scope$type, "choice")
+  expect_identical(as.character(inp$index_scope$options), CONFIG_SECTOR$sector_stage_keys)
+  expect_identical(as.character(inp$index_scope$default), CONFIG_SECTOR$sector_stage_keys[1L])
+  expect_false(isTRUE(inp$index_scope$required))
   expect_identical(inp$stage$type, "choice")
   # the card is a fourth choice, and not a stage of the run: it is not among the stage keys
   expect_false(SECTOR_CARD_STAGE %in% CONFIG_SECTOR$sector_stage_keys)
   # the fifth choice (plan 0053) fills stage 1 with its results; it is not a stage of the job list either
   expect_false(SECTOR_FILL_STAGE %in% CONFIG_SECTOR$sector_stage_keys)
-  expect_identical(as.character(inp$stage$options), c(CONFIG_SECTOR$sector_stage_keys, SECTOR_CARD_STAGE, SECTOR_FILL_STAGE))
+  # the sixth choice (plan 0054) uploads the star index; it is not a stage of the job list either
+  expect_false(SECTOR_INDEX_STAGE %in% CONFIG_SECTOR$sector_stage_keys)
+  expect_identical(SECTOR_INDEX_STAGE, "star_index")
+  expect_identical(as.character(inp$stage$options), c(CONFIG_SECTOR$sector_stage_keys, SECTOR_CARD_STAGE, SECTOR_FILL_STAGE, SECTOR_INDEX_STAGE))
   expect_identical(as.character(inp$max_parallel$default), "") # no cap by default: the cap is passed at run time and never committed
   expect_identical(as.character(inp$only$default), "")
 })
@@ -157,8 +165,9 @@ test_that("the inputs reach the scripts as environment variables, never as text 
 
 SHARD_UPLOAD_STEP <- "Upload the finished units to the sector dataset"
 CARD_UPLOAD_STEP <- "Upload the card to the sector dataset"
+INDEX_UPLOAD_STEP <- "Upload the star index to the sector dataset"
 
-test_that("the upload token is read in two steps only, the shard upload and the card upload, each in its own job; no other step, job or workflow block mentions a secret", {
+test_that("the upload token is read in three steps only, the shard upload, the card upload and the star index upload, each in its own job; no other step, job or workflow block mentions a secret", {
   wf <- read_wf()
   secret_ref <- "\\bsecrets\\s*(\\.|\\[)|[(,]\\s*secrets\\s*[,)]"
   has <- function(x) any(grepl(secret_ref, unlist(x), perl = TRUE))
@@ -173,7 +182,7 @@ test_that("the upload token is read in two steps only, the shard upload and the 
       if (has(st[c("env", "with", "run", "if")])) places <- c(places, paste0(job, " / ", st$name))
     }
   }
-  expect_identical(places, c(paste0("batch / ", SHARD_UPLOAD_STEP), paste0("card / ", CARD_UPLOAD_STEP)))
+  expect_identical(places, c(paste0("batch / ", SHARD_UPLOAD_STEP), paste0("card / ", CARD_UPLOAD_STEP), paste0("star_index / ", INDEX_UPLOAD_STEP)))
   steps <- wf_steps(wf)
   up <- Filter(function(s) identical(s$job, "batch") && identical(s$name, SHARD_UPLOAD_STEP), steps)[[1L]]
   expect_identical(names(up$env), "HF_TOKEN")
@@ -181,6 +190,9 @@ test_that("the upload token is read in two steps only, the shard upload and the 
   cu <- Filter(function(s) identical(s$job, "card") && identical(s$name, CARD_UPLOAD_STEP), steps)[[1L]]
   expect_setequal(names(cu$env), c("HF_TOKEN", "INPUT_CARD_SHA256"))
   expect_match(cu$env$HF_TOKEN, CONFIG_SECTOR$sector_secret_name, fixed = TRUE)
+  ix <- Filter(function(s) identical(s$job, "star_index") && identical(s$name, INDEX_UPLOAD_STEP), steps)[[1L]]
+  expect_true("HF_TOKEN" %in% names(ix$env))
+  expect_match(ix$env$HF_TOKEN, CONFIG_SECTOR$sector_secret_name, fixed = TRUE)
   expect_false(identical(CONFIG_SECTOR$sector_secret_name, CONFIG_PILOT$pilot_secret_name)) # the pilot's token cannot write the sector dataset
 })
 
@@ -358,6 +370,166 @@ test_that("the card job: build first (a dry run when no digest was given), then 
   expect_true(gh_if(steps[[hf]]$cond, SECTOR_CARD_STAGE, strrep("a", 64L)))
 })
 
+# ---- plan 0054: the star index, a seventh job of its own ---------------------------------------------------------------------------------------
+test_that("the star_index choice starts only its own job: not the preflight, not a shard job, not the card; and no other choice starts it", {
+  wf <- read_wf()
+  for (st in c(CONFIG_SECTOR$sector_stage_keys, SECTOR_CARD_STAGE, SECTOR_FILL_STAGE)) {
+    expect_false(gh_if(wf$jobs$star_index[["if"]] %||% "", st), info = st)
+  }
+  expect_true(gh_if(wf$jobs$star_index[["if"]] %||% "", SECTOR_INDEX_STAGE))
+  expect_false(is.null(wf$jobs$star_index[["if"]])) # an empty condition would run the job for every choice
+  expect_false(gh_if(wf$jobs$preflight[["if"]] %||% "", SECTOR_INDEX_STAGE))
+  expect_false(gh_if(wf$jobs$batch[["if"]] %||% "", SECTOR_INDEX_STAGE)) # not left to the skipped `needs` alone
+  expect_false(gh_if(wf$jobs$card[["if"]] %||% "", SECTOR_INDEX_STAGE))
+  for (st in c(CONFIG_SECTOR$sector_stage_keys, SECTOR_FILL_STAGE)) { # the stages and the fill run as before
+    expect_true(gh_if(wf$jobs$preflight[["if"]] %||% "", st), info = st)
+    expect_true(gh_if(wf$jobs$batch[["if"]] %||% "", st), info = st)
+  }
+  expect_true(gh_if(wf$jobs$card[["if"]] %||% "", SECTOR_CARD_STAGE))
+  expect_null(wf$jobs$star_index$needs)
+  expect_null(wf$jobs$star_index$strategy)
+  expect_identical(names(wf$jobs), c("preflight", "batch", "card", "star_index"))
+})
+
+test_that("the star index job: hosted runner, the budget comment, a timeout equal to the card's and the preflight's, read-only permissions, pinned actions, the cache restored and never saved", {
+  wf <- read_wf()
+  job <- wf$jobs$star_index
+  expect_identical(job[["runs-on"]], "ubuntu-24.04")
+  expect_equal(job[["timeout-minutes"]], wf$jobs$card[["timeout-minutes"]])
+  expect_equal(job[["timeout-minutes"]], wf$jobs$preflight[["timeout-minutes"]])
+  expect_gte(job[["timeout-minutes"]], 68 + 10)
+  expect_true(all(unlist(job$permissions) == "read"))
+  expect_true(any(names(unlist(job$permissions)) == "contents"))
+  lines <- readLines(wf_path(), warn = FALSE)
+  at <- grep("^  star_index:", lines)
+  expect_length(at, 1L)
+  expect_true(any(grepl("^    # hosted-ok: public repo", lines[at:min(at + 6L, length(lines))])))
+  steps <- Filter(function(s) identical(s$job, "star_index"), wf_steps(wf))
+  uses <- Filter(nzchar, vapply(steps, function(s) s$uses, character(1)))
+  expect_true(all(grepl("@[0-9a-f]{40}( |$)", uses)))
+  expect_true(all(uses %in% vapply(Filter(function(s) nzchar(s$uses), wf_steps(pilot_wf())), function(s) s$uses, character(1))))
+  expect_false(any(grepl("cache-nix-action/save|cache-nix-action@", uses)))
+  expect_true(any(grepl("cache-nix-action/restore", uses, fixed = TRUE)))
+  chk <- Filter(function(s) grepl("actions/checkout", s$uses, fixed = TRUE), steps)[[1L]]
+  expect_identical(chk$with[["persist-credentials"]], FALSE)
+  nm <- vapply(steps, function(s) s$name, character(1))
+  expect_true(SECTOR_RESTORE_STEP %in% nm)
+  expect_true(SECTOR_BUILD_STEP %in% nm)
+  # the workflow has no other trigger than a hand start, with the new job added
+  expect_identical(ci_budget_trigger_block(wf)$names, "workflow_dispatch")
+})
+
+test_that("the star index job: build, then the token step, then the anonymous read back, in that order; the token is in the upload step only and the inputs are environment variables", {
+  steps <- Filter(function(s) identical(s$job, "star_index"), wf_steps(read_wf()))
+  run_of <- function(phase) which(grepl(paste0("upload_star_index.R --phase=", phase), vapply(steps, function(s) s$run, character(1)), fixed = TRUE))
+  b <- run_of("build")
+  u <- run_of("upload")
+  r <- run_of("readback")
+  expect_length(b, 1L)
+  expect_length(u, 1L)
+  expect_length(r, 1L)
+  expect_lt(b, u)
+  expect_lt(u, r)
+  expect_identical(steps[[u]]$name, INDEX_UPLOAD_STEP)
+  for (i in seq_along(steps)) {
+    expect_identical("HF_TOKEN" %in% names(steps[[i]]$env), i == u, info = steps[[i]]$name) # the upload step, and no other
+    if (i != u) expect_false(grepl("TOKEN|secrets", paste(unlist(steps[[i]][c("env", "run", "with")]), collapse = " "), ignore.case = TRUE), info = steps[[i]]$name)
+  }
+  # the three inputs reach the script as environment variables, never as text in the command
+  for (i in c(b, u, r)) {
+    expect_false(grepl("${{", steps[[i]]$run, fixed = TRUE))
+    expect_match(steps[[i]]$run, "\"$INPUT_LABEL\"", fixed = TRUE)
+    expect_match(steps[[i]]$run, "\"$INPUT_INDEX_SCOPE\"", fixed = TRUE)
+    expect_match(steps[[i]]$run, "\"$INPUT_SIZE_TEST_LABEL\"", fixed = TRUE)
+    env <- unlist(steps[[i]]$env)
+    expect_match(env[["INPUT_LABEL"]], "inputs.label", fixed = TRUE)
+    expect_match(env[["INPUT_INDEX_SCOPE"]], "inputs.index_scope", fixed = TRUE)
+    expect_match(env[["INPUT_SIZE_TEST_LABEL"]], "inputs.size_test_label", fixed = TRUE)
+  }
+  # the hf shell is built before the token step, in a step without the token
+  hf <- which(grepl("pilot-hf.nix", vapply(steps, function(s) s$run, character(1)), fixed = TRUE) & seq_along(steps) != u)
+  expect_length(hf, 1L)
+  expect_lt(hf, u)
+})
+
+test_that("the concurrency group of a star index run is the label, like a stage's, so two index uploads under different labels do not wait for each other", {
+  g <- read_wf()$concurrency$group
+  expect_match(g, "inputs.label", fixed = TRUE)
+  expect_false(grepl(SECTOR_INDEX_STAGE, g, fixed = TRUE)) # it falls through to the label
+  expect_match(g, "inputs.stage == 'dataset_card'", fixed = TRUE) # only the card gets the fixed name
+})
+
+test_that("the star index script's usage errors are exit 2 and come before the guard: an unknown phase or flag, no label, an unknown scope, a label that is not a run label", {
+  ok <- c("--scope=one_detector", "--label=index-a")
+  for (args in list(character(), c("--phase=other", ok), c("--phase=", ok), c("--phase=build", "--scope=one_detector"), c("--phase=build", "--scope=one_detector", "--label="),
+                    c("--phase=build", "--scope=dataset_card", "--label=index-a"), c("--phase=build", "--scope=", "--label=index-a"),
+                    c("--phase=build", "--bogus=1", ok), c("--phase=build", "--phase=upload", ok), c("--phase=build", ok, "--size-test-label=Bad_Label"),
+                    c("--phase=build", "--scope=one_detector", "--label=Bad_Label"), c("--phase=build", ok, "--out="))) {
+    r <- run_refusing_script("upload_star_index.R", args)
+    expect_identical(r$status, 2L, info = paste(args, collapse = " "))
+  }
+})
+
+test_that("the star index script refuses (exit 3) every phase while the dataset name is empty, before any request or write", {
+  d <- withr::local_tempdir()
+  for (phase in c("build", "upload", "readback")) {
+    r <- run_refusing_script("upload_star_index.R", c(paste0("--phase=", phase), "--scope=one_detector", "--label=index-a", paste0("--out=", d)))
+    expect_identical(r$status, 3L, info = paste(phase, r$out))
+    expect_match(r$out, "REFUSE", fixed = TRUE)
+    expect_match(r$out, "the sector dataset is not set", fixed = TRUE)
+  }
+  expect_identical(list.files(d, all.files = TRUE, no.. = TRUE), character()) # nothing was written
+})
+
+test_that("the timing script: usage errors are exit 2, an existing table is never overwritten, and with the dataset name empty it refuses (exit 3) and writes nothing", {
+  d <- withr::local_tempdir()
+  ok <- c("--stage=one_detector", "--index-label=index-a", "--size-test-label=size-test-a", paste0("--out=", d))
+  for (args in list(character(), c("--index-label=index-a"), c("--stage=one_detector"), c("--stage=dataset_card", "--index-label=index-a"), c("--stage=one_detector", "--index-label="),
+                    c(ok, "--bogus=1"), c("--stage=one_detector", "--index-label=Bad_Label"), c("--stage=one_detector", "--index-label=index-a", "--size-test-label=Bad_Label"))) {
+    r <- run_refusing_script("time_star_index.R", args)
+    expect_identical(r$status, 2L, info = paste(args, collapse = " "))
+  }
+  r <- run_refusing_script("time_star_index.R", ok)
+  expect_identical(r$status, 3L, info = r$out)
+  expect_match(r$out, "the sector dataset is not set", fixed = TRUE)
+  expect_identical(list.files(d, all.files = TRUE, no.. = TRUE), character())
+  # a table already there is never overwritten: exit 2, the file as it was
+  tab <- sector_index_readings_path("one_detector", d)
+  writeLines("keep", tab)
+  r2 <- run_refusing_script("time_star_index.R", ok)
+  expect_identical(r2$status, 2L, info = r2$out)
+  expect_match(r2$out, "already exists", fixed = TRUE)
+  expect_identical(readLines(tab), "keep")
+})
+
+test_that("the timing script's --check: a complete, well formed table is exit 0, a malformed one exit 1, a missing file exit 3, and it prints no more than the verdict", {
+  d <- withr::local_tempdir()
+  good <- file.path(d, "good.csv")
+  sector_index_readings_write(si_table_ok(), good)
+  r <- run_refusing_script("time_star_index.R", paste0("--check=", good))
+  expect_identical(r$status, 0L, info = r$out)
+  expect_match(r$out, "PASS", fixed = TRUE)
+  tab <- si_table_ok()
+  tab <- tab[-2L, ]
+  bad <- file.path(d, "bad.csv")
+  sector_index_readings_write(tab, bad)
+  r2 <- run_refusing_script("time_star_index.R", paste0("--check=", bad))
+  expect_identical(r2$status, 1L, info = r2$out)
+  expect_match(r2$out, "FAIL", fixed = TRUE)
+  r3 <- run_refusing_script("time_star_index.R", paste0("--check=", file.path(d, "none.csv")))
+  expect_identical(r3$status, 3L, info = r3$out)
+  expect_match(r3$out, "INDETERMINATE", fixed = TRUE)
+  expect_identical(run_refusing_script("time_star_index.R", c(paste0("--check=", good), "--stage=one_detector"))$status, 2L) # --check stands alone
+})
+
+test_that("the star index workflow input names, the scripts and the settings carry no home-folder path, private repository name or account detail", {
+  for (f in c(".github/workflows/sector-run.yml", "scripts/upload_star_index.R", "scripts/time_star_index.R", "R/sector_index.R", "R/sector_index_upload.R")) {
+    txt <- paste(readLines(file.path(project_root, f), warn = FALSE), collapse = "\n")
+    expect_false(grepl("/Users/|tess-qlp|_private", txt), info = f)
+    expect_false(grepl(CONFIG_PILOT$pilot_hf_repo, txt, fixed = TRUE), info = f)
+  }
+})
+
 test_that("the three real stages still need a chunk and a label: the preflight refuses an empty one (exit 2), and refuses the card as a stage", {
   for (args in list(c("--stage=one_detector", "--chunk=", "--label=a1"), c("--stage=one_detector", "--chunk=1", "--label="),
                     c("--stage=one_camera", "--chunk=", "--label="), c("--stage=rest_of_sector", "--chunk=1", "--label="),
@@ -377,7 +549,7 @@ test_that("the workflow file holds no account number, plan name, reserve or data
 })
 
 test_that("the workflow scripts parse", {
-  for (s in c("sector_preflight.R", "sector_shard.R", "sector_cache_check.R", "upload_sector_card.R")) {
+  for (s in c("sector_preflight.R", "sector_shard.R", "sector_cache_check.R", "upload_sector_card.R", "upload_star_index.R", "time_star_index.R")) {
     expect_no_error(parse(file.path(project_root, "scripts", s)))
   }
 })
@@ -519,7 +691,7 @@ test_that("no sector test starts a guarded script outside the one safe helper, a
     x <- x[!grepl("^\\s*#", x)]
     paste0(basename(f), ": ", x)
   }))
-  expect_identical(grep("run_script\\(\\s*\"(sector_(shard|preflight)|upload_sector_card)", body, value = TRUE), character()) # not through the plain helper
+  expect_identical(grep("run_script\\(\\s*\"(sector_(shard|preflight)|upload_sector_card|upload_star_index|time_star_index)", body, value = TRUE), character()) # not through the plain helper
   r_word <- paste0("Rsc", "ript") # spelt in two parts so this test does not match itself
   # test-sector-time.R is the one other file that starts R: it runs only the offline scripts/sector_time_estimate.R, never a guarded script
   time_lines <- startsWith(body, "test-sector-time.R: ")
