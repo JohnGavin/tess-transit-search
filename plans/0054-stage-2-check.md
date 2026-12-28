@@ -129,7 +129,7 @@ Tests:
 <summary>Risks, and what this plan does not claim</summary>
 
 - **The size test is an estimate.** Made-up values compress differently from real ones. The real index of the whole sector is read at the end of stage 3.
-- **A laptop's network varies.** Five rounds and the median reduce that; they do not remove it. A FAIL is recorded as it is, not repeated until it passes. A new reading needs a reason written down first.
+- **A laptop's network varies.** Every one of the five rounds must be under 2 s, so one slow round fails the reading; the five recorded times show whether it was a single outlier. A FAIL is recorded as it is, not repeated until it passes. A new reading needs a reason written down first.
 - **A reader now downloads about 11 MB for one star,** and gets 10-minute averages. The original time step comes from the archive, as plan 0053 says.
 - **The outcome of item 1 can say a little about the held number.** The cap, W and the job times are public. An "above W" where the public figures alone give "at most W" would show that the held number is below the cap. It would not give the account's limit. Plan 0049 allows the outcome to be published.
 - The rehearsal on stage 1 is not a gate reading and does not change stage 1's recorded FAIL.
