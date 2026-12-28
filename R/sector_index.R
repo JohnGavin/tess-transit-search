@@ -16,12 +16,10 @@
 SECTOR_INDEX_COLUMNS <- c("tic_id", "detector", "shard", "label", "n_rows", "header_detector")
 SECTOR_INDEX_SYNTHETIC_FILE <- "synthetic_star_index.parquet" # the made-up index: its name says so
 SECTOR_INDEX_FILE <- "star_index.parquet"
-# the states of one reading: the Hub answered and the star was read (read); it answered and the read failed (read_error); the index file is
-# not there (not_built); the Hub did not answer or answered 5xx (hub_unreachable); the Hub asked to slow down (hub_429)
-SECTOR_READING_STATES <- c("read", "read_error", "not_built", "hub_unreachable", "hub_429")
-SECTOR_STRUCTURE_CHECKS <- c("inside_prefix", "unique_paths", "one_accepted_copy", "folder_entries")
-SECTOR_READINGS_COLUMNS <- c("stage", "reading", "round", "tic_id", "unit", "seconds", "state", "n_points", "n_expected", "index_label", "value", "read_utc")
-SECTOR_READINGS <- c("index", "size_test", "structure")
+# The states of one reading (SECTOR_READING_STATES), the columns of the table of readings (SECTOR_READING_COLUMNS), the structure checks
+# (SECTOR_STRUCTURE_CHECKS) and the readings (SECTOR_READINGS) are defined once, in R/sector_verdict.R, which judges the table this file writes.
+# The states: the Hub answered and the star was read (read); it answered and the read failed (read_error); the index file is not there
+# (not_built); the Hub did not answer or answered 5xx (hub_unreachable); the Hub asked to slow down (hub_429).
 
 # An error whose text is built first, so a brace in it is never read as markup.
 sector_index_abort <- function(...) {
@@ -539,16 +537,16 @@ sector_index_readings_table <- function(stage, index_label, size_label, index, s
                    value = unname(checks[SECTOR_STRUCTURE_CHECKS]), read_utc = NA_character_, stringsAsFactors = FALSE)
   out <- rbind(tab, st)
   rownames(out) <- NULL
-  out[, SECTOR_READINGS_COLUMNS, drop = FALSE]
+  out[, SECTOR_READING_COLUMNS, drop = FALSE]
 }
 
 # Whether a table of readings is complete and well formed: the columns in order, one stage, `rounds` rounds of each of the two readings
-# (rounds 1 to `rounds`, a state of SECTOR_READING_STATES, a time when and only when the state is read, a star, a unit and counts when the
-# state is read or read_error) and one row for each structural check with a value of PASS, FAIL or INDETERMINATE. Returns list(outcome
-# (PASS or FAIL), reasons).
+# (rounds 1 to `rounds`, a state of SECTOR_READING_STATES, a time when and only when the state is read, a star, a unit and the two counts when
+# the state is read; a failed read (read_error) may have any of them empty, as the reader knows only what it got before it failed) and one row
+# for each structural check with a value of PASS, FAIL or INDETERMINATE. Returns list(outcome (PASS or FAIL), reasons).
 sector_index_readings_check <- function(tab, rounds) {
   bad <- character()
-  if (!is.data.frame(tab) || !identical(names(tab), SECTOR_READINGS_COLUMNS)) {
+  if (!is.data.frame(tab) || !identical(names(tab), SECTOR_READING_COLUMNS)) {
     return(list(outcome = "FAIL", reasons = "the columns are not the columns of the table of readings, in order"))
   }
   if (nrow(tab) == 0L) {
@@ -574,15 +572,14 @@ sector_index_readings_check <- function(tab, rounds) {
     if (any(!is.na(r$seconds[!is_read]))) {
       bad <- c(bad, paste0(rd, ": a round that was not read has a time"))
     }
-    real <- r$state %in% c("read", "read_error")
-    if (any(is.na(r$tic_id[real]) | is.na(r$unit[real]) | is.na(r$n_points[real]) | is.na(r$n_expected[real]))) {
-      bad <- c(bad, paste0(rd, ": a read or failed round lacks its star, unit or counts"))
+    if (any(is.na(r$tic_id[is_read]) | is.na(r$unit[is_read]) | is.na(r$n_points[is_read]) | is.na(r$n_expected[is_read]))) {
+      bad <- c(bad, paste0(rd, ": a read round lacks its star, unit or counts"))
     }
   }
   s <- tab[tab$reading %in% "structure", , drop = FALSE]
   if (nrow(s) != length(SECTOR_STRUCTURE_CHECKS) || !setequal(s$state, SECTOR_STRUCTURE_CHECKS) || anyDuplicated(s$state) > 0L) {
     bad <- c(bad, "structure: not one row for each of the four checks")
-  } else if (any(!s$value %in% c("PASS", "FAIL", "INDETERMINATE"))) {
+  } else if (any(!s$value %in% SECTOR_OUTCOMES)) {
     bad <- c(bad, "structure: a value is not PASS, FAIL or INDETERMINATE")
   }
   if (nrow(tab) != 2L * rounds + length(SECTOR_STRUCTURE_CHECKS) || any(!tab$reading %in% SECTOR_READINGS)) {

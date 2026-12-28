@@ -570,6 +570,21 @@ sector_prior_named <- function(out_dir, tables, missing, stages) {
   list(prior = prior, absent = character())
 }
 
+# The size rule (item 4) over everything stored, for a chunk's record and for the closing of a stage (one function, so the two read it alike):
+# `s` is the summary of the copies the reading is about (sector_copy_summary()), `prior` what was recorded before it (sector_prior_tables(), or
+# NULL), `unread_batches` the batch logs of this recording that were never read (NULL: not counted). The unread batches of the earlier tables
+# (`prior$unread`) count the same way, and NA among them is `unread_batch_unknown`. Returns list(st = sector_stored_totals(), size =
+# sector_item4_size()).
+sector_size_reading <- function(s, prior, unread_batches, job_list, selection, hosted, cfg, current_layers) {
+  st <- sector_stored_totals(s, prior, job_list, current_layers)
+  unread_all <- (if (is.null(unread_batches)) 0 else as.numeric(unread_batches)) + (if (is.null(prior$unread)) 0 else if (anyNA(prior$unread)) NA_real_ else sum(prior$unread))
+  unread_reason <- if (is.na(unread_all)) "unread_batch_unknown" else if (unread_all > 0) "unread_batch" else character()
+  size <- sector_item4_size(st$bytes, st$stars, st$shards, stars_left = sum(selection$n_stars) - st$stars, shards_left = nrow(job_list) - st$shards,
+                            orphan_bytes = st$orphan_bytes, repeat_share = st$repeat_share, hosted_before = hosted$total, cfg = cfg,
+                            rate = st$rate, extra_unsure = c(st$unsure, unread_reason))
+  list(st = st, size = size)
+}
+
 # The one-detector gate of the jobs of `stage` in `tab` (the job table of every dispatch of the stage, a re-run under its own label
 # included): the chunk reading (items 6, 4, 7, 8, memory, completeness, search errors) and the running size projection, both by the
 # functions of R/sector_verdict.R, plus a `logs` part (INDETERMINATE when a log was missing or rejected). `baseline` is
@@ -591,12 +606,9 @@ sector_gate_record <- function(stage, tab, job_list, selection, baseline, cfg, h
   parts <- sector_chunk_results(tab, jobs, baseline, cfg)
   chunk <- sector_combine(parts)
   s <- sector_copy_summary(tab, job_list, jobs, current_layers)
-  st <- sector_stored_totals(s, prior, job_list, current_layers)
-  unread_all <- (if (is.null(unread_batches)) 0 else as.numeric(unread_batches)) + (if (is.null(prior$unread)) 0 else if (anyNA(prior$unread)) NA_real_ else sum(prior$unread))
-  unread_reason <- if (is.na(unread_all)) "unread_batch_unknown" else if (unread_all > 0) "unread_batch" else character()
-  size <- sector_item4_size(st$bytes, st$stars, st$shards, stars_left = sum(selection$n_stars) - st$stars, shards_left = nrow(job_list) - st$shards,
-                            orphan_bytes = st$orphan_bytes, repeat_share = st$repeat_share, hosted_before = hosted$total, cfg = cfg,
-                            rate = st$rate, extra_unsure = c(st$unsure, unread_reason))
+  reading <- sector_size_reading(s, prior, unread_batches, job_list, selection, hosted, cfg, current_layers)
+  st <- reading$st
+  size <- reading$size
   bad <- if ("read_state" %in% names(tab)) setdiff(unique(tab$read_state[tab$job %in% jobs]), c("ok", NA)) else character()
   logs <- if (length(bad) == 0L) list(outcome = "PASS", reason_class = "ok") else list(outcome = "INDETERMINATE", reason_class = paste(sort(bad), collapse = "+"))
   base <- sector_gate_one_detector(chunk, size)

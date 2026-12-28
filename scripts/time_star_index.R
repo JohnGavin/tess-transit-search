@@ -1,6 +1,6 @@
 # The timing of the star index (plans/0054-stage-2-check.md, GitHub #85): five rounds of reading one star through the real index and five of
 # the size test, each round in a NEW R process, and the four structural checks of the sector's folder, written as ONE table:
-# plans/sector_<stage key>_readings.csv (columns in R/sector_index.R, SECTOR_READINGS_COLUMNS). Run by hand, by the owner, after the star
+# plans/sector_<stage key>_readings.csv (columns in R/sector_verdict.R, SECTOR_READING_COLUMNS). Run by hand, by the owner, after the star
 # index has been uploaded; it reads the public dataset anonymously, with no token, and writes only that table.
 #   Rscript --vanilla scripts/time_star_index.R --stage=<stage key> --index-label=<label> [--size-test-label=<label>] [--out=<folder>]
 #   Rscript --vanilla scripts/time_star_index.R --check=<table>

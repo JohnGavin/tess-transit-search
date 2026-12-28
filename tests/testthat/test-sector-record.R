@@ -1614,7 +1614,8 @@ cl_copy <- function(frame = parent.frame()) {
 cl_plans <- function(out) file.path(out, "plans")
 cl_paths <- function(out) sector_close_paths(rec_cam(), cl_plans(out), CONFIG_SECTOR$sector_stage_keys)
 cl_write_readings <- function(out, tbl = rd_table()) {
-  utils::write.csv(tbl, cl_paths(out)[["readings"]], row.names = FALSE, na = "")
+  # the way the timing script writes it (sector_index_readings_write(): no quotes, empty for NA), so the reader's types hold
+  utils::write.csv(tbl, cl_paths(out)[["readings"]], row.names = FALSE, quote = FALSE, na = "")
 }
 cl_chunk_tables <- function(out) {
   dplyr::bind_rows(lapply(seq_len(cl_n_chunks()), function(k) {

@@ -12,8 +12,9 @@ SECTOR_READING_STATES <- c("read", "read_error", "not_built", "hub_unreachable",
 # The shared format of plans/sector_<stage key>_readings.csv: one row per round of the index read and the size test, one per structure check.
 SECTOR_READING_COLUMNS <- c("stage", "reading", "round", "tic_id", "unit", "seconds", "state", "n_points", "n_expected", "index_label", "value", "read_utc")
 SECTOR_STRUCTURE_CHECKS <- c("inside_prefix", "unique_paths", "one_accepted_copy", "folder_entries")
-# The rounds of one reading: the plan fixes five (plan 0054). A file constant, as the shared format is.
-SECTOR_INDEX_ROUNDS <- 5L
+# The readings of that table: the index read (reading 1), the size test (reading 2) and the structure checks. The number of rounds of each of the
+# first two is the setting CONFIG_SECTOR$sector_index_rounds (passed in `cfg`), not a constant.
+SECTOR_READINGS <- c("index", "size_test", "structure")
 
 # ---- outcomes -------------------------------------------------------------------------------------------------------------------
 
@@ -566,10 +567,11 @@ sector_reading_num <- function(x) {
   out
 }
 
-# The five rounds of one reading (plan 0054): PASS only if all five were read under the target with the star's own number of rows; FAIL if any round
-# took the target or more, was a failed read (read_error) or returned a number of rows that is not the star's; otherwise INDETERMINATE (a round the
-# Hub did not answer, a missing time or count, or fewer or more than five rounds). A measured failure outranks what is missing.
-sector_index_five_rounds <- function(rounds, cfg) {
+# The rounds of one reading (plan 0054; five, the setting cfg$sector_index_rounds): PASS only if every round was read under the target with the
+# star's own number of rows; FAIL if any round took the target or more, was a failed read (read_error) or returned a number of rows that is not
+# the star's; otherwise INDETERMINATE (a round the Hub did not answer, a missing time or count, or fewer or more rounds than the setting). A
+# measured failure outranks what is missing. `extra_unsure` adds reason classes that leave a reading undecided (not a failure).
+sector_index_five_rounds <- function(rounds, cfg, extra_unsure = character()) {
   if (!is.data.frame(rounds) || !all(c("round", "seconds", "state", "n_points", "n_expected") %in% names(rounds))) {
     return(sector_result(unsure = "readings_unreadable"))
   }
@@ -583,14 +585,16 @@ sector_index_five_rounds <- function(rounds, cfg) {
   hub <- setdiff(unique(st[!is.na(st) & st %in% setdiff(SECTOR_READING_STATES, c("read", "read_error"))]), character())
   unsure <- c(if (any(read & is.na(secs))) "index_time_not_recorded", if (any(read & (is.na(got) | is.na(want)))) "index_points_not_recorded",
               if (length(hub) > 0L) paste0("index_", hub), if (any(is.na(st) | !st %in% SECTOR_READING_STATES)) "index_state_unknown",
-              if (!identical(sort(sector_reading_num(rounds$round)), as.numeric(seq_len(SECTOR_INDEX_ROUNDS)))) "rounds_not_five")
+              if (!identical(sort(sector_reading_num(rounds$round)), as.numeric(seq_len(cfg$sector_index_rounds)))) "rounds_not_five", extra_unsure)
   sector_result(fail, unsure)
 }
 
 # The readings table of one stage (plan 0054; the shared format of SECTOR_READING_COLUMNS) as the three readings item 3 needs: the structure
-# rows (one row per check, state = the check, value = its outcome), the index read and the size test (five rounds each). A table that is absent
-# or not in the format is INDETERMINATE for every reading, with a reason class of its own; a row of another stage is not this stage's; a reading
-# with no rows was not made. Returns list(structural, index, size_test), each with `outcome` and `reason_class`.
+# rows (one row per check, state = the check, value = its outcome), the index read and the size test (the rounds of cfg$sector_index_rounds
+# each). A table that is absent or not in the format is INDETERMINATE for every reading, with a reason class of its own; a row of another stage
+# is not this stage's; a reading with no rows was not made. When every round of both readings was read, the rounds must be of different units
+# (plan 0054: no light-curve file is read twice); a unit twice, or a unit not recorded, leaves both readings INDETERMINATE (reason class
+# readings_units_not_distinct) unless a measured FAIL outranks it. Returns list(structural, index, size_test), each with `outcome` and `reason_class`.
 sector_judge_readings <- function(readings, stage, cfg) {
   all_unsure <- function(why) {
     r <- sector_result(unsure = why)
@@ -603,9 +607,13 @@ sector_judge_readings <- function(readings, stage, cfg) {
     return(all_unsure("readings_unreadable"))
   }
   rows <- readings[as.character(readings$stage) %in% stage, , drop = FALSE]
+  timed <- rows[as.character(rows$reading) %in% c("index", "size_test"), , drop = FALSE]
+  units <- sector_reading_num(timed$unit)
+  all_read <- nrow(timed) == 2L * cfg$sector_index_rounds && all(as.character(timed$state) %in% "read")
+  not_distinct <- if (all_read && (anyNA(units) || anyDuplicated(units) > 0L)) "readings_units_not_distinct" else character()
   rounds_of <- function(kind) {
     at <- rows[as.character(rows$reading) %in% kind, , drop = FALSE]
-    if (nrow(at) == 0L) sector_result(unsure = "reading_not_made") else sector_index_five_rounds(at, cfg)
+    if (nrow(at) == 0L) sector_result(unsure = "reading_not_made") else sector_index_five_rounds(at, cfg, not_distinct)
   }
   struct <- rows[as.character(rows$reading) %in% "structure", , drop = FALSE]
   value <- vapply(SECTOR_STRUCTURE_CHECKS, function(chk) {

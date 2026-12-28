@@ -1,10 +1,13 @@
 # Plan 0054 (GitHub #85): the closing of the one-camera stage. The stage is recorded one chunk at a time (R/sector_record.R); closing reads the
 # committed tables of every chunk and judges the stage as a whole: every chunk's own reading, every unit accepted, the size rule over
 # everything stored in the account, item 3 from the readings table (plans/sector_<stage key>_readings.csv, the shared format of
-# SECTOR_READING_COLUMNS) and item 1, the wall time of every start of the sector against W. Nothing is typed: the readings are a committed table
-# and item 1 is computed from the committed job tables and the job list.
+# SECTOR_READING_COLUMNS, written by scripts/time_star_index.R) and item 1, the wall time of every start of the sector against W. Nothing is
+# typed: the readings are a committed table and item 1 is computed from the committed job tables and the job list. The table is judged only if
+# it is well formed by the check of the script that writes it (sector_index_readings_check()); one that is not is `readings_unreadable`, and
+# counts as an absent input.
 # Item 1 starts over all three stages: every chunk of the job list is one start, a start of n runner jobs takes ceiling(n / jobs at once)
-# rounds, and one round takes the median first-run full runner job plus its start-up (sector_item1_round_seconds()). The jobs at once come from
+# rounds, and one round takes the median first-run full runner job plus its start-up, the wait in the queue included (sector_item1_round_seconds(); plan 0053
+# item 7 and the owner's decision of 2026-12-26). The jobs at once come from
 # the held number (the account's allowance, kept in one untracked file and never written to a tracked file, a message or a test snapshot): the
 # smaller of the dispatch cap and what the held number leaves. The closing reports the hours the stage-2 starts really took, and that scaled to
 # all units, as figures that are not judged.
@@ -44,7 +47,7 @@ sector_item1_starts <- function(job_list, per_job) {
 # the label's rows); a unit with one label has that label whatever the times are, and a unit whose labels have no known order (a label with no
 # time, or two with the same earliest time) has no known first label. A runner job is a first run (`first`) when every unit in it has the job's
 # label as its first label, not a first run when one has another, and not known (NA) otherwise. `full` is a job of `per_job` units.
-# Columns: label, runner_job, n_units, job_seconds, startup_seconds, startup_no_wait_seconds, first, full.
+# Columns: label, runner_job, n_units, job_seconds, startup_seconds (wait, restore and build), startup_no_wait_seconds, first, full.
 sector_first_run_jobs <- function(tab, per_job) {
   jobs <- sector_runner_jobs(tab, judged = FALSE)
   stamp <- do.call(cbind, lapply(intersect(SECTOR_TIME_COLUMNS, names(tab)), function(k) as.numeric(sector_time(as.character(tab[[k]])))))
@@ -73,8 +76,9 @@ sector_first_run_jobs <- function(tab, per_job) {
   jobs
 }
 
-# One round of item 1: the median over the first runs of full runner jobs of the job's seconds plus its start-up (restore and shell build; the
-# wait for a runner is not added, the rounds count the waiting), pooled over the tables of `tab`. Returns list(seconds, n_jobs, reason_class);
+# One round of item 1: the median over the first runs of full runner jobs of the job's seconds plus its start-up (the wait for a runner, the
+# cache restore and the shell build: plan 0053 item 7 counts the wait in the queue as part of the start-up), pooled over the tables of `tab`.
+# Returns list(seconds, n_jobs, reason_class);
 # NA seconds with a reason class when the table is not of runner jobs (not_batch_table), no first run is known for a full job (first_run_not_known),
 # there is no full first job (no_full_first_job), a job's seconds are unknown (job_seconds_missing) or its start-up is not recorded
 # (startup_not_recorded). A partial set is never a median: one unknown job makes it unknown.
@@ -94,10 +98,10 @@ sector_item1_round_seconds <- function(tab, per_job) {
   if (anyNA(use$job_seconds)) {
     return(none("job_seconds_missing"))
   }
-  if (anyNA(use$startup_no_wait_seconds)) {
+  if (anyNA(use$startup_seconds)) {
     return(none("startup_not_recorded"))
   }
-  list(seconds = stats::median(use$job_seconds + use$startup_no_wait_seconds), n_jobs = nrow(use), reason_class = "ok")
+  list(seconds = stats::median(use$job_seconds + use$startup_seconds), n_jobs = nrow(use), reason_class = "ok")
 }
 
 # The hours the starts of a stage really took, from the times its job table records: for every label (one dispatch, one start) the span from the
@@ -148,13 +152,18 @@ sector_start_spans <- function(tab) {
 
 # ---- the closing -----------------------------------------------------------------------------------------------------------------------
 
-# The readings table of a closed stage as text, or NULL when the file is absent. A file that cannot be read is an empty table (the judge then
-# says readings_unreadable).
-sector_close_read_readings <- function(path) {
+# The readings table of a closed stage and what can be made of it: list(table, state). `state` is "absent" (no file; table NULL), "unusable" (the
+# file is there but cannot be read, or is not well formed by the check of the script that wrote it, sector_index_readings_check() with `rounds`
+# rounds; the table is then an empty data frame, which the judge reads as readings_unreadable) or "ok".
+sector_close_read_readings <- function(path, rounds) {
   if (!file.exists(path)) {
-    return(NULL)
+    return(list(table = NULL, state = "absent"))
   }
-  tryCatch(utils::read.csv(path, stringsAsFactors = FALSE, colClasses = "character"), error = function(e) data.frame())
+  tab <- tryCatch(sector_index_readings_read(path), error = function(e) NULL)
+  if (!is.null(tab) && identical(sector_index_readings_check(tab, rounds)$outcome, "PASS")) {
+    return(list(table = tab, state = "ok"))
+  }
+  list(table = data.frame(), state = "unusable")
 }
 
 # The largest read time of the rounds that were read, as text; "" when a round has none.
@@ -170,8 +179,10 @@ sector_close_max_seconds <- function(readings, kind) {
 # `held` (what sector_read_inputs() returned, or NULL when it was not read); `inputs` and `job_list` are those of sector_record_main(), and
 # `recheck(k)` is its --check of chunk k (passed in, so the two functions do not call each other).
 # Record mode writes the gate table and the item 1 row, refuses to overwrite either (exit 2), and writes nothing while an input is missing or
-# cannot be used: a chunk table, the readings table, or a held input that cannot give the number (exit 3, the parts named; a dry run prints and
-# writes nothing). It appends nothing to the run log: no dispatch is read here. Check mode reads the committed tables and recomputes the gate
+# cannot be used: a chunk table, the readings table (absent, or there and unusable), or a held input that cannot give the number. Then the exit
+# is always 3 and the parts are named, also when another part is a measured FAIL (that part and the outcome are still printed): the stage was
+# not recorded, so it is not decided. A dry run prints and writes nothing and keeps the outcome's own exit code. A measurement that was made
+# and not decided (the Hub unreachable, HTTP 429) is not a missing input: it is recorded. It appends nothing to the run log: no dispatch is read here. Check mode reads the committed tables and recomputes the gate
 # table from the committed chunk tables, the readings and item 1's committed row (so the answer is the same with and without the untracked
 # file); where the file can be read it also recomputes item 1 and exits 1 when its row differs. A missing table is exit 3.
 sector_close_main <- function(opts, ctx, inputs, job_list, recheck, now = Sys.time()) {
@@ -231,15 +242,13 @@ sector_close_main <- function(opts, ctx, inputs, job_list, recheck, now = Sys.ti
   layers <- c(cfg$sector_stored_layers, SECTOR_RESULT_LAYERS)
   prior <- sector_prior_tables(ctx$out_dir, stage, n_chunks + 1L, stages, job_list)
   none <- list(accepted = NULL, bytes = 0, stars = 0, shards = 0L, orphan_bytes = 0, repeat_share = NA_real_, n_jobs = 0L, current = list(bytes = 0, stars = 0, shards = 0L))
-  st <- sector_stored_totals(none, prior, job_list, layers)
-  unread <- if (anyNA(prior$unread)) NA_real_ else sum(prior$unread)
-  unread_reason <- if (is.na(unread)) "unread_batch_unknown" else if (unread > 0) "unread_batch" else character()
-  size <- sector_item4_size(st$bytes, st$stars, st$shards, stars_left = sum(inputs$selection$n_stars) - st$stars, shards_left = nrow(job_list) - st$shards,
-                            orphan_bytes = st$orphan_bytes, repeat_share = st$repeat_share, hosted_before = inputs$hosted$total, cfg = cfg, rate = st$rate,
-                            extra_unsure = c(st$unsure, unread_reason))
+  reading <- sector_size_reading(none, prior, NULL, job_list, inputs$selection, inputs$hosted, cfg, layers)
+  st <- reading$st
+  size <- reading$size
 
   # item 3 from the readings table
-  readings <- sector_close_read_readings(paths[["readings"]])
+  read <- sector_close_read_readings(paths[["readings"]], cfg$sector_index_rounds)
+  readings <- read$table
   judged_readings <- sector_judge_readings(readings, stage, cfg)
   item3 <- sector_item3(stage, judged_readings$structural, judged_readings$index, judged_readings$size_test, stages = stages)
 
@@ -291,10 +300,10 @@ sector_close_main <- function(opts, ctx, inputs, job_list, recheck, now = Sys.ti
   }
 
   absent <- c(names(chunk_parts)[vapply(chunk_parts, function(p) identical(p$reason_class, "chunk_not_recorded"), logical(1))],
-               if (is.null(readings)) "readings", if (!identical(slots$reason_class, "ok")) slots$reason_class)
+               if (!identical(read$state, "ok")) "readings", if (!identical(slots$reason_class, "ok")) slots$reason_class)
   if (length(absent) > 0L) {
-    msg <- paste0("an input is missing or cannot be used (", paste(absent, collapse = ", "), "); nothing is written")
-    return(done(sector_exit_code(final$outcome), final$outcome, final$reason_class, if (opts$dry_run) "" else msg, table))
+    msg <- paste0("an input is missing or cannot be used (", paste(absent, collapse = ", "), "); nothing is written; the outcome so far is ", final$outcome)
+    return(done(if (opts$dry_run) sector_exit_code(final$outcome) else 3L, final$outcome, final$reason_class, if (opts$dry_run) "" else msg, table))
   }
   if (!opts$dry_run) {
     dir.create(ctx$out_dir, recursive = TRUE, showWarnings = FALSE)

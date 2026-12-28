@@ -940,7 +940,7 @@ test_that("fewer or more than five rounds, or a round numbered twice, is INDETER
 test_that("the number of rounds is the setting sector_index_rounds, passed through cfg: it has no second home", {
   expect_false(exists("SECTOR_INDEX_ROUNDS")) # the setting is the one home
   expect_identical(CONFIG_SECTOR$sector_index_rounds, 5L)
-  three <- rd_rows(seconds = rep(0.4, 3L))
+  three <- rd_rows(seconds = rep(0.4, 3L), state = rep("read", 3L), n_points = rep(100, 3L), n_expected = rep(100, 3L))
   expect_identical(outcome(sector_index_five_rounds(three, vc(sector_index_rounds = 3L))), "PASS")
   expect_identical(sector_index_five_rounds(three, vc())$reason_class, "rounds_not_five") # five are asked for by the setting as it is
   expect_identical(outcome(sector_index_five_rounds(rd_rows(), vc(sector_index_rounds = 3L))), "INDETERMINATE")

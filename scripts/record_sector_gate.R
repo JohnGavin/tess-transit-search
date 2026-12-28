@@ -23,8 +23,10 @@
 # plans/sector_one_camera_readings.csv (the shared format of R/sector_verdict.R), and judges the stage as a whole. A chunk's gate is taken from its
 # committed gate table and recomputed from its committed jobs table (a difference is a FAIL, chunk_gate_differs). It writes
 # plans/sector_one_camera_close_gate.csv (the columns of the other gate tables) and plans/sector_one_camera_item1.csv (one row: stage, outcome,
-# reason_class, time_vs_W, read_date), refuses to overwrite either, and writes nothing while a chunk table, the readings table or the held input
-# that item 1 needs is missing (exit 3, the missing parts named). It appends nothing to the run log. Item 1 reads the held number of jobs from
+# reason_class, time_vs_W, read_date), refuses to overwrite either, and writes nothing while a chunk table, the readings table (absent, or there
+# but not well formed by the check of scripts/time_star_index.R) or the held input that item 1 needs is missing: the exit is then 3, the missing
+# parts are named, and a measured FAIL elsewhere is still printed (the stage was not recorded, so it is not decided); with --dry-run the exit is
+# the outcome's own. A measurement that was made and not decided (the Hub unreachable, HTTP 429) is recorded. It appends nothing to the run log. Item 1 reads the held number of jobs from
 # the one untracked inputs file (this script reads it, and nothing prints or writes it or anything derived from it). --check recomputes the
 # gate table from the committed tables and item 1's committed row, so the answer is the same with and without the untracked file; where the
 # file can be read it also recomputes item 1 and exits 1 when the committed row differs (3 when a table is absent).
