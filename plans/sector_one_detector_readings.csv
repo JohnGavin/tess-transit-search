@@ -1,0 +1,15 @@
+stage,reading,round,tic_id,unit,seconds,state,n_points,n_expected,index_label,value,read_utc
+one_detector,index,1,200281549,96,2.027,read,14005,14005,index-one-detector-1,,2026-12-29T18:54:54Z
+one_detector,index,2,170882212,95,2.191,read,12657,12657,index-one-detector-1,,2026-12-29T18:54:57Z
+one_detector,index,3,1356101,7,2.046,read,12659,12659,index-one-detector-1,,2026-12-29T18:55:00Z
+one_detector,index,4,170847938,94,1.95,read,12638,12638,index-one-detector-1,,2026-12-29T18:55:03Z
+one_detector,index,5,7739177,18,1.97,read,12779,12779,index-one-detector-1,,2026-12-29T18:55:06Z
+one_detector,size_test,1,14123647,35,2.817,read,12650,12650,size-test-1,,2026-12-29T18:55:09Z
+one_detector,size_test,2,1534864,13,2.444,read,12567,12567,size-test-1,,2026-12-29T18:55:12Z
+one_detector,size_test,3,167717787,86,2.312,read,12526,12526,size-test-1,,2026-12-29T18:55:15Z
+one_detector,size_test,4,77372771,57,2.622,read,12729,12729,size-test-1,,2026-12-29T18:55:19Z
+one_detector,size_test,5,1521156,12,2.544,read,12424,12424,size-test-1,,2026-12-29T18:55:22Z
+one_detector,structure,,,,,inside_prefix,,,index-one-detector-1,PASS,
+one_detector,structure,,,,,unique_paths,,,index-one-detector-1,PASS,
+one_detector,structure,,,,,one_accepted_copy,,,index-one-detector-1,PASS,
+one_detector,structure,,,,,folder_entries,,,index-one-detector-1,PASS,
