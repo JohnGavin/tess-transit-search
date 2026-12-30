@@ -6,7 +6,7 @@
 - **Answer:** read the star from its batch's file of 10-minute averages, downloaded whole. A trial on stage 1's files took about 0.4 seconds, without the download of the table that names the file. The limit for both together is 2 seconds. No extra star data is stored.
 - **What gets uploaded:** one small table that says which file holds each star, and a made-up table of full size for a speed test. No star data changes.
 - **Rehearsed on 2026-12-29: too slow.** Eight of ten reads took 2 seconds or more (1.95 to 2.82 s). Every read returned the right data. The download of the 11 MB file is the slow part (first fold).
-- **You decide, before stage 2:** how to make it faster. Proposed: also store each star's 10-minute averages in a per-star file, so that a reader downloads only that star's part. It adds an estimated 24 GB, about 71 GB in all; the limit is 100 GB.
+- **You decide, before stage 2:** how to make it faster. Proposed: also store each star's 10-minute averages in a per-star file, so that a reader downloads only that star's part. It adds an estimated 24 GB, about 71 GB in all; the limit is 100 GB. The gain may be narrow (about 1.5 to 1.9 s, estimated), so a small test comes first.
 
 | Step | What happens | Needs from the owner |
 |---|---|---|
@@ -27,7 +27,7 @@ The tables were uploaded and read back by [run 52588705017](https://github.com/J
 | size test | 2.82, 2.44, 2.31, 2.62, 2.54 | 0 of 5 |
 | structure checks | four of four PASS | |
 
-By the rule above both readings would be FAIL. This is a rehearsal, so it is not a gate reading.
+By the rule in the fold "Speed: the star index and its readings (item 3)" below (all five rounds under 2 s), both readings would be FAIL. This is a rehearsal, so it is not a gate reading.
 
 **Where the time goes** (a separate diagnosis on other files, not a second attempt at the reading):
 
@@ -46,7 +46,10 @@ By the rule above both readings would be FAIL. This is a rehearsal, so it is not
 | a part of a per-star file | 0.68 to 0.87 s | 0.22 to 0.34 s |
 
 - The trial of 2026-12-28 read the whole file in 0.4 s. A nearby cache does not explain that alone, because repeats are slow here too. The connection was probably slower on this day; the laptop was also busy (load about 14 on 12 cores).
-- With a per-star file the size test would take about 0.6 + 0.07 + 0.9 = 1.5 s. That is an estimate, not a reading.
+- With a per-star file, the slowest measured parts of the size test add up to 0.60 + 0.07 + 0.87 = 1.54 s. That is an estimate, not a reading, and it is too low for two reasons:
+  - the timed size-test reads took about 0.3 to 0.4 s longer than their measured parts add up to (2.31 to 2.82 s against 2.04 to 2.44 s, counting two parses). With the same gap the estimate is about 1.9 s;
+  - to read one star's part, the index needs two more columns, where the part starts and how long it is. The 0.60 s was measured without them, and the extra download time is not measured.
+- So the per-star file may pass only narrowly. It needs a size test with the two columns added before 24 GB is stored for it.
 
 </details>
 
