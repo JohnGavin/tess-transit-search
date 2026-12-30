@@ -11,6 +11,7 @@
 ### Known Limitations
 - Stage 2 waits for a faster way to read one star. A per-star file of the 10-minute averages is proposed: about 24 GB more, estimated at 1.6 to 2.0 s per read, so it needs a small test first.
 - Stage 2 also waits for the owner's word on the time limit (`plans/0053-sector-results-fewer-jobs.md`). No setting of the run is changed.
+- `VERSION` 0.1.43 to 0.1.44 (patch); `README.md` re-rendered from `README.qmd` (version line and the `plans/` file count, 349 to 350).
 
 ## 2026-12-28 (the check that ends stage 2 of the sector run; refs GitHub #85)
 
