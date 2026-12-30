@@ -8,6 +8,7 @@
 - **Rehearsed on 2026-12-29: too slow.** Eight of ten reads took 2 seconds or more (1.95 to 2.82 s). Every read returned the right data. The download of the 11 MB file is the slow part (first fold).
 - **You decide, before stage 2:** how to make it faster. Proposed: also store each star's 10-minute averages in a per-star file, so that a reader downloads only that star's part. It adds an estimated 24 GB, about 71 GB in all; the limit is 100 GB. It may still miss the limit (about 1.6 to 2.0 s, estimated), so a small test comes first.
 - **Owner's answer, 2026-12-30:** "ok" to the small test only. Its rules are in the last fold, written before its code. The 24 GB and stage 2 are not approved.
+- **Owner's answer, later on 2026-12-30:** "ok" to storing the per-star file, after the small test passed (all five reads under 2 s). So stages 2 and 3 will store it again; the code that writes it for those stages is still to be done. Stage 2 itself is still not approved: that needs the written go-ahead naming both failures of [plan 0049](0049-sector-scale.md).
 
 | Step | What happens | Needs from the owner |
 |---|---|---|
