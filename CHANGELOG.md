@@ -9,7 +9,7 @@
 - Reading one star by downloading its shard's 10-minute file whole. Eight of ten reads took 2 s or more (1.95 to 2.82 s), because the download of about 11 MB takes about 1.6 s. The 0.4 s of the trial on 2026-12-28 did not hold up. Every read returned the right data, and the four structure checks passed.
 
 ### Known Limitations
-- Stage 2 waits for a faster way to read one star. A per-star file of the 10-minute averages is proposed: about 24 GB more, estimated at 1.5 to 1.9 s per read, so it needs a small test first.
+- Stage 2 waits for a faster way to read one star. A per-star file of the 10-minute averages is proposed: about 24 GB more, estimated at 1.6 to 2.0 s per read, so it needs a small test first.
 - Stage 2 also waits for the owner's word on the time limit (`plans/0053-sector-results-fewer-jobs.md`). No setting of the run is changed.
 
 ## 2026-12-28 (the check that ends stage 2 of the sector run; refs GitHub #85)
