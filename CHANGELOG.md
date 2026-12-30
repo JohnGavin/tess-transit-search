@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-29 (rehearsal of the stage 2 check: finding one star is too slow; refs GitHub #85)
+
+### Completed
+- The star index of stage 1 and a made-up index of full size were uploaded and read back by run 52588705017. Ten reads were timed once, in `plans/sector_one_detector_readings.csv`. The results are in `plans/0054-stage-2-check.md`.
+
+### Failed Approaches
+- Reading one star by downloading its shard's 10-minute file whole. Eight of ten reads took 2 s or more (1.95 to 2.82 s), because the download of about 11 MB takes about 1.6 s. The 0.4 s of the trial on 2026-12-28 did not hold up. Every read returned the right data, and the four structure checks passed.
+
+### Known Limitations
+- Stage 2 waits for a faster way to read one star. A per-star file of the 10-minute averages is proposed: about 24 GB more, estimated at 1.6 to 2.0 s per read, so it needs a small test first.
+- Stage 2 also waits for the owner's word on the time limit (`plans/0053-sector-results-fewer-jobs.md`). No setting of the run is changed.
+- `VERSION` 0.1.43 to 0.1.44 (patch); `README.md` re-rendered from `README.qmd` (version line and the `plans/` file count, 349 to 350).
+
 ## 2026-12-28 (the check that ends stage 2 of the sector run; refs GitHub #85)
 
 ### Completed

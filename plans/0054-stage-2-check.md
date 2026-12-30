@@ -5,15 +5,53 @@
 - **Problem found:** the speed rule reads a "per-star file". Since [plan 0053](0053-sector-results-fewer-jobs.md) that file is no longer stored for stages 2 and 3.
 - **Answer:** read the star from its batch's file of 10-minute averages, downloaded whole. A trial on stage 1's files took about 0.4 seconds, without the download of the table that names the file. The limit for both together is 2 seconds. No extra star data is stored.
 - **What gets uploaded:** one small table that says which file holds each star, and a made-up table of full size for a speed test. No star data changes.
-- **You decide:** a go-ahead for the rehearsal (step 2), because it adds small files to the public dataset. Stage 2 still waits for its own go-ahead and the time limit.
+- **Rehearsed on 2026-12-29: too slow.** Eight of ten reads took 2 seconds or more (1.95 to 2.82 s). Every read returned the right data. The download of the 11 MB file is the slow part (first fold).
+- **You decide, before stage 2:** how to make it faster. Proposed: also store each star's 10-minute averages in a per-star file, so that a reader downloads only that star's part. It adds an estimated 24 GB, about 71 GB in all; the limit is 100 GB. It may still miss the limit (about 1.6 to 2.0 s, estimated), so a small test comes first.
 
 | Step | What happens | Needs from the owner |
 |---|---|---|
 | 1. Build (done 2026-12-28) | code and tests, no run | nothing |
-| 2. Rehearse on stage 1 | build the table for stage 1's stars, upload it, and time it from the laptop in about a minute. This finds faults before stage 2 depends on it | a written go-ahead |
+| 2. Rehearse on stage 1 (done 2026-12-29, missed the limit) | build the table for stage 1's stars, upload it, and time it from the laptop in about a minute. This finds faults before stage 2 depends on it | given 2026-12-29 |
 | 3. After stage 2 | the same for all of camera 3, then the verdict | covered by the go-ahead for stage 2 |
 
 Written before any code for it exists, and corrected after one review (last fold). Rules are not edited after a run; results go in a separate section.
+
+<details>
+<summary>Results of the rehearsal, 2026-12-29: the whole-file read misses 2 seconds</summary>
+
+The tables were uploaded and read back by [run 52588705017](https://github.com/JohnGavin/tess-transit-search/actions/runs/52588705017). The ten rounds were timed once, from the owner's laptop, and are in [`sector_one_detector_readings.csv`](sector_one_detector_readings.csv).
+
+| Reading | Five rounds, seconds | Under 2 s |
+|---|---|---|
+| real index | 2.03, 2.19, 2.05, 1.95, 1.97 | 2 of 5 |
+| size test | 2.82, 2.44, 2.31, 2.62, 2.54 | 0 of 5 |
+| structure checks | four of four PASS | |
+
+By the rule in the fold "Speed: the star index and its readings (item 3)" below (all five rounds under 2 s), both readings would be FAIL. This is a rehearsal, so it is not a gate reading.
+
+**Where the time goes** (a separate diagnosis on other files, not a second attempt at the reading):
+
+| Part | Seconds |
+|---|---|
+| download the real index (0.14 MB) | 0.23 to 0.33 |
+| download the made-up full-size index (3.9 MB) | 0.46 to 0.60 |
+| download a 10-minute file (about 11 MB) | 1.56 to 1.70 |
+| parse any one of them | 0.01 to 0.07 |
+
+**Whole file against one star's part,** four files of each kind, 60,000 bytes for the part:
+
+| Download | First time | Repeats |
+|---|---|---|
+| whole 10-minute file | 1.57 to 1.84 s | 1.14 to 1.58 s |
+| a part of a per-star file | 0.68 to 0.87 s | 0.22 to 0.34 s |
+
+- The trial of 2026-12-28 read the whole file in 0.4 s. A nearby cache does not explain that alone, because repeats are slow here too. The connection was probably slower on this day; the laptop was also busy (load about 14 on 12 cores).
+- With a per-star file, the slowest measured parts of the size test add up to 0.60 + 0.87 + two parses of 0.07 = 1.61 s. That is an estimate, not a reading, and it is too low for two reasons:
+  - the timed size-test reads took about 0.3 to 0.4 s longer than their measured parts add up to (2.31 to 2.82 s against 2.04 to 2.44 s, counting two parses). With the same gap the estimate is about 2.0 s, which is at the limit;
+  - to read one star's part, the index needs two more columns, where the part starts and how long it is. The 0.60 s was measured without them, and the extra download time is not measured.
+- So the per-star file may pass only narrowly, or not at all. It needs a size test with the two columns added before 24 GB is stored for it.
+
+</details>
 
 <details>
 <summary>Terms used</summary>
