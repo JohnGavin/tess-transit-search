@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-30 (a small test of reading one star's part of a per-star file; refs GitHub #85)
+
+### Completed
+- The owner answered "ok" on 2026-12-30 to the small test of a per-star file (the proposal of `plans/0054-stage-2-check.md`, first fold). It covers the test only: the 24 GB file and stage 2 are not approved. The last fold of the plan fixes the test and its verdict before any code: five rounds, a new R process each, five different made-up files, PASS only if every round is under 2 s.
+- `R/sector_perstar.R` (new): a made-up index of full size (628,730 rows, the real index's columns plus `part_start` and `part_bytes`), five made-up per-star files of 10-minute averages written by the real per-star writer (`build_star_blob()`), a reader that downloads the index and makes ONE range request for the star's part, the rounds, the table of readings and its verdict (it reuses `sector_index_five_rounds()`).
+- The `star_index` choice of `.github/workflows/sector-run.yml` has a new optional input, `per_star_test_label`; with it, `scripts/upload_star_index.R` stages a third folder (`per_star_test`) that is uploaded and read back like the other two. Empty: nothing changes.
+- `scripts/time_per_star_read.R` (new) times the rounds on the laptop and writes `plans/sector_per_star_test_readings.csv`; `--check` prints the verdict of a table; `--local=<folder>` is a dry run on local files (no network, no dataset name), whose every row says `local_dry_run` and whose verdict is always INDETERMINATE.
+- Local dry run at full size, no network: 628,730 made-up rows, an index of 6,814,378 bytes and five files of 9.36 to 9.60 MB (the plan's 10.1 MB, 5 to 7 % under); five rounds in five new R processes all read the right number of points. Its times (0.05 s) are NOT a reading.
+- Tests: `tests/testthat/test-sector-perstar.R` (new, 246 checks) and additions to `test-sector-index-upload.R` and `test-sector-workflow.R`. Each check was made to fail on purpose: a reader that skips the length check, a verdict that ignores the dry-run mode, a rule that no longer fails at exactly 2 s, parts not end to end, `n_rows` in bins, every round on one file, and a build that stages no per-star folder, each turn the suite red.
+- `VERSION` 0.1.45 to 0.1.46 (patch, as for every earlier change to this project, including the `star_index` choice itself in 0.1.43; the project has no `DESCRIPTION` and no exported API); `README.md` re-rendered from `README.qmd`.
+
+### Known Limitations
+- Nothing was uploaded, started or timed on the Hub: the made-up folder is not on the dataset and no workflow was dispatched. The speed of the per-star file is not known.
+- The workflow only uploads. The five timed rounds are run by hand on the owner's laptop (`scripts/time_per_star_read.R --label=<label>`), as plan 0054 fixes for every reading.
+- The made-up files are 5 to 7 % smaller than the plan's 10.1 MB, and their random values compress differently from real ones.
+- Stage 2 is still not approved.
+
 ## 2026-12-30 (the sector run's limit is raised to 130 hours, 8 units a job; refs GitHub #85)
 
 ### Completed

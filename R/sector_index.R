@@ -156,9 +156,9 @@ sector_index_build <- function(units, read_status_fn) {
 # ---- writing --------------------------------------------------------------------------------------------------------------------------------
 
 # One parquet file of the index with the repo's writer (ordered by tic_id, the types of the shard tables), and its manifest row.
-sector_index_write_file <- function(df, path) {
+sector_index_write_file <- function(df, path, types = SHARD_TYPES) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  write_parquet_ordered(df, path, "tic_id", nrow(df), types = SHARD_TYPES)
+  write_parquet_ordered(df, path, "tic_id", nrow(df), types = types)
   data.frame(file = NA_character_, bytes = as.numeric(file.size(path)), rows = nrow(df), sha256 = sector_card_file_sha256(path), stringsAsFactors = FALSE)
 }
 

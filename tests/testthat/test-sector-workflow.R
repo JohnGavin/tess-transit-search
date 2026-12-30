@@ -17,7 +17,7 @@ s1_child_result <- function(out) {
 
 # Run a script that cannot reach the network on any path (a usage error, the cache check). The three guarded scripts are refused here:
 # they go only through run_refusing_script().
-SECTOR_GUARDED_SCRIPTS <- c("sector_shard.R", "sector_preflight.R", "upload_sector_card.R", "upload_star_index.R", "time_star_index.R")
+SECTOR_GUARDED_SCRIPTS <- c("sector_shard.R", "sector_preflight.R", "upload_sector_card.R", "upload_star_index.R", "time_star_index.R", "time_per_star_read.R")
 run_script <- function(script, args = character(), env = character()) {
   if (script %in% SECTOR_GUARDED_SCRIPTS) {
     stop("run ", script, " only through run_refusing_script(): it runs a copy of the project with the dataset name forced empty", call. = FALSE)
@@ -80,15 +80,15 @@ test_that("the sector workflow exists, parses, and follows the hosted-minutes ru
   expect_equal(nrow(v), 0L, info = ci_budget_report(v))
 })
 
-test_that("it can be started only by workflow_dispatch, with the input stage (required) and chunk, label, only, max_parallel, card_sha256 and size_test_label (optional, empty by default) and index_scope (a choice of the stage keys)", {
+test_that("it can be started only by workflow_dispatch, with the input stage (required) and chunk, label, only, max_parallel, card_sha256, size_test_label and per_star_test_label (optional, empty by default) and index_scope (a choice of the stage keys)", {
   wf <- read_wf()
   trig <- ci_budget_trigger_block(wf)
   expect_identical(trig$names, "workflow_dispatch")
   inp <- wf[[intersect(c("on", "TRUE"), names(wf))[1L]]]$workflow_dispatch$inputs
-  expect_setequal(names(inp), c("stage", "chunk", "label", "only", "max_parallel", "card_sha256", "index_scope", "size_test_label"))
+  expect_setequal(names(inp), c("stage", "chunk", "label", "only", "max_parallel", "card_sha256", "index_scope", "size_test_label", "per_star_test_label"))
   expect_true(isTRUE(inp$stage$required))
   # chunk and label are needed by the three stages of the run (the preflight refuses them empty, tested below) but not by the card
-  for (k in c("chunk", "label", "only", "max_parallel", "card_sha256", "size_test_label")) {
+  for (k in c("chunk", "label", "only", "max_parallel", "card_sha256", "size_test_label", "per_star_test_label")) {
     expect_false(isTRUE(inp[[k]]$required), info = k)
     expect_identical(as.character(inp[[k]]$default), "", info = k)
   }
@@ -435,16 +435,18 @@ test_that("the star index job: build, then the token step, then the anonymous re
     expect_identical("HF_TOKEN" %in% names(steps[[i]]$env), i == u, info = steps[[i]]$name) # the upload step, and no other
     if (i != u) expect_false(grepl("TOKEN|secrets", paste(unlist(steps[[i]][c("env", "run", "with")]), collapse = " "), ignore.case = TRUE), info = steps[[i]]$name)
   }
-  # the three inputs reach the script as environment variables, never as text in the command
+  # the four inputs reach the script as environment variables, never as text in the command
   for (i in c(b, u, r)) {
     expect_false(grepl("${{", steps[[i]]$run, fixed = TRUE))
     expect_match(steps[[i]]$run, "\"$INPUT_LABEL\"", fixed = TRUE)
     expect_match(steps[[i]]$run, "\"$INPUT_INDEX_SCOPE\"", fixed = TRUE)
     expect_match(steps[[i]]$run, "\"$INPUT_SIZE_TEST_LABEL\"", fixed = TRUE)
+    expect_match(steps[[i]]$run, "--per-star-test-label=\"$INPUT_PER_STAR_TEST_LABEL\"", fixed = TRUE)
     env <- unlist(steps[[i]]$env)
     expect_match(env[["INPUT_LABEL"]], "inputs.label", fixed = TRUE)
     expect_match(env[["INPUT_INDEX_SCOPE"]], "inputs.index_scope", fixed = TRUE)
     expect_match(env[["INPUT_SIZE_TEST_LABEL"]], "inputs.size_test_label", fixed = TRUE)
+    expect_match(env[["INPUT_PER_STAR_TEST_LABEL"]], "inputs.per_star_test_label", fixed = TRUE)
   }
   # the hf shell is built before the token step, in a step without the token
   hf <- which(grepl("pilot-hf.nix", vapply(steps, function(s) s$run, character(1)), fixed = TRUE) & seq_along(steps) != u)
@@ -463,7 +465,7 @@ test_that("the star index script's usage errors are exit 2 and come before the g
   ok <- c("--scope=one_detector", "--label=index-a")
   for (args in list(character(), c("--phase=other", ok), c("--phase=", ok), c("--phase=build", "--scope=one_detector"), c("--phase=build", "--scope=one_detector", "--label="),
                     c("--phase=build", "--scope=dataset_card", "--label=index-a"), c("--phase=build", "--scope=", "--label=index-a"),
-                    c("--phase=build", "--bogus=1", ok), c("--phase=build", "--phase=upload", ok), c("--phase=build", ok, "--size-test-label=Bad_Label"),
+                    c("--phase=build", "--bogus=1", ok), c("--phase=build", "--phase=upload", ok), c("--phase=build", ok, "--size-test-label=Bad_Label"), c("--phase=build", ok, "--per-star-test-label=Bad_Label"),
                     c("--phase=build", "--scope=one_detector", "--label=Bad_Label"), c("--phase=build", ok, "--out="))) {
     r <- run_refusing_script("upload_star_index.R", args)
     expect_identical(r$status, 2L, info = paste(args, collapse = " "))
@@ -522,8 +524,81 @@ test_that("the timing script's --check: a complete, well formed table is exit 0,
   expect_identical(run_refusing_script("time_star_index.R", c(paste0("--check=", good), "--stage=one_detector"))$status, 2L) # --check stands alone
 })
 
+# ---- the small test of a per-star file: its timing script (plans/0054, last fold) -----------------------------------------------------------------
+test_that("the per-star timing script: usage errors are exit 2, an existing table is never overwritten, and with the dataset name empty it refuses (exit 3) and writes nothing", {
+  d <- withr::local_tempdir()
+  ok <- c("--label=per-star-a", paste0("--out=", d))
+  for (args in list(character(), c("--out=x"), c("--label="), c("--label=Bad_Label"), c(ok, "--bogus=1"), c(ok, "--label=per-star-b"), c("--label=per-star-a", "--out="),
+                    c("--local=", paste0("--out=", d)), c("--local=x", "--label=per-star-a"), c("--check=a.csv", "--label=per-star-a"), c("--child=", "--label=a"))) {
+    r <- run_refusing_script("time_per_star_read.R", args)
+    expect_identical(r$status, 2L, info = paste(args, collapse = " "))
+  }
+  r <- run_refusing_script("time_per_star_read.R", ok)
+  expect_identical(r$status, 3L, info = r$out)
+  expect_match(r$out, "the sector dataset is not set", fixed = TRUE)
+  expect_identical(list.files(d, all.files = TRUE, no.. = TRUE), character())
+  tab <- file.path(d, basename(CONFIG_SECTOR$sector_perstar_readings_csv))
+  writeLines("keep", tab)
+  r2 <- run_refusing_script("time_per_star_read.R", ok)
+  expect_identical(r2$status, 2L, info = r2$out)
+  expect_match(r2$out, "already exists", fixed = TRUE)
+  expect_identical(readLines(tab), "keep")
+})
+
+test_that("the per-star timing script's --check prints the verdict of a table: PASS exit 0, FAIL exit 1, INDETERMINATE (a dry run, a Hub that did not answer, a missing file) exit 3", {
+  d <- withr::local_tempdir()
+  mk <- function(secs = rep(0.5, 5), states = rep("read", 5), mode = "hub") {
+    p <- tempfile(tmpdir = d, fileext = ".csv")
+    res <- list(rounds = lapply(1:5, function(k) {
+      list(reading = "per_star", round = k, tic_id = -k, unit = NA_integer_, seconds = if (states[k] == "read") secs[k] else NA_real_, state = states[k],
+           n_points = if (states[k] == "read") 50 else NA_real_, n_expected = if (states[k] == "read") 50 else NA_real_, read_utc = "2026-12-30T10:00:00Z")
+    }), picks = data.frame(detector = rep("1-1", 5), shard = 1:5, part_bytes = rep(40000, 5), stringsAsFactors = FALSE))
+    sector_perstar_readings_write(sector_perstar_table(res, "per-star-a", mode), p)
+    p
+  }
+  r <- run_refusing_script("time_per_star_read.R", paste0("--check=", mk()))
+  expect_identical(r$status, 0L, info = r$out)
+  expect_match(r$out, "PASS", fixed = TRUE)
+  r2 <- run_refusing_script("time_per_star_read.R", paste0("--check=", mk(secs = c(0.5, 2, 0.5, 0.5, 0.5))))
+  expect_identical(r2$status, 1L, info = r2$out)
+  expect_match(r2$out, "FAIL", fixed = TRUE)
+  r3 <- run_refusing_script("time_per_star_read.R", paste0("--check=", mk(states = c("read", "hub_429", "read", "read", "read"))))
+  expect_identical(r3$status, 3L, info = r3$out)
+  expect_match(r3$out, "INDETERMINATE", fixed = TRUE)
+  r4 <- run_refusing_script("time_per_star_read.R", paste0("--check=", mk(mode = "local_dry_run")))
+  expect_identical(r4$status, 3L, info = r4$out) # a dry run is never a pass, however fast
+  expect_match(r4$out, "dry_run", fixed = TRUE)
+  r5 <- run_refusing_script("time_per_star_read.R", paste0("--check=", file.path(d, "none.csv")))
+  expect_identical(r5$status, 3L, info = r5$out)
+  writeLines("not,a,table", file.path(d, "junk.csv"))
+  expect_identical(run_refusing_script("time_per_star_read.R", paste0("--check=", file.path(d, "junk.csv")))$status, 3L)
+})
+
+test_that("the dry run, end to end on local files with no network and no dataset name: five rounds, each in a new R process, every row local_dry_run, a verdict that is not a reading, and no table written", {
+  d <- withr::local_tempdir()
+  sel <- data.frame(label = c("1-1", "1-2", "2-1"), camera = c(1L, 1L, 2L), ccd = c(1L, 2L, 1L), n_stars = c(12, 14, 9), stringsAsFactors = FALSE)
+  b <- sector_perstar_stage(sel, 4, CONFIG_SECTOR$sector_index_seed, "dry-run", 20000, 5L, 5L, d) # the folder the script would build itself, made small
+  r <- run_refusing_script("time_per_star_read.R", paste0("--local=", d))
+  expect_identical(r$status, 0L, info = r$out)
+  lines <- strsplit(r$out, "\n", fixed = TRUE)[[1L]]
+  csv <- lines[seq_len(grep("^DRY RUN", lines)[1L] - 1L)]
+  tab <- utils::read.csv(text = csv, stringsAsFactors = FALSE)
+  expect_identical(names(tab), SECTOR_PERSTAR_TABLE_COLUMNS)
+  expect_equal(nrow(tab), 5L)
+  expect_true(all(tab$state == "read"), info = r$out)
+  expect_true(all(tab$mode == "local_dry_run"))
+  expect_equal(tab$n_points, tab$n_expected)
+  expect_equal(nrow(unique(tab[, c("detector", "shard")])), 5L) # five different files
+  expect_true(all(is.finite(tab$seconds)))
+  expect_match(r$out, "NOT a reading", fixed = TRUE)
+  expect_match(r$out, "INDETERMINATE", fixed = TRUE)
+  expect_false(grepl("PASS|FAIL", sub("verdict", "", r$out, fixed = TRUE))) # it never says PASS or FAIL
+  expect_identical(sort(list.files(d, recursive = TRUE)), sort(c("MANIFEST.csv", b$man$file))) # nothing was added to the folder, and no table was written
+})
+
 test_that("the star index workflow input names, the scripts and the settings carry no home-folder path, private repository name or account detail", {
-  for (f in c(".github/workflows/sector-run.yml", "scripts/upload_star_index.R", "scripts/time_star_index.R", "R/sector_index.R", "R/sector_index_upload.R")) {
+  for (f in c(".github/workflows/sector-run.yml", "scripts/upload_star_index.R", "scripts/time_star_index.R", "scripts/time_per_star_read.R", "R/sector_index.R",
+              "R/sector_index_upload.R", "R/sector_perstar.R")) {
     txt <- paste(readLines(file.path(project_root, f), warn = FALSE), collapse = "\n")
     expect_false(grepl("/Users/|tess-qlp|_private", txt), info = f)
     expect_false(grepl(CONFIG_PILOT$pilot_hf_repo, txt, fixed = TRUE), info = f)
@@ -549,7 +624,7 @@ test_that("the workflow file holds no account number, plan name, reserve or data
 })
 
 test_that("the workflow scripts parse", {
-  for (s in c("sector_preflight.R", "sector_shard.R", "sector_cache_check.R", "upload_sector_card.R", "upload_star_index.R", "time_star_index.R")) {
+  for (s in c("sector_preflight.R", "sector_shard.R", "sector_cache_check.R", "upload_sector_card.R", "upload_star_index.R", "time_star_index.R", "time_per_star_read.R")) {
     expect_no_error(parse(file.path(project_root, "scripts", s)))
   }
 })
