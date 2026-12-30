@@ -65,7 +65,7 @@ on:
           - one_detector_results
           - star_index
       chunk:
-        description: "Chunk number of the stage, from 1. A stage is cut into chunks of at most 100 units (10 runner jobs of 10 units); each chunk is its own dispatch. Required for the stages and 1 for one_detector_results; leave empty for dataset_card."
+        description: "Chunk number of the stage, from 1. A stage is cut into chunks of at most sector_chunk_units units (config.R: sector_max_runner_jobs runner jobs of sector_shards_per_job units each); each chunk is its own dispatch. Required for the stages and 1 for one_detector_results; leave empty for dataset_card."
         required: false
         default: ""
         type: string

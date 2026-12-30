@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-30 (the sector run's limit is raised to 130 hours, 8 units a job; refs GitHub #85)
+
+### Completed
+- The owner decided on 2026-12-30 ("y", after agreeing in principle on 2026-12-29): `sector_wall_budget_hours` is 130 (was 72) and `sector_shards_per_job` is 8 (was 10); `sector_max_runner_jobs` stays 10. A chunk is now 80 units: stage 1 has 2 chunks, stage 2 has 6, stage 3 has 25, 33 starts in all (was 27).
+- The reason, from `plans/0053-sector-results-fewer-jobs.md`: stages 2 and 3 need about 120 hours at 10 jobs of 8 units, and about 10 hours are left for pauses and failed units. Ten units do not fit on a slow machine.
+- `plans/0049-sector-scale.md` and `plans/0053-sector-results-fewer-jobs.md` each get a dated record at the end; the text before it is not edited, except the summary at the top. Plan 0054 holds no number that derives from these settings.
+- The `chunk` input of `.github/workflows/sector-run.yml` names the settings in its description instead of the numbers 100 and 10.
+- Tests: the pins of the two settings moved, and the tests of `test-sector-record.R` and `test-sector-verdict.R` that typed 100 units, 10-unit batches, 27 starts and 5 chunks of stage 2 now take them from the settings, or from a hand count of the new ones (33 starts, 54 full first jobs, 6 chunks, 95 rounds at 4 jobs at once). The step 0 test reads the last W the plan records.
+- `scripts/sector_time_estimate.R --check`: the committed tables equal the recomputation.
+- `VERSION` 0.1.44 to 0.1.45 (patch, as for every earlier settings change); `README.md` re-rendered from `README.qmd`.
+
+### Known Limitations
+- Stage 2 is not approved and nothing was started. Its written go-ahead is still owed, and so is the faster way to read one star (`plans/0054-stage-2-check.md`).
+- `plans/0053-sector-results-fewer-jobs.md` still describes 10 units a job and 27 starts above its last fold; that is the plan as written on 2026-12-27.
+
 ## 2026-12-29 (rehearsal of the stage 2 check: finding one star is too slow; refs GitHub #85)
 
 ### Completed

@@ -3,16 +3,16 @@
 - **What:** the three changes to the [whole-sector run](0049-sector-scale.md) that the owner accepted on 2026-12-27 ("yes to all three").
 - **Change 1, results:** every star gets a saved status, and every star with usable data gets a saved search result. A new check fails the stage if one is missing.
 - **Change 2, size:** for the stars still to run, only the 10-minute and 30-minute averages are stored: about 47 GB for the whole sector instead of 173 GB.
-- **Change 3, waiting:** each job handles 10 batches of 250 stars, and one start launches at most 10 jobs, so no job waits for another.
+- **Change 3, waiting:** each job handles 8 batches of 250 stars (10 until 2026-12-30), and one start launches at most 10 jobs, so no job waits for another.
 - **Status, 2026-12-27:** built, and the first run is done. All 27,279 stars of stage 1 have a saved status, and all 27,060 with usable data have a saved search result. The check reads PASS.
-- **You decide, before stage 2:** at 10 jobs at a time, stages 2 and 3 need about 120 hours of running, over your limit of 72. Proposed: raise the limit to 130 hours, and give each job 8 batches instead of 10. The first run showed why (first fold).
+- **You decided, 2026-12-30:** at 10 jobs at a time, stages 2 and 3 need about 120 hours of running, over the old limit of 72. The limit is now 130 hours, and each job has 8 batches instead of 10. The first run showed why (first fold; last fold for what changed).
 
 | Step | What happens | Needs from the owner |
 |---|---|---|
 | 1. Build (done) | code and tests, no run | nothing |
 | 2. Fill the gap in stage 1 (done) | a trial of one batch, then one start of 10 jobs | nothing |
 | 3. Prepare the check that will end stage 2 (time, and speed of finding a star): [plan 0054](0054-stage-2-check.md) | code, then a rehearsal on stage 1 | a go-ahead for the rehearsal |
-| 4. Stage 2 | about 22 hours in all | a written go-ahead, and the 72-hour decision |
+| 4. Stage 2 | about 23 hours in all (6 starts) | a written go-ahead; the 130-hour limit is decided |
 
 Written before any code for it exists, and corrected after one review (last fold). The rules below are not edited after a run; results go in a separate section.
 
@@ -232,5 +232,19 @@ One review by Opus and a short second look, before any code: nothing blocking, 7
 | F7 size counted files not uploaded | uploaded bytes are used |
 | F15 rows kept were compared with a file of averages | compared with the number of points averaged |
 | F8 to F14, F16, F17 | shorter label, item 8's easier reading stated, table and star counts corrected, read back of an empty shard, job names, a stop time for new units |
+
+</details>
+
+<details>
+<summary>Owner decision: 130 hours, 8 units a job (2026-12-30)</summary>
+
+The owner answered "y" on 2026-12-30 to raising the limit from 72 to 130 hours (agreed in principle on 2026-12-29). The first fold's proposal is taken as written, and the settings now are `sector_wall_budget_hours` 130 and `sector_shards_per_job` 8; `sector_max_runner_jobs` stays 10. The text above this fold is not edited, except the summary at the top. Where it says 10 units a job, 100 units a chunk, 27 starts or 72 hours, it describes the plan as written on 2026-12-27.
+
+What follows from the new settings, each number computed by code from the job list (`sector_job_list()`) and the committed table [`sector_time_estimate.csv`](sector_time_estimate.csv), not typed from memory:
+
+- A chunk is at most 80 units (10 runner jobs of 8). Stage 1 has 2 chunks, stage 2 has 6, stage 3 has 25 (110, 436 and 1,977 units, each divided by 80 and rounded up), 33 starts in all. A test reads these three numbers from this sentence and compares them with the job list.
+- Stages 2 and 3 together: about 120 hours at 10 jobs at a time (median of 1,500 draws, 119.78 h; 5 % to 95 % range 117.19 to 122.32; 31 starts), so 130 hours leaves about 10 for pauses between starts and for failed units. Stage 2 alone: about 23 hours (22.97 h). `scripts/sector_time_estimate.R --check` still reads "the committed tables equal the recomputation" with the new settings, because that table lists the sizes 6 to 10 side by side.
+- Item 1 now reads "at most 130 hours" (the setting is its one home). Its reading, by the median job, stays lower than the real hours (first fold), so the hours the starts took are reported beside it.
+- Not decided here: the written go-ahead for stage 2. Nothing was started.
 
 </details>

@@ -1102,12 +1102,12 @@ test_that("the starts of item 1 are the chunks of the job list over all three st
   expect_identical(s$stage, c("a", "a", "b"))
   expect_identical(s$units, c(100L, 10L, 25L))
   expect_identical(s$runner_jobs, c(10L, 1L, 3L)) # ceiling(25 / 10) = 3: a short last job
-  # the real job list, cut as the recorder cuts it: stages of 110, 436 and 1,977 units in chunks of 100, as plan 0053 counts: 27 starts
+  # the real job list, cut as the recorder cuts it: stages of 110, 436 and 1,977 units in chunks of 80 (10 runner jobs of 8), as plan 0053 counts since 2026-12-30: 2 + 6 + 25 = 33 starts
   real <- sector_item1_starts(s1_jobs(max_jobs = CONFIG_SECTOR$sector_chunk_units), CONFIG_SECTOR$sector_shards_per_job)
-  expect_identical(nrow(real), 27L)
+  expect_identical(nrow(real), 33L)
   expect_identical(sum(real$units), nrow(s1_jobs()))
   expect_identical(as.vector(tapply(real$units, factor(real$stage, levels = CONFIG_SECTOR$sector_stage_keys), sum)), c(110L, 436L, 1977L))
-  expect_identical(real$runner_jobs[1:2], c(10L, 1L))
+  expect_identical(real$runner_jobs[1:2], c(10L, 4L)) # 80 units in 10 jobs of 8, then 30 units in ceiling(30 / 8) = 4 jobs
   expect_error(sector_item1_starts(data.frame(x = 1), 10L), "stage")
 })
 
