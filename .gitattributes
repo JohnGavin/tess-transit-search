@@ -1,0 +1,3 @@
+# The run log is only ever appended to, by several scripts on main and by the chunk chain on the records branch (plans/0049-sector-scale.md, last
+# fold). A union merge keeps the rows both sides appended and the one header; a conflict in any other file still stops the merge.
+plans/run_log.csv merge=union
