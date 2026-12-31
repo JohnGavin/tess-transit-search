@@ -198,9 +198,10 @@ tracked files below each folder.
     nix/  (2 files)
     plans/  (351 files)
     quiz/  (3 files)
-    scripts/  (114 files)
-    tests/  (271 files)
+    scripts/  (115 files)
+    tests/  (272 files)
     .Rprofile
+    .gitattributes
     .gitignore
     CHANGELOG.md
     ISSUES.md
