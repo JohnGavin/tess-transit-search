@@ -125,12 +125,12 @@ test_that("the outcome of a set of counts: FAIL outranks INDETERMINATE, INDETERM
 })
 
 # ---- the layers that are stored -------------------------------------------------------------------------------------------------
-test_that("the stored layers of the stages still to run are the two averages; stage 1 keeps all four; the fill stores none of them", {
+test_that("the stored layers of the stages still to run are the two averages and their per-star file; stage 1 keeps all four; the fill stores none of them", {
   st <- CONFIG_SECTOR$sector_stage_keys
   stored <- CONFIG_SECTOR$sector_stored_layers
-  expect_identical(stored, c("cadences_10min", "cadences_30min"))
-  expect_true(all(stored %in% names(SHARD_LAYERS)))
-  expect_false(any(c("cadences", "by_star") %in% stored))
+  expect_identical(stored, c("cadences_10min", "cadences_30min", "by_star_10min")) # plan 0054, last fold: the owner's decision of 2026-12-30
+  expect_true(all(setdiff(stored, "by_star_10min") %in% names(SHARD_LAYERS)))
+  expect_false(any(c("cadences", "by_star") %in% stored)) # the full file and stage 1's 2-minute per-star file are still not stored
   for (s in st[2:3]) expect_identical(sector_upload_layers(s, st, SECTOR_FILL_STAGE, stored), stored, info = s)
   expect_identical(sector_upload_layers(st[1L], st, SECTOR_FILL_STAGE, stored), names(SHARD_LAYERS))
   expect_identical(sector_upload_layers(SECTOR_FILL_STAGE, st, SECTOR_FILL_STAGE, stored), character())
