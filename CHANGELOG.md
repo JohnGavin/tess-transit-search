@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-31 (a GitHub job that records each chunk and starts the next one by itself; refs GitHub #85)
+
+### Completed
+- The owner asked on 2026-12-31 for a job that records each chunk and starts the next one, because the laptop is not on all day. `plans/0049-sector-scale.md` has a new last fold, written before the code, with the rule: plan step 3 ("Between chunks") run by a job, for stage 2 only.
+- `.github/workflows/sector-chain.yml` (new) starts when a `sector-run` dispatch on main completes, or by hand with the number of a finished run. It learns the stage, chunk and label from the preflight job log of that run and checks them against the job list; a run it cannot identify stops as INDETERMINATE and a person is told. It records the chunk with the existing recorder (`scripts/record_sector_gate.R`, unchanged) inside the Nix shell, commits only the recorder's tables and the run log to the branch `sector-records` (never main), and keeps one pull request from it. After a PASS, and only when a next chunk of the stage exists, it dispatches `sector-run.yml` with the next label from the job list. On FAIL, INDETERMINATE, the last chunk or an error it starts nothing and writes one issue (or a comment on the open one).
+- `R/sector_chain.R` (new) holds the decisions (identify, decide, next chunk, allowed changes, notices); `scripts/sector_chain.R` (new) is the thin script (`--phase=identify|record`, exit 0/1/2/3). `CONFIG_SECTOR` has five new settings (`sector_chain_stages` derived: stage 2 only; the workflow, branch, switch variable and issue title).
+- Guards: the stage allow-list; the kill switch, the repository variable `SECTOR_CHAIN_ENABLED` (unset or `true` = on, anything else = off; read at the start and again before a chunk is started; a variable so the owner can flip it with no merge); no start while another `sector-run` is not finished or one started after this one; no start of a chunk already recorded or whose label is in the run log; a concurrency group so two chain runs never race; the Hugging Face token is not given to this workflow.
+- Tests: `tests/testthat/test-sector-chain.R` (new). `tests/testthat/helper-ci-budget.R` now allows a `workflow_run` trigger only with a `# workflow-run-ok: <reason>` line (as `schedule` needs `# schedule-ok:`), and `test-ci-budget.R` covers it; `sector-run.yml` stays dispatch-only. Each rule was made to fail on purpose (dispatch on INDETERMINATE, a wrong next label, the allow-list dropped, the kill switch ignored, the run-id check skipped, a newer run ignored, any changed file allowed, a token added, a write permission on the starting job).
+- `VERSION` 0.1.47 to 0.1.48 (patch, as for every earlier change to this project); `README.md` project-structure counts and version re-rendered from `README.qmd`.
+
+### Known Limitations
+- UNVERIFIED: GitHub limits chains of `workflow_run` to three levels. Whether a run started by `workflow_dispatch` from the chain counts as a new start is not known; the first automatic start settles it. If it does not, the chain stops and says so, and a run can be continued by hand with the number of the finished run.
+- The repository setting that lets Actions open pull requests is off, so the job cannot open the records pull request: it pushes the records, goes on, and the issue says to open the pull request by hand (or allow it in the settings).
+- Nothing was dispatched or uploaded by this change. The end check of stage 2 (plan 0054) and stage 3 still need the session and the owner; the last chunk's notice says so.
+
 ## 2026-12-31 (stages 2 and 3 write and upload the per-star file of the 10-minute averages; refs GitHub #85)
 
 ### Completed

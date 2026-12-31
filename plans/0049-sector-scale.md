@@ -1203,3 +1203,39 @@ Override: plan rule "a written go-ahead that names both failures" because the ow
 - The stage 2 dispatch is then started by the session, under the rules above, with no further go-ahead.
 
 </details>
+
+<details>
+<summary>The chunk chain: what records a chunk and starts the next (written 2026-12-31, before its code)</summary>
+
+## The chunk chain: what records a chunk and starts the next (written 2026-12-31, before its code)
+
+- **Summary:** a new GitHub workflow, `sector-chain`, starts when a dispatch of `sector-run` finishes. For a chunk of stage 2 it records the chunk with the recorder that already exists, puts the tables on one branch (`sector-records`, never `main`) and in one pull request, and, only when the gate is PASS and a next chunk exists, starts the next chunk. Everything else stops and opens or updates one issue. Nothing above this heading is edited.
+
+On 2026-12-31 the owner asked: "Build a GitHub job that records each chunk and starts the next one by itself." The laptop is not on all day, so a session cannot be relied on to record and start each of the six chunks of stage 2. This fold writes the rule before the code. It adds no rule: it is "Between chunks" (step 3 above) run by a job instead of by a person.
+
+**What the rule is.** After a chunk of stage 2: PASS and a next chunk exists: the next chunk is started, under the go-ahead already recorded for stage 2 (the last fold above). INDETERMINATE or FAIL: nothing is started and an issue says so, because those need a recorded owner GO. PASS on the last chunk: nothing is started and the issue says that the check that ends the stage ([plan 0054](0054-stage-2-check.md)) and stage 3 need the session and the owner. Stage 3 has no go-ahead, so the chain acts on stage 2 only; adding stage 3 is an edit of one setting, `CONFIG_SECTOR$sector_chain_stages`, and is the owner's decision.
+
+**How it learns which chunk finished.** The event of a finished run carries no inputs. The preflight job of a chunk prints one line, `stage: <stage>  chunk: <n>  label: <label>`, and one line `jobs: <count> ( <first> to <last> )`; the chain reads them from the preflight job's log. It acts only when (a) the run is a dispatch of `sector-run` on `main`, (b) the preflight job ran and printed exactly one such pair, (c) the stage is in the allow-list, (d) the label is the label the job list gives that chunk, and (e) the jobs line is the whole chunk (the first job, the last job and the count). A run that fails any of (b), (d) or (e) is INDETERMINATE: the chain does nothing and says so. A run that is not a stage chunk at all (a dataset card, a star index, the fill, a stage not in the allow-list, a run on another branch) is ignored without a word.
+
+**How it records.** It calls `scripts/record_sector_gate.R` for the stage, chunk and the run, unchanged, in the project's Nix shell, restored from the cache as `sector-run` does. It does not judge anything itself: the verdict is the recorder's, read back from the committed gate table (row `gate`) and compared with the recorder's exit status; a difference is INDETERMINATE. The recorder refuses to overwrite a table, so a second chain run for the same chunk reads the tables already there (after checking that their jobs table holds this run's id) and makes no second record. After the recorder the chain checks that the only changed files are the two tables of that chunk and `plans/run_log.csv`; any other change stops it before a commit.
+
+**Where the records go.** Commits by the Actions bot to the branch `sector-records` (made from `main` when it does not exist, and made again from `main` when no pull request from it is open, because then everything on it was merged or dropped), never to `main`. One pull request from that branch to `main` is opened once; later chunks add commits to it, so the owner merges once for the stage. A pull request opened with the workflow's own token does not start the test workflow, and the repository setting that lets Actions open pull requests is off: if the pull request cannot be opened, the records are still pushed, the chain goes on, and the issue says that the pull request has to be opened by hand.
+
+**What starts the next chunk.** A separate job, with the one permission to start workflows and none to write contents, runs `sector-run` on `main` with the stage, the next chunk and the label the job list gives that chunk (`one-camera-<n + 1>`), with no cap and no `only`. It runs only after the records are pushed. The token for Hugging Face is never given to this workflow; `sector-run` has it, as before.
+
+**What stops it, each shown by a test:**
+- the kill switch: the repository variable `SECTOR_CHAIN_ENABLED`. Unset or `true`: the chain acts. Any other value (`false`, a typo): it does nothing, at the start and again before it starts a chunk. A variable, not a setting in `config.R`, so the owner can stop it in one click, with no merge. Its name is in `config.R`.
+- the stage is not in the allow-list; the run is not a dispatch on `main`.
+- the gate is FAIL or INDETERMINATE, a log is missing, the recorder and the table disagree, or the run cannot be identified.
+- another `sector-run` is not finished, or one was started after this one (one chunk at a time is the cap of 10 runner jobs): the chain starts nothing and says so.
+- the next chunk is already recorded or its label is already in the run log: nothing is started twice.
+- any error in a step: the job ends red, nothing is started, and an issue says so.
+- two chain runs never overlap (one concurrency group, nothing cancelled).
+
+**What it does not do.** It does not run the end check of stage 2, the star index, the card or any re-run of failed units (a re-run label is not the chunk's label, so it is INDETERMINATE and a person decides). It does not pass the cap `max_parallel`: the recorder is told no cap, as for any chunk started without one. It never deletes anything.
+
+**Not tested here, and so not known (UNVERIFIED):** GitHub limits chains of `workflow_run` to three levels. Whether a run started by `workflow_dispatch` from a chain run counts as a new start or as a fourth level cannot be known without starting runs, and none is started by this change. The test is the first automatic start: if chunk 3 is not recorded and nothing starts chunk 4, the limit is the cause; the chain can be started again by hand with the run's id (the `workflow_dispatch` of `sector-chain`), and the design changes to a job inside `sector-run`.
+
+**Tests, each seen failing before the code:** the decision (PASS with a next chunk starts it, with the right label; the last chunk, INDETERMINATE, FAIL, a stage not in the allow-list, the switch off, a label already used, a chunk already recorded, a run that cannot be identified); the reading of the preflight lines; the check of the changed files; the verdict read back; the workflow file (its triggers, the permission of each job, no Hugging Face token, pinned actions, the concurrency group, no push to `main`); and the test of hosted-minute rules, changed on purpose to allow `workflow_run` only with a stated reason, as for `schedule`.
+
+</details>

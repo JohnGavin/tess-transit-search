@@ -1,0 +1,261 @@
+# The chunk chain (plans/0049-sector-scale.md, last fold; GitHub #85): when a dispatch of sector-run finishes, record the chunk it ran and, only
+# after a PASS and only while a next chunk of the stage exists, start the next chunk. The rules are in R/sector_chain.R, the two steps that need R
+# are in scripts/sector_chain.R, and the recording is the project's own recorder, scripts/record_sector_gate.R, unchanged.
+#
+# - STARTS: when a sector-run on main completes (workflow_run), or by hand with the number of a finished run (workflow_dispatch, for a chunk that
+#   finished before this existed, or a retry). It acts only on a chunk of a stage in CONFIG_SECTOR$sector_chain_stages (stage 2: the only stage with
+#   a recorded go-ahead). A run that is not such a chunk is ignored; a run it cannot identify is INDETERMINATE and a person is told.
+# - THE KILL SWITCH: the repository variable SECTOR_CHAIN_ENABLED (CONFIG_SECTOR$sector_chain_switch_var). Unset or `true`: the chain acts. Any other
+#   value: it does nothing. It is read when the run starts and again before a chunk is started.
+# - THE RECORDS: the recorder's two tables of the chunk and the run log, committed by the Actions bot to the branch CONFIG_SECTOR$sector_chain_branch
+#   (never to main) and shown in ONE pull request to main, so the owner merges once for the stage. The branch holds records only: a file of any
+#   other kind makes the run stop before the push. A pull request made with this workflow's token does not start the test workflow, and the
+#   repository setting that lets Actions open pull requests may be off: then the records are still pushed, the chain goes on, and the issue says so.
+# - THE NEXT CHUNK: the job `after`, which can start workflows and cannot write contents, runs sector-run on main with the stage, the next chunk
+#   and its label from the job list, no cap and no list of units. It runs only after the records are pushed, and only after a PASS.
+# - A NOTICE (the stop of a chunk, the end of the stage, an error) goes to ONE issue, found by its title: a comment when it is open, else a new issue.
+# - THE TOKEN FOR THE DATASET HOST is never given to this workflow, and it needs none: sector-run has it. The one token here is the repository's.
+# - UNVERIFIED: GitHub limits chains of workflow_run to three levels. Whether a run started by workflow_dispatch from here counts as a new start
+#   is not known; the first automatic start settles it (plan 0049, last fold).
+# - Every action is pinned to the same full commit SHA as in sector-run.yml; the comment gives its version. The cache is only restored.
+
+name: sector-chain
+
+on:
+  # workflow-run-ok: the end of a chunk is the only moment that says when the next one may start, and nobody is awake to see it
+  workflow_run:
+    workflows: [sector-run]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "The number of a finished sector-run to record and continue from (the number at the end of its address)."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  SECTOR_CHAIN_BRANCH: sector-records
+  SECTOR_CHAIN_ISSUE_TITLE: The sector chain needs a person
+
+# no-cancel-ok: a chain run that records a chunk must never be cancelled half way by the next one
+concurrency:
+  group: sector-chain
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: record
+    if: >-
+      (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main'))
+      && (vars.SECTOR_CHAIN_ENABLED == '' || vars.SECTOR_CHAIN_ENABLED == 'true')
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    # the cold build of the Nix shell, as the other jobs that build it
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    outputs:
+      action: ${{ steps.record.outputs.action || steps.identify.outputs.action }}
+      notice: ${{ steps.record.outputs.notice || steps.identify.outputs.notice }}
+      next_stage: ${{ steps.record.outputs.next_stage }}
+      next_chunk: ${{ steps.record.outputs.next_chunk }}
+      next_label: ${{ steps.record.outputs.next_label }}
+      pr: ${{ steps.pr.outcome }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+
+      - name: Build the Nix shell
+        run: nix-shell default.nix --run "Rscript --vanilla -e 'print(R.version.string)'"
+
+      # Which chunk was the finished run? It reads the run, its jobs and the log of its preflight job, read-only. The number reaches the script as an
+      # environment variable, not as text in the command.
+      - name: Identify the finished run
+        id: identify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECTOR_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          SECTOR_CHAIN_ENABLED: ${{ vars.SECTOR_CHAIN_ENABLED }}
+        run: |
+          status=0
+          nix-shell default.nix --run 'Rscript --vanilla scripts/sector_chain.R --phase=identify --run-id="$SECTOR_RUN_ID"' || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      # Work on the records branch: the branch as it is when a pull request from it is open (main merged into it), else a new one from main (a
+      # stale branch had everything on it merged or dropped). Everything on it must be a record, else this step stops the run.
+      - name: Prepare the records branch
+        id: branch
+        if: steps.identify.outputs.act == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote_sha=$(git ls-remote --heads origin "refs/heads/$SECTOR_CHAIN_BRANCH" | cut -f1)
+          open_prs=$(gh pr list --head "$SECTOR_CHAIN_BRANCH" --base main --state open --json number --jq 'length')
+          lease=""
+          if [ -n "$remote_sha" ] && [ "$open_prs" != "0" ]; then
+            git fetch origin "$SECTOR_CHAIN_BRANCH"
+            git checkout -B "$SECTOR_CHAIN_BRANCH" "origin/$SECTOR_CHAIN_BRANCH"
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" merge --no-edit origin/main
+          else
+            git checkout -B "$SECTOR_CHAIN_BRANCH" origin/main
+            if [ -n "$remote_sha" ]; then lease="--force-with-lease=refs/heads/$SECTOR_CHAIN_BRANCH:$remote_sha"; fi
+          fi
+          extra=$(git diff --name-only origin/main HEAD | grep -Ev '^plans/(sector_[a-z_]+_chunk[0-9]+_(jobs|gate)[.]csv|run_log[.]csv)$' || true)
+          if [ -n "$extra" ]; then
+            echo "the records branch holds files that are not records:"
+            echo "$extra"
+            exit 1
+          fi
+          echo "lease=$lease" >> "$GITHUB_OUTPUT"
+
+      # The recorder, then the decision. It writes the two tables of the chunk and the run log under plans/ and prints what it decided; it commits
+      # nothing. Its exit status (0, 1 or 3) is kept as an output, so the records are pushed whatever the verdict.
+      - name: Record the chunk and decide
+        id: record
+        if: steps.identify.outputs.act == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECTOR_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          SECTOR_STAGE: ${{ steps.identify.outputs.stage }}
+          SECTOR_CHUNK: ${{ steps.identify.outputs.chunk }}
+          SECTOR_LABEL: ${{ steps.identify.outputs.label }}
+          SECTOR_CHAIN_ENABLED: ${{ vars.SECTOR_CHAIN_ENABLED }}
+        run: |
+          status=0
+          nix-shell default.nix --run 'Rscript --vanilla scripts/sector_chain.R --phase=record --run-id="$SECTOR_RUN_ID" --stage="$SECTOR_STAGE" --chunk="$SECTOR_CHUNK" --label="$SECTOR_LABEL"' || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and push the records
+        id: push
+        if: steps.record.outputs.recorded == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECTOR_STAGE: ${{ steps.identify.outputs.stage }}
+          SECTOR_CHUNK: ${{ steps.identify.outputs.chunk }}
+          SECTOR_VERDICT: ${{ steps.record.outputs.verdict }}
+          SECTOR_LEASE: ${{ steps.branch.outputs.lease }}
+        run: |
+          set -euo pipefail
+          git add -A -- plans
+          if git diff --cached --quiet; then
+            echo "nothing new to commit: the chunk was recorded before"
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "data(sector): record chunk $SECTOR_CHUNK of $SECTOR_STAGE, gate $SECTOR_VERDICT (refs #85)"
+          fi
+          gh auth setup-git
+          git push $SECTOR_LEASE origin "HEAD:refs/heads/$SECTOR_CHAIN_BRANCH"
+
+      # Opens the one pull request from the records branch to main when none is open. It may fail (the repository setting that lets Actions open
+      # pull requests may be off): the job goes on, and the job `after` says so in the issue.
+      - name: Open the pull request of the records
+        id: pr
+        if: steps.push.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          open_prs=$(gh pr list --head "$SECTOR_CHAIN_BRANCH" --base main --state open --json number --jq 'length')
+          if [ "$open_prs" = "0" ]; then
+            body=$(mktemp)
+            printf '%s\n' \
+              "- What: the tables that record each chunk of the whole-sector run, written by the chunk chain (plans/0049-sector-scale.md, last fold). Nothing else is on this branch." \
+              "- Why: so the owner merges once for the stage, and every verdict is in the repository." \
+              "- You decide: merge when the stage is done. The tables are the recorder's own output and are never edited by hand." \
+              "" "Refs #85" > "$body"
+            gh pr create --head "$SECTOR_CHAIN_BRANCH" --base main --title "data(sector): the records of the chunk chain (refs #85)" --body-file "$body"
+          fi
+
+      # The run ends red when a step said the chunk did not pass (FAIL 1, INDETERMINATE 3) or the script had a usage error (2), after the
+      # records were pushed.
+      - name: End red when the chunk did not pass
+        if: always() && steps.identify.outcome != 'skipped'
+        env:
+          IDENTIFY_STATUS: ${{ steps.identify.outputs.status }}
+          RECORD_STATUS: ${{ steps.record.outputs.status }}
+        run: |
+          for s in "$IDENTIFY_STATUS" "$RECORD_STATUS"; do
+            if [ -n "$s" ] && [ "$s" != "0" ]; then exit "$s"; fi
+          done
+
+  after:
+    name: after
+    needs: record
+    if: >-
+      always() && needs.record.result != 'skipped'
+      && (vars.SECTOR_CHAIN_ENABLED == '' || vars.SECTOR_CHAIN_ENABLED == 'true')
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+      issues: write
+    steps:
+      # The values are checked here too, and passed as environment variables. The records are pushed (the job `record` succeeded) and the verdict was PASS.
+      - name: Start the next chunk
+        if: needs.record.result == 'success' && needs.record.outputs.action == 'dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEXT_STAGE: ${{ needs.record.outputs.next_stage }}
+          NEXT_CHUNK: ${{ needs.record.outputs.next_chunk }}
+          NEXT_LABEL: ${{ needs.record.outputs.next_label }}
+        run: |
+          [[ "$NEXT_STAGE" =~ ^[a-z_]+$ ]] || exit 3
+          [[ "$NEXT_CHUNK" =~ ^[0-9]+$ ]] || exit 3
+          [[ "$NEXT_LABEL" =~ ^[a-z0-9-]{1,24}$ ]] || exit 3
+          gh workflow run sector-run.yml --ref main -f stage="$NEXT_STAGE" -f chunk="$NEXT_CHUNK" -f label="$NEXT_LABEL"
+
+      # One issue: a comment on the open one with the title of the setting, else a new one. Plain text from the script, or a fixed line when the
+      # job `record` failed before it could say anything.
+      - name: Tell the owner
+        if: always() && (needs.record.outputs.action == 'notice' || needs.record.result == 'failure' || needs.record.result == 'cancelled' || needs.record.outputs.pr == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTICE: ${{ needs.record.outputs.notice }}
+          RECORD_RESULT: ${{ needs.record.result }}
+          PR_OUTCOME: ${{ needs.record.outputs.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          body=$(mktemp)
+          if [ -n "$NOTICE" ]; then
+            printf '%s\n' "$NOTICE" > "$body"
+          else
+            printf '%s\n' "The sector chain stopped and needs a person." "why: a step of the chain ended with ${RECORD_RESULT} before it could decide; nothing was started." "run: $RUN_URL" > "$body"
+          fi
+          if [ "$PR_OUTCOME" = "failure" ]; then
+            printf '%s\n' "" "The records are on the records branch, but the pull request that shows them could not be opened. Open one from that branch to main by hand, or allow Actions to open pull requests in the repository settings. The chain went on." >> "$body"
+          fi
+          n=$(gh issue list --state open --search "$SECTOR_CHAIN_ISSUE_TITLE in:title" --json number,title --jq '[.[] | select(.title == env.SECTOR_CHAIN_ISSUE_TITLE)][0].number // empty')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body-file "$body"
+          else
+            gh issue create --title "$SECTOR_CHAIN_ISSUE_TITLE" --body-file "$body"
+          fi

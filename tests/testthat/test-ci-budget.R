@@ -99,3 +99,28 @@ test_that("a schedule trigger is allowed only with a `# schedule-ok: <reason>` c
   writeLines(sub("workflow_dispatch:", "workflow_dispatch:\n  push:", paste(txt, collapse = "\n")), f)
   expect_true("triggers" %in% ci_budget_check(f)$rule)
 })
+
+# ---- workflow_run (the chunk chain of plans/0049-sector-scale.md, last fold): allowed like `schedule`, only with a stated reason ------------
+test_that("a workflow_run trigger is allowed only with a `# workflow-run-ok: <reason>` line directly above it, and then it may keep a queue (cancel-in-progress: false) like a dispatch-only workflow", {
+  f <- withr::local_tempfile(fileext = ".yml")
+  rules <- function(marker = "  # workflow-run-ok: the finished chunk says when the next may start", extra_trigger = NULL,
+                    no_cancel = "# no-cancel-ok: a chain run that records a chunk must not be cancelled half way",
+                    conc = c("  group: x", "  cancel-in-progress: false")) {
+    writeLines(c("name: x", "on:", marker, "  workflow_run:", "    workflows: [other]", "    types: [completed]", "  workflow_dispatch:", extra_trigger,
+                 no_cancel, "concurrency:", conc, "jobs:", "  a:", "    # hosted-ok: public repo", "    runs-on: ubuntu-24.04", "    timeout-minutes: 5"), f)
+    ci_budget_check(f)$rule
+  }
+  expect_identical(rules(), character())
+  expect_identical(rules(marker = "  # a comment"), "triggers")
+  expect_identical(rules(marker = "  # workflow-run-ok: short"), "triggers")
+  expect_identical(rules(marker = "  # workflow-run-ok: <reason>"), "triggers")
+  expect_identical(rules(marker = "  # workflow-run-ok:"), "triggers")
+  expect_identical(rules(marker = "  # schedule-ok: the finished chunk says when the next may start"), "triggers") # the other marker does not count
+  expect_identical(rules(extra_trigger = c("  pull_request:", "    branches: [main]")), "concurrency") # a PR trigger loses the no-cancel exception
+  expect_identical(rules(no_cancel = "# a comment"), "concurrency")
+  expect_identical(rules(conc = "  cancel-in-progress: false"), "concurrency") # no group: nothing waits
+  # without the trigger the marker alone is not a trigger, and a file with no workflow_run is judged as before
+  expect_true(ci_budget_workflow_run_ok(c("on:", "  # workflow-run-ok: the finished chunk says when the next may start", "  workflow_run:", "    types: [completed]")))
+  expect_false(ci_budget_workflow_run_ok(c("on:", "  workflow_run:", "    types: [completed]")))
+  expect_false(ci_budget_workflow_run_ok(c("on:", "  workflow_dispatch:")))
+})

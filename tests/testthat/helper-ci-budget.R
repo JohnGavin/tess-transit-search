@@ -25,7 +25,7 @@ CI_BUDGET_NO_CANCEL_WORDS <- 3L
 # TRUE when the workflow meets the exception of the `concurrency` rule above.
 ci_budget_no_cancel_ok <- function(lines, wf, trigger_names) {
   at <- grep("^concurrency:\\s*(#.*)?$", lines)
-  if (length(at) != 1L || at < 2L || !identical(trigger_names, "workflow_dispatch") ||
+  if (length(at) != 1L || at < 2L || length(trigger_names) == 0L || !all(trigger_names %in% c("workflow_dispatch", "workflow_run")) ||
       !is.list(wf$concurrency) || is.null(wf$concurrency$group)) {
     return(FALSE)
   }
@@ -42,6 +42,25 @@ CI_BUDGET_HOSTED_OK <- "# hosted-ok: public repo"
 CI_BUDGET_TRIGGERS <- c("pull_request", "push", "workflow_dispatch")
 CI_BUDGET_SCHEDULE_OK <- "# schedule-ok: <reason>"
 CI_BUDGET_SCHEDULE_MIN_WORDS <- 3L
+CI_BUDGET_WORKFLOW_RUN_OK <- "# workflow-run-ok: <reason>"
+CI_BUDGET_WORKFLOW_RUN_MIN_WORDS <- 3L
+
+# TRUE when the line directly above the (first) `workflow_run:` line of the raw text is `# workflow-run-ok:` followed by a reason of at
+# least CI_BUDGET_WORKFLOW_RUN_MIN_WORDS words that is not the placeholder `<reason>` (as ci_budget_schedule_ok()). No such line: FALSE.
+ci_budget_workflow_run_ok <- function(lines) {
+  at <- grep("^\\s+workflow_run:\\s*(#.*)?$", lines)
+  if (length(at) == 0L || at[1L] < 2L) {
+    return(FALSE)
+  }
+  above <- lines[at[1L] - 1L]
+  if (!grepl("^\\s*#\\s*workflow-run-ok:", above)) {
+    return(FALSE)
+  }
+  reason <- trimws(sub("^\\s*#\\s*workflow-run-ok:", "", above))
+  words <- strsplit(reason, "\\s+")[[1L]]
+  words <- words[nzchar(words)]
+  length(words) >= CI_BUDGET_WORKFLOW_RUN_MIN_WORDS && !grepl("<reason>", reason, fixed = TRUE)
+}
 
 # TRUE when the line directly above the (first) `schedule:` line of the raw text is `# schedule-ok:` followed by a reason of at
 # least CI_BUDGET_SCHEDULE_MIN_WORDS words that is not the placeholder `<reason>`. No `schedule:` line: FALSE.
@@ -111,14 +130,17 @@ ci_budget_check <- function(path) {
   if (!trig$found) {
     add("(workflow)", "triggers", "no trigger block (`on`) found")
   } else {
-    allowed <- if (ci_budget_schedule_ok(lines)) c(CI_BUDGET_TRIGGERS, "schedule") else CI_BUDGET_TRIGGERS
+    allowed <- c(CI_BUDGET_TRIGGERS, if (ci_budget_schedule_ok(lines)) "schedule", if (ci_budget_workflow_run_ok(lines)) "workflow_run")
     extra <- setdiff(trig$names, allowed)
     if (length(extra) > 0L) {
       add("(workflow)", "triggers", paste0("trigger not allowed: ", paste(extra, collapse = ", "),
                                            " (allowed: ", paste(allowed, collapse = ", "),
                                            if ("schedule" %in% extra) paste0("; schedule needs a comment line `", CI_BUDGET_SCHEDULE_OK,
                                                                               "` directly above `schedule:`, with a reason of at least ", CI_BUDGET_SCHEDULE_MIN_WORDS,
-                                                                              " words") else "", ")"))
+                                                                              " words") else "",
+                                           if ("workflow_run" %in% extra) paste0("; workflow_run needs a comment line `", CI_BUDGET_WORKFLOW_RUN_OK,
+                                                                                 "` directly above `workflow_run:`, with a reason of at least ",
+                                                                                 CI_BUDGET_WORKFLOW_RUN_MIN_WORDS, " words") else "", ")"))
     }
     for (ev in intersect(trig$names, c("pull_request", "push"))) {
       branches <- if (is.list(trig$block)) as.character(unlist(trig$block[[ev]]$branches)) else character()
