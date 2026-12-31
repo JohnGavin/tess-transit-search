@@ -186,6 +186,98 @@ sector_chain_identify <- function(run, states, log_fn, job_list, stages, allowed
   res("IDENTIFIED", "", p$stage, p$chunk, p$label)
 }
 
+# ---- the records branch -------------------------------------------------------------------------------------------------------------------
+# Review of PR #111 (roborev job 19484, finding 1): the absence of an open pull request is no proof that the records were merged (Actions may
+# not be allowed to open one), so the branch is rebuilt from main only when every record on it is on main, and is otherwise continued.
+
+# One `git -C <dir>` call: list(status, out). `args` are passed through shQuote; a missing git is status 127.
+sector_chain_git <- function(dir, args) {
+  out <- tryCatch(suppressWarnings(system2("git", shQuote(c("-C", dir, args)), stdout = TRUE, stderr = TRUE)),
+                  error = function(e) structure(character(), status = 127L))
+  st <- attr(out, "status")
+  list(status = if (is.null(st)) 0L else as.integer(st), out = as.character(out))
+}
+
+# Whether every record on `branch_ref` is on `main_ref`. The records are the files the branch changed since its merge base with main. A file
+# counts as on main when main holds the same content (the same blob, so a squash merge counts); the run log `log_path` counts when main
+# holds every line the branch added to it (main may have appended rows since). A file the branch deleted, or main lacks, is not on main. TRUE
+# or FALSE; an error (cli_abort) when git cannot tell, because nothing may be discarded on a guess.
+sector_chain_branch_merged <- function(dir, branch_ref, main_ref, log_path) {
+  g <- function(...) sector_chain_git(dir, c(...))
+  base <- g("merge-base", main_ref, branch_ref)
+  if (base$status != 0L || length(base$out) != 1L) {
+    cli::cli_abort(c("x" = "The records branch and main have no common history, so it cannot be told whether its records are on main.",
+                     "i" = "git said: {paste(base$out, collapse = ' ')}"))
+  }
+  changed <- g("diff", "--no-ext-diff", "--no-renames", "--name-only", base$out, branch_ref)
+  if (changed$status != 0L) {
+    cli::cli_abort("The files the records branch changed could not be listed: {paste(changed$out, collapse = ' ')}")
+  }
+  blob <- function(ref, path) {
+    r <- g("rev-parse", "--verify", "--quiet", paste0(ref, ":", path))
+    if (r$status == 0L && length(r$out) == 1L) r$out else NA_character_
+  }
+  lines_of <- function(ref, path) {
+    r <- g("show", paste0(ref, ":", path))
+    if (r$status == 0L) r$out else NULL
+  }
+  for (f in changed$out[nzchar(changed$out)]) {
+    mine <- blob(branch_ref, f)
+    theirs <- blob(main_ref, f)
+    if (is.na(mine) || is.na(theirs)) {
+      return(FALSE)
+    }
+    if (identical(mine, theirs)) {
+      next
+    }
+    if (identical(f, log_path)) {
+      added <- setdiff(lines_of(branch_ref, f), lines_of(base$out, f))
+      if (all(added %in% lines_of(main_ref, f))) {
+        next
+      }
+    }
+    return(FALSE)
+  }
+  TRUE
+}
+
+# Put the work tree on the records branch `branch`, as the job needs it, and say how. `dir` is a checkout of main with `main_ref` fetched.
+# No branch on `remote`: a new one from main (mode "new"). A branch whose records are all on main: rebuilt from main (mode "rebuilt"), and the
+# push then needs the lease `--force-with-lease=refs/heads/<branch>:<old tip>` that is returned. Any other branch: continued from the
+# remote branch with main merged into it (mode "continued"; no lease, an ordinary push). A merge that conflicts is stopped (merge --abort)
+# and is an error: the run log is merged as a union by .gitattributes, so a conflict is in some other file and a person decides.
+# Returns list(mode, lease).
+sector_chain_prepare_branch <- function(dir, branch, log_path, remote = "origin", main_ref = paste0(remote, "/main")) {
+  g <- function(...) sector_chain_git(dir, c(...))
+  must <- function(r, what) {
+    if (r$status != 0L) cli::cli_abort(c("x" = "{what} failed.", "i" = "git said: {paste(r$out, collapse = ' ')}"))
+    r
+  }
+  ref <- paste0("refs/heads/", branch)
+  remote_ref <- paste0(remote, "/", branch)
+  ls <- must(g("ls-remote", "--heads", remote, ref), "Looking for the records branch")
+  if (length(ls$out) == 0L || !any(nzchar(ls$out))) {
+    must(g("checkout", "-q", "-B", branch, main_ref), "Creating the records branch from main")
+    return(list(mode = "new", lease = ""))
+  }
+  old <- sub("[[:space:]].*$", "", ls$out[1L])
+  must(g("fetch", "-q", remote, paste0("+", ref, ":refs/remotes/", remote_ref)), "Fetching the records branch")
+  if (sector_chain_branch_merged(dir, remote_ref, main_ref, log_path)) {
+    must(g("checkout", "-q", "-B", branch, main_ref), "Rebuilding the records branch from main")
+    return(list(mode = "rebuilt", lease = paste0("--force-with-lease=", ref, ":", old)))
+  }
+  must(g("checkout", "-q", "-B", branch, remote_ref), "Checking out the records branch")
+  m <- g("-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "merge", "--no-edit", main_ref)
+  if (m$status != 0L) {
+    clash <- g("diff", "--name-only", "--diff-filter=U")$out
+    g("merge", "--abort")
+    cli::cli_abort(c("x" = "Main could not be merged into the records branch: a conflict.",
+                     "i" = "files: {paste(clash[nzchar(clash)], collapse = ', ')}",
+                     "i" = "git said: {paste(m$out, collapse = ' ')}"))
+  }
+  list(mode = "continued", lease = "")
+}
+
 # ---- the chunk after this one -----------------------------------------------------------------------------------------------------------
 
 # The next chunk of the stage and its label, both from the job list (nothing is typed): list(n_chunks, next_chunk, next_label); the last

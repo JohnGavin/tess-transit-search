@@ -104,8 +104,9 @@ jobs:
           nix-shell default.nix --run 'Rscript --vanilla scripts/sector_chain.R --phase=identify --run-id="$SECTOR_RUN_ID"' || status=$?
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
-      # Work on the records branch: the branch as it is when a pull request from it is open (main merged into it), else a new one from main (a
-      # stale branch had everything on it merged or dropped). Everything on it must be a record, else this step stops the run.
+      # Work on the records branch (scripts/sector_chain_branch.R, rules in R/sector_chain.R): a new one from main when none exists; main's own tip
+      # when every record on it is already on main (merged, a squash merge included); else the remote branch with main merged into it. Nothing
+      # that is not on main is dropped, whether or not a pull request is open. Everything on it must be a record, else this step stops the run.
       - name: Prepare the records branch
         id: branch
         if: steps.identify.outputs.act == 'true'
@@ -113,24 +114,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          remote_sha=$(git ls-remote --heads origin "refs/heads/$SECTOR_CHAIN_BRANCH" | cut -f1)
-          open_prs=$(gh pr list --head "$SECTOR_CHAIN_BRANCH" --base main --state open --json number --jq 'length')
-          lease=""
-          if [ -n "$remote_sha" ] && [ "$open_prs" != "0" ]; then
-            git fetch origin "$SECTOR_CHAIN_BRANCH"
-            git checkout -B "$SECTOR_CHAIN_BRANCH" "origin/$SECTOR_CHAIN_BRANCH"
-            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" merge --no-edit origin/main
-          else
-            git checkout -B "$SECTOR_CHAIN_BRANCH" origin/main
-            if [ -n "$remote_sha" ]; then lease="--force-with-lease=refs/heads/$SECTOR_CHAIN_BRANCH:$remote_sha"; fi
-          fi
+          nix-shell default.nix --run 'Rscript --vanilla scripts/sector_chain_branch.R'
           extra=$(git diff --name-only origin/main HEAD | grep -Ev '^plans/(sector_[a-z_]+_chunk[0-9]+_(jobs|gate)[.]csv|run_log[.]csv)$' || true)
           if [ -n "$extra" ]; then
             echo "the records branch holds files that are not records:"
             echo "$extra"
             exit 1
           fi
-          echo "lease=$lease" >> "$GITHUB_OUTPUT"
 
       # The recorder, then the decision. It writes the two tables of the chunk and the run log under plans/ and prints what it decided; it commits
       # nothing. Its exit status (0, 1 or 3) is kept as an output, so the records are pushed whatever the verdict.
@@ -218,6 +208,7 @@ jobs:
     steps:
       # The values are checked here too, and passed as environment variables. The records are pushed (the job `record` succeeded) and the verdict was PASS.
       - name: Start the next chunk
+        id: start
         if: needs.record.result == 'success' && needs.record.outputs.action == 'dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -231,27 +222,53 @@ jobs:
           [[ "$NEXT_LABEL" =~ ^[a-z0-9-]{1,24}$ ]] || exit 3
           gh workflow run sector-run.yml --ref main -f stage="$NEXT_STAGE" -f chunk="$NEXT_CHUNK" -f label="$NEXT_LABEL"
 
-      # One issue: a comment on the open one with the title of the setting, else a new one. Plain text from the script, or a fixed line when the
-      # job `record` failed before it could say anything.
+      # One issue: a comment on the open one with the title of the setting, else a new one. The step decides whether there is anything to say, from
+      # facts only: the notice of the script, the result of the job `record`, the outcome of the pull request step and the outcome of the step
+      # that starts the next chunk. A clean success writes no issue. Plain text from the script, or lines written here from those facts.
       - name: Tell the owner
-        if: always() && (needs.record.outputs.action == 'notice' || needs.record.result == 'failure' || needs.record.result == 'cancelled' || needs.record.outputs.pr == 'failure')
+        if: always() && (needs.record.outputs.action == 'notice' || needs.record.result == 'failure' || needs.record.result == 'cancelled' || needs.record.outputs.pr == 'failure' || steps.start.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           NOTICE: ${{ needs.record.outputs.notice }}
           RECORD_RESULT: ${{ needs.record.result }}
           PR_OUTCOME: ${{ needs.record.outputs.pr }}
+          ACTION: ${{ needs.record.outputs.action }}
+          DISPATCH_OUTCOME: ${{ steps.start.outcome }}
+          NEXT_CHUNK: ${{ needs.record.outputs.next_chunk }}
+          NEXT_LABEL: ${{ needs.record.outputs.next_label }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          record_bad=false
+          if [ "$RECORD_RESULT" = "failure" ] || [ "$RECORD_RESULT" = "cancelled" ]; then record_bad=true; fi
+          if [ "$ACTION" != "notice" ] && [ "$record_bad" = "false" ] && [ "$PR_OUTCOME" != "failure" ] && [ "$DISPATCH_OUTCOME" != "failure" ]; then
+            echo "nothing to tell"
+            exit 0
+          fi
           body=$(mktemp)
           if [ -n "$NOTICE" ]; then
             printf '%s\n' "$NOTICE" > "$body"
+          elif [ "$record_bad" = "true" ]; then
+            printf '%s\n' "The sector chain stopped and needs a person." "why: the job that records the chunk ended with ${RECORD_RESULT} and stopped before it could decide; nothing was started." "run: $RUN_URL" > "$body"
+          elif [ "$DISPATCH_OUTCOME" = "failure" ]; then
+            printf '%s\n' "The sector chain stopped and needs a person." "why: the chunk passed and its records were pushed, but the next chunk could not be started." "chunk: ${NEXT_CHUNK}" "label: ${NEXT_LABEL}" "what to do: start that chunk by hand (the sector run, with this chunk and label), or run the chain again." "run: $RUN_URL" > "$body"
           else
-            printf '%s\n' "The sector chain stopped and needs a person." "why: a step of the chain ended with ${RECORD_RESULT} before it could decide; nothing was started." "run: $RUN_URL" > "$body"
+            printf '%s\n' "The sector chain needs a person for one thing." "run: $RUN_URL" > "$body"
           fi
           if [ "$PR_OUTCOME" = "failure" ]; then
-            printf '%s\n' "" "The records are on the records branch, but the pull request that shows them could not be opened. Open one from that branch to main by hand, or allow Actions to open pull requests in the repository settings. The chain went on." >> "$body"
+            printf '%s\n' "" "The records were pushed to the records branch, but the pull request that shows them could not be opened. Open one from that branch to the default branch by hand, or allow Actions to open pull requests in the repository settings." >> "$body"
+          fi
+          if [ "$ACTION" = "dispatch" ]; then
+            if [ "$DISPATCH_OUTCOME" = "success" ]; then
+              printf '%s\n' "next chunk: started (chunk ${NEXT_CHUNK}, label ${NEXT_LABEL})" >> "$body"
+            elif [ "$DISPATCH_OUTCOME" = "failure" ]; then
+              printf '%s\n' "next chunk: not started (chunk ${NEXT_CHUNK}, label ${NEXT_LABEL}): the step that starts it failed" >> "$body"
+            else
+              printf '%s\n' "next chunk: not started (chunk ${NEXT_CHUNK}, label ${NEXT_LABEL}): the step that starts it ended with ${DISPATCH_OUTCOME:-nothing}" >> "$body"
+            fi
+          else
+            printf '%s\n' "next chunk: not started (decision: ${ACTION:-none})" >> "$body"
           fi
           n=$(gh issue list --state open --search "$SECTOR_CHAIN_ISSUE_TITLE in:title" --json number,title --jq '[.[] | select(.title == env.SECTOR_CHAIN_ISSUE_TITLE)][0].number // empty')
           if [ -n "$n" ]; then
