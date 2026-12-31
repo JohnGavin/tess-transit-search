@@ -9,6 +9,7 @@
 - **You decide, before stage 2:** how to make it faster. Proposed: also store each star's 10-minute averages in a per-star file, so that a reader downloads only that star's part. It adds an estimated 24 GB, about 71 GB in all; the limit is 100 GB. It may still miss the limit (about 1.6 to 2.0 s, estimated), so a small test comes first.
 - **Owner's answer, 2026-12-30:** "ok" to the small test only. Its rules are in the last fold, written before its code. The 24 GB and stage 2 are not approved.
 - **Owner's answer, later on 2026-12-30:** "ok" to storing the per-star file, after the small test passed (all five reads under 2 s). So stages 2 and 3 will store it again; the code that writes it for those stages is still to be done. Stage 2 itself is still not approved: that needs the written go-ahead naming both failures of [plan 0049](0049-sector-scale.md).
+- **Built after that answer (2026-12-31):** stages 2 and 3 write the per-star file and the index carries each star's byte range, so the check reads the real file, not the made-up one. What is written, where, and how it is read: the last fold. Stage 2 itself is still not approved.
 
 | Step | What happens | Needs from the owner |
 |---|---|---|
@@ -239,5 +240,34 @@ One review before any code: two findings that had to be fixed and nine minor one
 **What is added to the dataset, when the owner starts the upload:** a new folder, under a new label, of 55 MB: the made-up index and five made-up files. It is listed as made-up bytes, as the earlier size test is (plan 0049, item 4: all of these count as stored). Nothing is deleted, and nothing real changes.
 
 **Built (one pull request, tests first):** `R/sector_perstar.R` (the made-up folder, the reader, the rounds, the table and the verdict), a third optional folder in `R/sector_index_upload.R` and a new input `per_star_test_label` of the `star_index` choice, and `scripts/time_per_star_read.R`. The two earlier readings, their table and the verdict code are not changed. The run itself has not happened.
+
+</details>
+
+<details>
+<summary>The per-star file for stages 2 and 3: what is written, where, and how the check reads it (written 2026-12-31, before its code)</summary>
+
+**The owner's decision, 2026-12-30:** "ok" to storing the per-star file for stages 2 and 3, after the small test passed (five reads, 1.41 to 1.79 s, all under 2 s). This fold says what the code does. It does not approve stage 2: that still needs the written go-ahead of [plan 0049](0049-sector-scale.md).
+
+**What is written.** For every unit of stages 2 and 3, one more file, next to the unit's 10-minute file:
+
+| Thing | Where | What it is |
+|---|---|---|
+| per-star file | `<stage folder>/cam<c>-ccd<d>/by_star_10min/shard-NNNNN.bin` | each star's 10-minute averages (`time`, `flux`, `flux_err`, `n_points`) as its own small parquet file, the parts laid end to end in star order. Built by the same writer as stage 1's per-star file (`build_star_blob()`, [`R/star_blob.R`](../R/star_blob.R)), from the unit's own 10-minute file, so it holds exactly what that file holds |
+| byte range of each star | two new columns, `part_start` and `part_bytes`, in the unit's **status file** | where the star's part begins in the per-star file (bytes from 0) and how long it is; empty for a star with no usable rows |
+| the index the check reads | the whole-sector `star_index.parquet` and the one per detector, built by the `star_index` choice from the hosted status files as before | the same columns as before, plus `part_start` and `part_bytes` (empty for a star of stage 1, which has no such file) |
+
+- The name is `by_star_10min` and not `by_star`, because stage 1 already has a `by_star` file made of the 2-minute rows; the two are not mixed. It is a new layer, `by_star_10min`, in `CONFIG_SECTOR$sector_stored_layers` (so the size rules and the lists of files count it with no other change).
+- **Stage 1 is not changed:** it writes its four layers as before, and its status files have no range columns. A dispatch that does not store the layer writes none and its status file has no range columns.
+- The file is built after the unit's 10-minute file and checked against it before anything is uploaded: every star with rows in the 10-minute file has exactly one part, the parts lie end to end, and each part read back by its byte range equals that star's rows value for value (the check that stage 1's file already passes). If a star is missing, or a part does not read back, the unit fails with a message that names the cause. Nothing is skipped silently.
+- A unit with no usable star has no 10-minute file, so it has no per-star file either; that is not an error. A unit that has usable stars but no 10-minute file is an error.
+- The workflow's list of uploaded files comes from the unit's own table of files, so the per-star file is uploaded with the others, with the same size and checksum check against the Hub's listing. No change to the workflow file itself is needed.
+
+**How the check reads it.** One round: download the index, find the star's row, make ONE range request for bytes `part_start` to `part_start + part_bytes - 1` of that unit's per-star file (answered 206), and open the bytes as a parquet file. The count must hold: the request returns exactly `part_bytes` bytes, and the sum of `n_points` equals the star's `n_rows` in the index. These are the rules of the small test, applied to the real files (the reader takes the real file's name instead of the made-up one's). The verdict rule is unchanged: all five rounds under 2 s.
+
+**Expected size: the plan's estimate, not a measurement.** About 24 GB for the 2,523 units of stages 2 and 3 (10.1 MB a unit), about 71 GB in all, against the 100 GB limit. The estimate comes from the first fold and from the made-up files of the small test, whose random values compress differently from real ones. What settles it: the recorder already records the bytes uploaded for each unit, so the bytes of this file for the units of stage 2 (the first 6 chunks) are read from its tables; if the real files are larger than 10.1 MB, the projection of the size rule (item 4) says so before stage 3.
+
+**What is not covered.** Stage 2 is not started. No file was uploaded and nothing was timed on the Hub when this fold was written. Stars of stage 1 have no per-star file of 10-minute averages, so a check on one of them reads `part_start` as empty and fails the read as "no usable range" (it never falls back to another file).
+
+**Tests, each seen failing before the code:** the shard writes the file and its two columns for every usable star; a star missing from the file, an empty file and a part that does not read back each stop the unit with a clear message; the files uploaded for a stage 2 or 3 dispatch include the layer, and a stage 1 dispatch or one without the layer writes none; every byte range of the index reads back that star's exact rows (round trip); the index carries the range columns exactly when a unit's status file has them.
 
 </details>
