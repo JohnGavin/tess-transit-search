@@ -443,6 +443,18 @@
         }
       ]
     },
+    "tce": {
+      "term": "TCE",
+      "category": "Search method",
+      "short": "A signal whose strength crosses the search's threshold: the first rung of the ladder from a dip to a planet.",
+      "aka": "Threshold-crossing event",
+      "links": [
+        {
+          "label": "Wikipedia: Methods of detecting exoplanets, transit photometry",
+          "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"
+        }
+      ]
+    },
     "depth": {
       "term": "Depth",
       "category": "Search method",
@@ -829,6 +841,53 @@
         {
           "label": "Wikipedia: Preregistration",
           "url": "https://en.wikipedia.org/wiki/Preregistration_(science)"
+        }
+      ]
+    },
+    "validated": {
+      "term": "Validated",
+      "category": "Statistics and checks",
+      "short": "A candidate whose false-positive probability has been worked out and found under one per cent; still no measured mass.",
+      "aka": "Statistically validated planet",
+      "links": [
+        {
+          "label": "Wikipedia: Methods of detecting exoplanets, transit photometry",
+          "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"
+        }
+      ]
+    },
+    "confirmed": {
+      "term": "Confirmed",
+      "category": "Statistics and checks",
+      "short": "A planet whose mass has been measured, usually from the star's radial velocity; the top rung of the ladder.",
+      "aka": "Confirmed planet",
+      "links": [
+        {
+          "label": "Wikipedia: Radial-velocity method",
+          "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Radial_velocity"
+        }
+      ]
+    },
+    "radial-velocity": {
+      "term": "Radial velocity",
+      "category": "Statistics and checks",
+      "short": "The speed of a star along our line of sight, measured from the shift of its spectral lines; a planet's pull makes it wobble.",
+      "links": [
+        {
+          "label": "Wikipedia: Radial-velocity method",
+          "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Radial_velocity"
+        }
+      ]
+    },
+    "false-alarm-vs-false-positive": {
+      "term": "False-alarm and false-positive probability",
+      "category": "Statistics and checks",
+      "short": "False alarm: noise alone makes a signal this strong. False positive: a real non-planet cause (an impostor) makes it.",
+      "aka": "Noise against astrophysical impostor",
+      "links": [
+        {
+          "label": "Wikipedia: False positives and false negatives",
+          "url": "https://en.wikipedia.org/wiki/False_positives_and_false_negatives"
         }
       ]
     },

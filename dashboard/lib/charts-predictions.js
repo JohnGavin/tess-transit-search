@@ -67,7 +67,7 @@ async function renderPredictionTable() {
     ], rows, { sortKey: "cycle" }),
     caption: el("span", {}, `n = ${fmt.int(rows.length)} transits of signal ${first.signal} of `, gl("tic", "TIC"), ` ${fmt.id(first.star)} in `, gl("sector", "sector"), ` ${fmt.int(first.sector)}, frozen under `,
       gl("checksum", "checksum"), ` `, fact("frozen_sha256", String(first.frozen_sha256 ?? "").slice(0, 12)), `. Method: transit times from earlier sectors fit several `, gl("cycle-alias", "cycle-count aliases"),
-      `; ours weights them by fit and gives the median and the central ${inner}% range of that mixture (the ${outer}% range is in the next tab), the naive forecast (${SOURCE_LABEL.ours_naive}) keeps the best alias alone, and the pre-registered times come from the published ephemeris. `,
+      `; ours weights them by fit and gives the median and the central ${inner}% range of that mixture (the ${outer}% range is in the next tab), the naive forecast (${SOURCE_LABEL.ours_naive}) keeps the best alias alone, and the `, gl("pre-registration", "pre-registered"), ` times come from the published ephemeris. `,
       medGap === null ? null : `The pre-registered times fall a median ${fmt.fixed(1)(Math.abs(medGap))} h ${medGap >= 0 ? "later" : "earlier"} than ours. `,
       ratio === null ? null : `Our range is ${fmt.fixed(0)(ratio)} times the naive one, which ignores the rival aliases. `,
       `Caveat: the scale of the fit is ${first.scale_s === null ? "not stated" : fmt.fixed(2)(first.scale_s)}, so the fit is worse than its stated errors and the ranges are widened to match; the forecast stays unscored until the sector's data is public. Times are UTC, converted from `,
@@ -137,7 +137,7 @@ async function renderPredictionIntervals() {
       narrow ? el("p", { class: "chart-note", style: "text-align:center" }, X_TITLE) : null),
     caption: el("span", {}, `n = ${fmt.int(nPanels)} transit panels (${fmt.int(nPanels - nOther)} of signal A, ${fmt.int(nOther)} of signal B), ${fmt.int(peaks.length)} peaks in all, a median of ${fmt.int(perPanel)} per panel. `,
       `Each peak is one `, gl("cycle-alias", "cycle-count alias"), ` of our forecast whose weight is at least ${cut}: the dot is its mean, the bar one `, gl("standard-deviation", "standard deviation"),
-      ` each side, and its size and shade follow its weight (labelled when the weight is at least ${fmt.fixed(2)(LABEL_MIN_SHARE)}; the tooltip always gives it). The other rows are the pre-registered time with the error the record states, the `, gl("exofop", "ExoFOP"), ` time with its published error, and the observed time once it exists. `,
+      ` each side, and its size and shade follow its weight (labelled when the weight is at least ${fmt.fixed(2)(LABEL_MIN_SHARE)}; the tooltip always gives it). The other rows are the `, gl("pre-registration", "pre-registered"), ` time with the error the record states, the `, gl("exofop", "ExoFOP"), ` time with its published error, and the observed time once it exists. `,
       `Method: every position is in hours from the mean of our heaviest peak in that panel (a signal B panel: from its pre-registered time, because we have no forecast of ours); hover a mark for its UTC time and `, gl("btjd", "BTJD"),
       `. Caveat: the peaks are rival cycle counts, so the forecast is not one interval; a time between two peaks has almost no probability under ours, and being near a peak says nothing until the sector's data is public.`),
     table: { columns: [

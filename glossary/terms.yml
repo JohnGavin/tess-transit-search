@@ -172,11 +172,13 @@ terms:
     category: Catalogues and archives
     short: "A star where the TESS team found a signal worth following up with other telescopes."
     body: |
-      TOIs are numbered and carry a disposition (for example candidate, confirmed planet, or false positive). A TOI is a candidate list entry, not a confirmed planet.
+      TOIs are numbered and carry a disposition (for example candidate, confirmed planet, or false positive). A TOI is a candidate list entry, not a confirmed planet; being listed does not validate it, and a repeat of its dips does not either. It is the second rung of the ladder that starts at a [TCE](#term-tce) and ends at a [confirmed](#term-confirmed) planet, with [validated](#term-validated) between.
+
+      The ExoFOP rows saved by this project leave the disposition empty (it sits in a separate list of the record that was not kept), so the disposition of a TOI here is [INDETERMINATE](#term-indeterminate), not "candidate".
     links:
       - {label: "TESS: TOI releases", url: "https://tess.mit.edu/toi-releases/"}
       - {label: "Guerrero et al. 2021, the TOI catalogue", url: "https://arxiv.org/abs/2011.13951"}
-    see_also: [ctoi, exofop]
+    see_also: [ctoi, exofop, tce, validated, confirmed, indeterminate]
 
   - id: ctoi
     term: CTOI
@@ -477,6 +479,19 @@ terms:
     links:
       - {label: "Wikipedia: Transit photometry", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"}
     see_also: [transit, events-with-data, odd-even-test]
+
+  - id: tce
+    term: TCE
+    aka: Threshold-crossing event
+    category: Search method
+    short: "A signal whose strength crosses the search's threshold: the first rung of the ladder from a dip to a planet."
+    body: |
+      The ladder has four rungs: a threshold-crossing event (TCE), then a candidate (a [TOI](#term-toi)), then [validated](#term-validated), then [confirmed](#term-confirmed). Here a signal that passes the [noise cutoff](#term-noise-cutoff) is a TCE.
+
+      A TCE can still be noise, a star's own variability or an [eclipsing binary](#term-eclipsing-binary). A repeat in a later sector shows only that the dips persist; it does not move a TCE up the ladder by itself.
+    links:
+      - {label: "Wikipedia: Methods of detecting exoplanets, transit photometry", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"}
+    see_also: [toi, validated, confirmed, noise-cutoff, false-alarm-vs-false-positive]
 
   - id: depth
     term: Depth
@@ -797,9 +812,60 @@ terms:
     short: "Writing down a test and how it will be judged before seeing the result, in a dated public record."
     body: |
       Each experiment in this project commits its criteria and its prediction before any code or run that could show the answer. The positive control's author deposited a prediction for a later sector on [Zenodo](#term-zenodo), and the pipeline reads that record to cross-check the claimed period.
+
+      A prediction that comes true shows that the forecast works; it does not validate a planet or move a candidate up the ladder that starts at a [TCE](#term-tce).
     links:
       - {label: "Wikipedia: Preregistration", url: "https://en.wikipedia.org/wiki/Preregistration_(science)"}
     see_also: [zenodo, positive-control, indeterminate]
+
+  - id: validated
+    term: Validated
+    aka: Statistically validated planet
+    category: Statistics and checks
+    short: "A candidate whose false-positive probability has been worked out and found under one per cent; still no measured mass."
+    body: |
+      A candidate is validated when a calculation from the star's data (its light curve, images and catalogue values) puts the chance that something other than a planet made the dips under one per cent. That chance is the false-positive probability, which is not the false-alarm probability: see [false-alarm against false-positive probability](#term-false-alarm-vs-false-positive).
+
+      Validation is the third rung of the ladder, above a [TOI](#term-toi) and below a [confirmed](#term-confirmed) planet. It rests on a model of the possible impostors, not on a measured mass.
+    links:
+      - {label: "Wikipedia: Methods of detecting exoplanets, transit photometry", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"}
+    see_also: [tce, toi, confirmed, false-alarm-vs-false-positive]
+
+  - id: confirmed
+    term: Confirmed
+    aka: Confirmed planet
+    category: Statistics and checks
+    short: "A planet whose mass has been measured, usually from the star's radial velocity; the top rung of the ladder."
+    body: |
+      A planet is confirmed when its mass is measured, usually from the star's [radial velocity](#term-radial-velocity) (the back-and-forth wobble of its speed along our line of sight), which shows the object has a planet's mass and not a star's.
+
+      A repeat of the dips in a later sector shows only that they persist; it does not reach this rung, or the [validated](#term-validated) one below it. The ladder is [TCE](#term-tce), [TOI](#term-toi), validated, confirmed.
+    links:
+      - {label: "Wikipedia: Radial-velocity method", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Radial_velocity"}
+    see_also: [tce, toi, validated, radial-velocity]
+
+  - id: radial-velocity
+    term: Radial velocity
+    category: Statistics and checks
+    short: "The speed of a star along our line of sight, measured from the shift of its spectral lines; a planet's pull makes it wobble."
+    body: |
+      A planet and its star orbit their common centre of mass, so the star's speed toward and away from us varies with the planet's period. The size of the variation gives the planet's mass, which is why a radial-velocity measurement is how a transit candidate is usually [confirmed](#term-confirmed).
+    links:
+      - {label: "Wikipedia: Radial-velocity method", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Radial_velocity"}
+    see_also: [confirmed, transit]
+
+  - id: false-alarm-vs-false-positive
+    term: False-alarm and false-positive probability
+    aka: Noise against astrophysical impostor
+    category: Statistics and checks
+    short: "False alarm: noise alone makes a signal this strong. False positive: a real non-planet cause (an impostor) makes it."
+    body: |
+      The false-alarm probability is the chance that noise alone, with no star-made signal at all, produces a signal at least as strong as the one seen. The [noise cutoff](#term-noise-cutoff) controls it.
+
+      The false-positive probability is the chance that the dips are real but are not a planet: an [eclipsing binary](#term-eclipsing-binary), a [variable star](#term-variable-star) or a neighbouring star's eclipses blended into the aperture. A low false-alarm probability does not make this one low, and only the second is the one a [validated](#term-validated) planet needs.
+    links:
+      - {label: "Wikipedia: False positives and false negatives", url: "https://en.wikipedia.org/wiki/False_positives_and_false_negatives"}
+    see_also: [noise-cutoff, validated, tce, eclipsing-binary, variable-star]
 
   - id: predictive-interval
     term: Predictive interval
