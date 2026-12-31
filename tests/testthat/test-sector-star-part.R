@@ -132,7 +132,7 @@ test_that("an empty 10-minute file, a missing one and a bad count each stop the 
   u <- sp_compute()
   src <- file.path(u$dirs$stage, shard_file_path("cadences_10min", 1L))
   keep <- sp_read(src)
-  nanoparquet::write_parquet(keep[0L, ], src) # empty: no star at all
+  write_parquet_ordered(keep[0L, ], src, "", 1000L) # empty: no star at all (nanoparquet cannot write a file of no rows)
   expect_error(sector_perstar_unit_write(u$dirs, 1L, sp_stored(), u$out$n_usable), "no star")
   expect_false(file.exists(file.path(u$dirs$stage, "by_star_10min", "shard-00001.bin")) && SECTOR_PERSTAR_LAYER %in% utils::read.csv(shard_marker_paths(u$dirs, 1L)$files)$layer)
   unlink(src)

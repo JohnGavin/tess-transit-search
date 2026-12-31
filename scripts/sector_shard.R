@@ -133,7 +133,10 @@ if (phase == "unit") {
     stars <- attr(out, "search_stars")
     attr(out, "search_stars") <- NULL
     done <- shard_read_done(dirs, r$shard)
-    sector_results_stage(dirs, r$shard, sector_status_table(done$manifest, r$shard), stars, stored, s_shard$hf_row_group)
+    # stages 2 and 3 also write the per-star file of the 10-minute averages (plan 0054, last fold) and put each star's byte range in the status file
+    ranges <- sector_perstar_unit_write(dirs, r$shard, stored, out$n_usable)
+    status <- sector_status_add_ranges(sector_status_table(done$manifest, r$shard), ranges)
+    sector_results_stage(dirs, r$shard, status, stars, stored, s_shard$hf_row_group)
     sector_save_expect(dirs, r$shard, sector_compute_expect(out)) # one search row for each usable star, a star with too few points included
     cat(sector_unit_line(units, out), "\n", sep = "")
     cat(sector_report_line(c(list(phase = "http", job = units), as.list(sector_http_classes(done$manifest)))), "\n", sep = "")

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-31 (stages 2 and 3 write and upload the per-star file of the 10-minute averages; refs GitHub #85)
+
+### Completed
+- The owner answered "ok" on 2026-12-30 to storing the per-star file for stages 2 and 3, after the small test passed (all five reads under 2 s). `plans/0054-stage-2-check.md` has a new fold, written before the code, that says what is written, where, how the check reads it and the expected size.
+- `CONFIG_SECTOR$sector_stored_layers` gets a third layer, `by_star_10min` (source line: the owner's decisions of 2026-12-27 and 2026-12-30, plan 0054). It is a new kind of layer (`SECTOR_EXTRA_LAYERS`, `R/sector_results.R`), not stage 1's `by_star` (2-minute rows), which stage 1 still writes and stages 2 and 3 still do not store.
+- `R/sector_part_file.R` (new): `sector_perstar_unit_write()` builds `by_star_10min/shard-NNNNN.bin` from the unit's 10-minute file with the writer stage 1 uses (`build_star_blob()`), reads every part back against the 10-minute file before anything is listed, and adds the file to the unit's table of files, so the upload and the Hub's listing check carry it with no change to the workflow file. `sector_status_add_ranges()` puts each star's `part_start` and `part_bytes` in the unit's status file.
+- `scripts/sector_shard.R` calls both in the unit phase of stages 2 and 3. A stage 1 unit, the fill, a dispatch without the layer and a unit with no usable star write none.
+- The star index (`sector_index_build()`) carries `part_start` and `part_bytes` when a unit's status file has them (empty for stage 1's stars), and stops when the parts of a unit do not lie end to end from byte 0, or when a star with rows has no range or a star with none has one. `sector_perstar_child_run()` takes `kind = "real"`: it reads the real `star_index.parquet` and the real per-star file of the unit, with the same rules as the small test (one range request, exactly `part_bytes` bytes, `n_points` equal to `n_rows`).
+- Tests: `tests/testthat/test-sector-star-part.R` (new); two tests (`test-sector-results.R`, `test-sector-jobs.R`) changed because the stored layers now include the per-star file.
+- `VERSION` 0.1.46 to 0.1.47 (patch, as for every earlier change to this project); `README.md` project-structure counts and version re-rendered to match `README.qmd`.
+
+### Known Limitations
+- Nothing was uploaded or started: no workflow was dispatched, and nothing was timed on the Hub. Stage 2 is still not approved (it needs the written go-ahead of plan 0049).
+- The size (about 24 GB for stages 2 and 3, about 71 GB in all, limit 100 GB) is the plan's estimate. The bytes of the real files are recorded per unit by the recorder once stage 2 runs; they settle it.
+- The script that times the five rounds on the real index (`scripts/time_star_index.R`) does not yet use the real per-star file: the reader can (`kind = "real"`), the script's rounds are not wired to it. Until they are, the stage 2 check still times the whole-file read.
+
 ## 2026-12-30 (a small test of reading one star's part of a per-star file; refs GitHub #85)
 
 ### Completed

@@ -14,6 +14,9 @@
 # reads CONFIG, the environment or a token; the Hub answers are anonymous. The run of the upload is in R/sector_index_upload.R.
 
 SECTOR_INDEX_COLUMNS <- c("tic_id", "detector", "shard", "label", "n_rows", "header_detector")
+# Present only when a unit's status file has them (the unit stored the per-star file of the 10-minute averages): where the star's part begins in its
+# unit's per-star file (bytes from 0) and how long it is; empty for a star with no rows or of a unit that has no such file.
+SECTOR_INDEX_RANGE_COLUMNS <- c("part_start", "part_bytes")
 SECTOR_INDEX_SYNTHETIC_FILE <- "synthetic_star_index.parquet" # the made-up index: its name says so
 SECTOR_INDEX_FILE <- "star_index.parquet"
 # The states of one reading (SECTOR_READING_STATES), the columns of the table of readings (SECTOR_READING_COLUMNS), the structure checks
@@ -125,8 +128,30 @@ sector_index_unit_rows <- function(u, st) {
   }
   kept[is.na(kept)] <- 0 # a star with no usable data has no rows
   header <- ifelse(!is.na(st$camera) & !is.na(st$ccd), sprintf("%d-%d", as.integer(st$camera), as.integer(st$ccd)), NA_character_)
-  data.frame(tic_id = as.integer(id), detector = rep(u$detector, nrow(st)), shard = rep(as.integer(u$shard), nrow(st)), label = rep(u$lc_label, nrow(st)),
-             n_rows = kept, header_detector = header, stringsAsFactors = FALSE)
+  out <- data.frame(tic_id = as.integer(id), detector = rep(u$detector, nrow(st)), shard = rep(as.integer(u$shard), nrow(st)), label = rep(u$lc_label, nrow(st)),
+                    n_rows = kept, header_detector = header, stringsAsFactors = FALSE)
+  # a unit that stored the per-star file of the 10-minute averages (plan 0054, last fold) has each star's byte range in its status file
+  if (all(SECTOR_INDEX_RANGE_COLUMNS %in% names(st))) {
+    start <- as.numeric(st$part_start)
+    len <- as.numeric(st$part_bytes)
+    usable <- kept > 0
+    if (any(usable & (is.na(start) | is.na(len)))) {
+      sector_index_abort(who, ": a star with rows has no byte range (part_start, part_bytes).")
+    }
+    if (any(!usable & (!is.na(start) | !is.na(len)))) {
+      sector_index_abort(who, ": a star with no rows has a byte range (part_start, part_bytes).")
+    }
+    if (any(start[usable] < 0 | len[usable] <= 0)) {
+      sector_index_abort(who, ": a byte range starts below 0 or has no length.")
+    }
+    o <- order(start[usable])
+    if (!isTRUE(all(start[usable][o] == c(0, cumsum(len[usable][o]))[seq_len(sum(usable))]))) {
+      sector_index_abort(who, ": the parts of its per-star file do not lie end to end from byte 0.")
+    }
+    out$part_start <- start
+    out$part_bytes <- len
+  }
+  out
 }
 
 # The index: one row per star of every unit in `units`, sorted by tic_id. `read_status_fn(unit)` returns the unit's status file as a data
@@ -144,11 +169,19 @@ sector_index_build <- function(units, read_status_fn) {
     st <- tryCatch(read_status_fn(u), error = function(e) sector_index_abort("unit ", u$job, ": its status file could not be read: ", gsub("\\s+", " ", conditionMessage(e))))
     sector_index_unit_rows(u, st)
   })
+  # the range columns are in the index when any unit has them; a unit without them has them empty
+  ranged <- any(vapply(parts, function(p) all(SECTOR_INDEX_RANGE_COLUMNS %in% names(p)), logical(1)))
+  if (ranged) {
+    parts <- lapply(parts, function(p) {
+      for (k in setdiff(SECTOR_INDEX_RANGE_COLUMNS, names(p))) p[[k]] <- rep(NA_real_, nrow(p))
+      p
+    })
+  }
   idx <- do.call(rbind, parts)
   if (anyDuplicated(idx$tic_id) > 0L) {
     sector_index_abort("star ", idx$tic_id[duplicated(idx$tic_id)][1L], " is in two units: the index would hold it twice.")
   }
-  idx <- idx[order(idx$tic_id), SECTOR_INDEX_COLUMNS, drop = FALSE]
+  idx <- idx[order(idx$tic_id), c(SECTOR_INDEX_COLUMNS, if (ranged) SECTOR_INDEX_RANGE_COLUMNS), drop = FALSE]
   rownames(idx) <- NULL
   idx
 }

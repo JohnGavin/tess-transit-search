@@ -932,7 +932,7 @@ rec_cam <- function() CONFIG_SECTOR$sector_stage_keys[2L]
 rec_cur_layers <- function() c(CONFIG_SECTOR$sector_stored_layers, SECTOR_RESULT_LAYERS)
 rec_cur_text <- function() paste(rec_cur_layers(), collapse = ",")
 # a job table of copies of `units`: the compute line wrote `bytes` per unit, the upload carried `upload_bytes`
-rec_copy_tab <- function(units, bytes = 3e6, upload_bytes = 1e6, layers = "cadences_10min,cadences_30min,status,search", label = "c1", n_stars = 250L) {
+rec_copy_tab <- function(units, bytes = 3e6, upload_bytes = 1e6, layers = rec_cur_text(), label = "c1", n_stars = 250L) {
   jl <- rec_chunk_list()
   d <- s1_job_table(length(units), label = label)
   d$job <- as.integer(units)

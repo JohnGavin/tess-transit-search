@@ -204,10 +204,14 @@ sector_shard_paths <- function(root, sector, label, camera, ccd, shard, layers =
   out
 }
 
-# The hosted path of one file of a shard, relative to the prefix: a layer of SHARD_LAYERS, or the status or search file (plan 0053).
+# The hosted path of one file of a shard, relative to the prefix: a layer of SHARD_LAYERS, the status or search file (plan 0053), or the per-star
+# file of the 10-minute averages (SECTOR_EXTRA_LAYERS, plan 0054).
 sector_layer_file <- function(layer, id) {
   if (layer %in% SECTOR_RESULT_LAYERS) {
     return(paste0(layer, "/", shard_name(id), ".parquet"))
+  }
+  if (layer %in% names(SECTOR_EXTRA_LAYERS)) {
+    return(paste0(layer, "/", shard_name(id), ".", SECTOR_EXTRA_LAYERS[[layer]]))
   }
   if (!layer %in% names(SHARD_LAYERS)) {
     cli::cli_abort("The layer {.val {layer}} is not a layer of a shard or one of the result files.")

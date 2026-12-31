@@ -11,7 +11,7 @@
 # environment or a token; the reads are anonymous. The upload is the star_index choice of the workflow (R/sector_index_upload.R); the timing
 # is scripts/time_per_star_read.R.
 
-SECTOR_PERSTAR_COLUMNS <- c(SECTOR_INDEX_COLUMNS, "part_start", "part_bytes")
+SECTOR_PERSTAR_COLUMNS <- c(SECTOR_INDEX_COLUMNS, SECTOR_INDEX_RANGE_COLUMNS)
 SECTOR_PERSTAR_PART_COLUMNS <- c("time", "flux", "flux_err", "n_points") # what a part holds (the 10-minute file's columns, without tic_id)
 SECTOR_PERSTAR_INDEX_FILE <- "synthetic_star_index_ranges.parquet"
 SECTOR_PERSTAR_DIR <- "synthetic_per_star"
@@ -109,7 +109,7 @@ sector_perstar_stage <- function(selection, shard_size, seed, label, unit_bytes,
   idx$part_start <- start
   idx$part_bytes <- as.numeric(part_bytes)
   idx <- idx[, SECTOR_PERSTAR_COLUMNS, drop = FALSE]
-  types <- c(SHARD_TYPES, part_start = "BIGINT", part_bytes = "INTEGER")
+  types <- SHARD_TYPES # part_start and part_bytes have their types there
   rows <- list(sector_index_write_file(idx, file.path(dir, SECTOR_PERSTAR_INDEX_FILE), types))
   rows[[1L]]$file <- SECTOR_PERSTAR_INDEX_FILE
   for (u in chosen) {
@@ -197,8 +197,19 @@ sector_perstar_read <- function(index_url, lookup_id, file_url_fn, get_fn, range
   out("read", "read", n_points = n_points, n_expected = expected, seconds = as.numeric(t1 - t0), rows = part)
 }
 
-# One reading from a spec (what the timing script starts in a child process): list(mode ("hub" or "local"), repo, root, sector, index_label,
-# local_dir, round, lookup_id). Returns the fields of a round, as sector_index_child_run() does (sector_index_child_line() prints them).
+# The path of the REAL per-star file of one unit (plan 0054, last fold: stages 2 and 3 store it), below the folder of its label:
+# cam<c>-ccd<d>/by_star_10min/shard-NNNNN.bin.
+sector_perstar_real_file_rel <- function(detector, shard) {
+  if (!is.character(detector) || length(detector) != 1L || !grepl("^[0-9]+-[0-9]+$", detector)) {
+    sector_index_abort("the detector must be <camera>-<ccd>.")
+  }
+  cc <- as.integer(strsplit(detector, "-", fixed = TRUE)[[1L]])
+  sprintf("cam%d-ccd%d/%s", cc[1L], cc[2L], sector_layer_file(SECTOR_PERSTAR_LAYER, shard))
+}
+
+# One reading from a spec (what the timing script starts in a child process): list(mode ("hub" or "local"), kind ("synthetic", the default, or
+# "real": the real index, star_index.parquet, and the real per-star files of the units), repo, root, sector, index_label, local_dir, round,
+# lookup_id). Returns the fields of a round, as sector_index_child_run() does (sector_index_child_line() prints them).
 sector_perstar_child_run <- function(spec, get_fn = NULL, range_fn = NULL, now_fn = sector_index_clock, utc_fn = function() format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")) {
   local <- identical(spec$mode, "local")
   get_fn <- get_fn %||% (if (local) sector_perstar_local_get else sector_index_http_get)
@@ -206,8 +217,10 @@ sector_perstar_child_run <- function(spec, get_fn = NULL, range_fn = NULL, now_f
   where <- function(label, rel) {
     if (local) file.path(spec$local_dir, rel) else sector_hub_url(spec$repo, paste0(sector_stage_prefix(spec$root, spec$sector, label), "/", rel))
   }
-  r <- sector_perstar_read(where(spec$index_label, SECTOR_PERSTAR_INDEX_FILE), spec$lookup_id,
-                           function(label, detector, shard) where(label, sector_perstar_file_rel(detector, shard)), get_fn, range_fn, now_fn)
+  real <- identical(spec$kind, "real")
+  r <- sector_perstar_read(where(spec$index_label, if (real) SECTOR_INDEX_FILE else SECTOR_PERSTAR_INDEX_FILE), spec$lookup_id,
+                           function(label, detector, shard) where(label, if (real) sector_perstar_real_file_rel(detector, shard) else sector_perstar_file_rel(detector, shard)),
+                           get_fn, range_fn, now_fn)
   list(reading = "per_star", round = spec$round, tic_id = spec$lookup_id, unit = NA_integer_, seconds = r$seconds, state = r$state, n_points = r$n_points,
        n_expected = r$n_expected, read_utc = utc_fn())
 }

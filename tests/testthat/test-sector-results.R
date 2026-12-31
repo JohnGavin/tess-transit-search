@@ -533,7 +533,7 @@ test_that("the settings of change 3 are in CONFIG_SECTOR with a source, and the 
   for (k in c("sector_shards_per_job", "sector_max_runner_jobs", "sector_stored_layers", "sector_fill_units_per_job", "sector_job_timeout_minutes")) {
     line <- grep(paste0("(^CONFIG_SECTOR\\$|^  )", k, " (<-|=) "), src, value = TRUE)
     expect_length(line, 1L)
-    day <- if (k == "sector_shards_per_job") "2026-12-30" else "2026-12-27" # the number of units per job was raised on 2026-12-30
+    day <- if (k %in% c("sector_shards_per_job", "sector_stored_layers")) "2026-12-30" else "2026-12-27" # units per job raised on 2026-12-30; the per-star file of the averages approved on 2026-12-30
     expect_match(line, paste0("MANUAL, WAIVER \\(", day, ", #85\\): Source: .*Reason: "), info = k)
   }
   for (k in c("sector_chunk_units", "sector_unit_stop_minutes")) {

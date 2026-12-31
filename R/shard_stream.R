@@ -14,7 +14,9 @@ SHARD_LAYERS <- c(cadences = "parquet", cadences_10min = "parquet",
                   cadences_30min = "parquet", by_star = "bin")
 SHARD_BIN_MINUTES <- c(cadences_10min = 10, cadences_30min = 30)
 # stars table: the shard of the star is a small integer; same types as the hosted tables
-SHARD_TYPES <- c(WHOLE_NUMBER_TYPES, shard = "INTEGER", n_stars = "INTEGER", n_rows = "BIGINT")
+# part_start and part_bytes: where a star's part begins in its unit's per-star file of the 10-minute averages and how long it is (plan 0054,
+# last fold); the types of cad_offset and cad_bytes, which are the same two numbers for stage 1's per-star file
+SHARD_TYPES <- c(WHOLE_NUMBER_TYPES, shard = "INTEGER", n_stars = "INTEGER", n_rows = "BIGINT", part_start = "BIGINT", part_bytes = "INTEGER")
 
 shard_name <- function(id) sprintf("shard-%05d", as.integer(id))
 
