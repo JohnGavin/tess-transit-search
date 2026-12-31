@@ -271,3 +271,26 @@ One review before any code: two findings that had to be fixed and nine minor one
 **Tests, each seen failing before the code:** the shard writes the file and its two columns for every usable star; a star missing from the file, an empty file and a part that does not read back each stop the unit with a clear message; the files uploaded for a stage 2 or 3 dispatch include the layer, and a stage 1 dispatch or one without the layer writes none; every byte range of the index reads back that star's exact rows (round trip); the index carries the range columns exactly when a unit's status file has them.
 
 </details>
+
+<details>
+<summary>The stage 2 speed reading now reads one star's byte range (written 2026-12-31, before its code)</summary>
+
+**In short.** The script that times the five rounds (`scripts/time_star_index.R`) downloaded a unit's whole file of 10-minute averages. That is the read that failed the rehearsal of 2026-12-29 (8 of 10 reads at 2 s or more), and the reason the per-star file was proposed and approved. After this fold the script times the path the 2-second limit was set for: look the star up in the real index, then download only that star's part of the unit's per-star file.
+
+**What a round reads now.**
+
+1. The real `star_index.parquet` (downloaded, parsed, the star's row found).
+2. ONE request for the bytes `part_start` to `part_start + part_bytes - 1` of the file `cam<c>-ccd<d>/by_star_10min/shard-NNNNN.bin` named by that row (answered 206).
+3. The bytes opened as a parquet file; the rows are kept.
+
+The count rules are those of the small test: the request must return exactly `part_bytes` bytes, and the sum of `n_points` must equal `n_rows` of the row, else the round is a failed read. The size-test reading (reading 2) looks up a made-up star number in the made-up index, as before, but then reads a **real** star's part by the byte range of that star's row in the real index (a star not used in reading 1), not a whole file.
+
+**How stars are sampled (the choice).** Stars without a byte range are **excluded by rule**: only a star whose index row has `part_start` and `part_bytes` (and rows above 0) can be drawn. Stars of stage 1 have no per-star file, so they are never drawn. The draw is still by `CONFIG_SECTOR$sector_index_seed`, ten different units. When the index has no range columns at all, or fewer than ten units hold a star with a range, the run stops with a message that says so (exit 3, INDETERMINATE). It never falls back to a whole-file read and never samples a star without a range. The plain consequence: the check needs ten units with a per-star file, which the 6 chunks of stage 2 provide; a run on stage 1 alone stops.
+
+**What stays unchanged.** The limit (2 s, `CONFIG_SECTOR$sector_index_read_target_s`), the number of rounds (5 of each reading, `CONFIG_SECTOR$sector_index_rounds`), every round in a new R process, every round must be under the limit, exactly 2 s is a FAIL, and a FAIL is recorded as it is and not repeated until a new reading has a reason written down. The table of readings keeps its columns, its states and its verdict code; only the file each round downloads changes.
+
+**The whole-file reader is removed.** `sector_index_read()` read a whole 10-minute file. Nothing else used it once the script reads by range, and the speed it measured is the one that failed, so it and its tests go; the range reader (`sector_perstar_read()`) takes its place, with the one new argument it needs for the size-test reading.
+
+**Tests, each seen failing before the code:** a round makes exactly one request for the star's byte range and never asks for the unit's 10-minute file; a draw never takes a star without a range, and stops loudly when the index has no range columns or too few units have a range; the size-test round reads the real star's range after looking up the made-up row; a request that returns the wrong number of bytes, a missing part and a count that differs are each a failed read, and a 429 on the part is its own state. The whole-way test on made-up data serves ranges.
+
+</details>

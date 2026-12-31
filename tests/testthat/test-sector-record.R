@@ -2269,7 +2269,8 @@ e2e_copy <- function(frame = parent.frame()) {
 }
 
 # A fake Hub: files by URL (a made-up status file and a 10-minute file for each unit of stages 1 and 2), `drop` the URLs that answer 404 and
-# `limit` the ones that answer 429. It also answers the listing of the sector's folder.
+# `limit` the ones that answer 429. It also answers the listing of the sector's folder. The per-star file of each unit (the one star's part, a made-up
+# range in the status file) is in `parts`, outside the listing, and is read by `range(url, start, bytes)` only (plan 0054, fold of 2026-12-31).
 e2e_bytes <- function(df) {
   p <- withr::local_tempfile(fileext = ".parquet")
   nanoparquet::write_parquet(df, p)
@@ -2285,10 +2286,15 @@ e2e_hub <- function(root) {
   hub$files <- list()
   hub$drop <- character()
   hub$limit <- character()
+  hub$parts <- list()
   url_of <- function(path) sector_hub_url(cfg$sector_hf_repo, path)
   for (i in seq_len(nrow(acc$units))) {
     u <- acc$units[i, ]
     status <- si_status(u$job, 1L, u$camera, u$ccd, shard = u$shard)
+    part <- si_cad_bytes(status) # the star's part of the per-star file: the file holds that one part, from byte 0
+    hub$parts[[url_of(paste0(sector_stage_prefix(cfg$sector_prefix_root, CONFIG_PILOT$sector, u$lc_label), "/", sector_perstar_real_file_rel(u$detector, u$shard)))]] <- part
+    status$part_start <- 0
+    status$part_bytes <- length(part)
     hub$files[[url_of(unname(sector_shard_paths(cfg$sector_prefix_root, CONFIG_PILOT$sector, u$status_label, u$camera, u$ccd, u$shard, layers = "status")))]] <- e2e_bytes(status)
     hub$files[[url_of(sector_index_cadence_path(cfg$sector_prefix_root, CONFIG_PILOT$sector, u$lc_label, u$detector, u$shard))]] <- si_cad_bytes(status)
   }
@@ -2297,6 +2303,11 @@ e2e_hub <- function(root) {
     if (url %in% hub$limit) return(list(status = 429L, content = raw()))
     hit <- hub$files[[url]]
     if (is.null(hit) || url %in% hub$drop) list(status = 404L, content = raw()) else list(status = 200L, content = hit)
+  }
+  hub$range <- function(url, start, bytes) {
+    if (url %in% hub$limit) return(list(status = 429L, content = raw()))
+    hit <- hub$parts[[url]]
+    if (is.null(hit) || url %in% hub$drop) list(status = 404L, content = raw()) else list(status = 206L, content = hit[(start + 1):(start + bytes)])
   }
   hub$tree <- function(url) {
     paths <- sub(url_of(""), "", names(hub$files), fixed = TRUE)
@@ -2339,7 +2350,7 @@ e2e_time <- function(root, hub) {
   stopifnot(is.na(got$state))
   real <- list(state = "read", data = sector_index_parse(got$content))
   spawn <- function(spec) {
-    res <- sector_index_child_run(spec, hub$get, now_fn = si_clock(0.5), utc_fn = function() "2026-12-31T09:00:00Z")
+    res <- sector_index_child_run(spec, hub$get, hub$range, now_fn = si_clock(0.5), utc_fn = function() "2026-12-31T09:00:00Z")
     sector_index_child_parse(sector_index_child_line(res))
   }
   rounds <- sector_index_time_rounds(real, jl, cfg$sector_index_rounds, cfg$sector_index_seed, sum(si_selection()$n_stars), "size-test-a", repo,
@@ -2399,13 +2410,13 @@ test_that("the whole way: tables as committed, the index built, uploaded and rea
   expect_identical(cl_judged(gate, "gate"), "PASS")
 })
 
-test_that("the same with one 10-minute file missing on the fake Hub: a failed read, item 3 is FAIL, and the FAIL is recorded", {
+test_that("the same with one per-star file missing on the fake Hub: a failed read, item 3 is FAIL, and the FAIL is recorded", {
   root <- e2e_copy()
   hub <- e2e_hub(root)
   index <- e2e_publish(root, hub)
   jl <- e2e_jobs()
-  first <- sector_index_pick(index, jl, 10L, CONFIG_SECTOR$sector_index_seed)[1L, ] # the star of round 1 of reading 1
-  hub$drop <- sector_hub_url(e2e_cfg()$sector_hf_repo, sector_index_cadence_path(CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, first$label, first$detector, first$shard))
+  first <- sector_index_pick(index, jl, 10L, CONFIG_SECTOR$sector_index_seed, ranged = TRUE)[1L, ] # the star of round 1 of reading 1
+  hub$drop <- sector_hub_url(e2e_cfg()$sector_hf_repo, paste0(sector_stage_prefix(CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, first$label), "/", sector_perstar_real_file_rel(first$detector, first$shard)))
   tab <- e2e_time(root, hub)
   expect_identical(tab$state[tab$reading == "index"], c("read_error", rep("read", 4L))) # the Hub answered 404 on the file: a failed read
   expect_true(is.na(tab$seconds[1L]))
@@ -2417,13 +2428,13 @@ test_that("the same with one 10-minute file missing on the fake Hub: a failed re
   expect_identical(cl_judged(utils::read.csv(e2e_files(root)[[1L]], stringsAsFactors = FALSE, colClasses = "character"), "gate"), "FAIL")
 })
 
-test_that("the same with one HTTP 429 on a 10-minute file: item 3 is INDETERMINATE, and that is recorded", {
+test_that("the same with one HTTP 429 on a per-star file: item 3 is INDETERMINATE, and that is recorded", {
   root <- e2e_copy()
   hub <- e2e_hub(root)
   index <- e2e_publish(root, hub)
   jl <- e2e_jobs()
-  second <- sector_index_pick(index, jl, 10L, CONFIG_SECTOR$sector_index_seed)[2L, ] # the star of round 2 of reading 1
-  hub$limit <- sector_hub_url(e2e_cfg()$sector_hf_repo, sector_index_cadence_path(CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, second$label, second$detector, second$shard))
+  second <- sector_index_pick(index, jl, 10L, CONFIG_SECTOR$sector_index_seed, ranged = TRUE)[2L, ] # the star of round 2 of reading 1
+  hub$limit <- sector_hub_url(e2e_cfg()$sector_hf_repo, paste0(sector_stage_prefix(CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, second$label), "/", sector_perstar_real_file_rel(second$detector, second$shard)))
   tab <- e2e_time(root, hub)
   expect_identical(tab$state[tab$reading == "index"], c("read", "hub_429", rep("read", 3L)))
   r <- e2e_close_and_check(root, 3L)
