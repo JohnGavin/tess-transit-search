@@ -516,7 +516,7 @@ test_that("the private folder is ignored by one rule, nothing under raw/ is trac
 })
 
 test_that("config.R holds the decisions with a date and an issue, and never the account's number or the reserve", {
-  expect_identical(CONFIG_SECTOR$sector_wall_budget_hours, 72)
+  expect_identical(CONFIG_SECTOR$sector_wall_budget_hours, 130) # 72 until 2026-12-30, when the owner raised it
   expect_identical(CONFIG_SECTOR$sector_hf_free_private_gb, 100)
   expect_identical(CONFIG_SECTOR$sector_storage_counts, "whole_account")
   expect_identical(CONFIG_SECTOR$sector_filter_bound, "none")
@@ -545,7 +545,12 @@ test_that("the decisions in the plan's Step 0 results read back equal config.R (
   b <- regmatches(sec, regexpr("B \\(storage budget\\): [0-9]+ GB", sec))
   expect_length(w, 1L)
   expect_length(b, 1L)
-  expect_equal(as.numeric(gsub("[^0-9]", "", w)), CONFIG_SECTOR$sector_wall_budget_hours)
+  # Step 0 records the first W (72 hours, not edited afterwards); a later dated section of the plan may record a new one in the same words.
+  # The last W the plan records is the one config.R holds.
+  expect_equal(as.numeric(gsub("[^0-9]", "", w)), 72)
+  all_w <- unlist(regmatches(paste(txt, collapse = "\n"), gregexpr("W \\(wall-time budget\\): [0-9]+ hours", paste(txt, collapse = "\n"))))
+  expect_gte(length(all_w), 1L)
+  expect_equal(as.numeric(gsub("[^0-9]", "", utils::tail(all_w, 1L))), CONFIG_SECTOR$sector_wall_budget_hours)
   expect_equal(as.numeric(gsub("[^0-9]", "", b)), CONFIG_SECTOR$sector_hf_free_private_gb)
   # the section says the numbers are kept out, and it states no wall time of the owner's limit
   expect_match(sec, "kept out", fixed = TRUE)

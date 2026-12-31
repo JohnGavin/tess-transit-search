@@ -446,8 +446,11 @@ test_that("the live detector check refuses a count that differs from the committ
 p53_flat <- function() {
   paste(gsub("[[:space:]]+", " ", readLines(file.path(project_root, "plans", "0053-sector-results-fewer-jobs.md"), warn = FALSE, encoding = "UTF-8")), collapse = " ")
 }
+# The LAST match: the plan's text of 2026-12-27 is not edited afterwards, and a later dated section (2026-12-30, 8 units per job) states the
+# chunks per stage again in the same words; the last statement is the one that holds.
 p53_grab <- function(pattern) {
-  m <- regmatches(p53_flat(), regexec(pattern, p53_flat(), perl = TRUE))[[1L]]
+  hits <- regmatches(p53_flat(), gregexpr(pattern, p53_flat(), perl = TRUE))[[1L]]
+  m <- if (length(hits)) regmatches(utils::tail(hits, 1L), regexec(pattern, utils::tail(hits, 1L), perl = TRUE))[[1L]] else character()
   if (length(m) < 2L) stop("plan 0053 has no text matching: ", pattern)
   as.numeric(m[-1L])
 }

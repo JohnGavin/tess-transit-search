@@ -522,18 +522,19 @@ test_that("the results line a unit prints carries its number and every count, wi
 
 # ---- the workflow's setup and the single source of the settings ------------------------------------------------------------------
 test_that("the settings of change 3 are in CONFIG_SECTOR with a source, and the values derived from them are derived", {
-  expect_identical(CONFIG_SECTOR$sector_shards_per_job, 10L)
+  expect_identical(CONFIG_SECTOR$sector_shards_per_job, 8L) # 10L until 2026-12-30, when the owner raised the limit to 130 hours
   expect_identical(CONFIG_SECTOR$sector_max_runner_jobs, 10L)
   expect_identical(CONFIG_SECTOR$sector_fill_units_per_job, 11L)
   expect_identical(CONFIG_SECTOR$sector_job_timeout_minutes, 300L)
-  expect_equal(CONFIG_SECTOR$sector_chunk_units, 100)
+  expect_equal(CONFIG_SECTOR$sector_chunk_units, 80)
   expect_equal(CONFIG_SECTOR$sector_chunk_units, CONFIG_SECTOR$sector_max_runner_jobs * CONFIG_SECTOR$sector_shards_per_job)
   expect_lt(CONFIG_SECTOR$sector_job_timeout_minutes, CONFIG_SECTOR$sector_job_hours_limit * 60) # under GitHub's own limit
   src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
   for (k in c("sector_shards_per_job", "sector_max_runner_jobs", "sector_stored_layers", "sector_fill_units_per_job", "sector_job_timeout_minutes")) {
     line <- grep(paste0("(^CONFIG_SECTOR\\$|^  )", k, " (<-|=) "), src, value = TRUE)
     expect_length(line, 1L)
-    expect_match(line, "MANUAL, WAIVER \\(2026-12-27, #85\\): Source: .*Reason: ", info = k)
+    day <- if (k == "sector_shards_per_job") "2026-12-30" else "2026-12-27" # the number of units per job was raised on 2026-12-30
+    expect_match(line, paste0("MANUAL, WAIVER \\(", day, ", #85\\): Source: .*Reason: "), info = k)
   }
   for (k in c("sector_chunk_units", "sector_unit_stop_minutes")) {
     line <- grep(paste0("^CONFIG_SECTOR\\$", k, " <- "), src, value = TRUE)
@@ -785,7 +786,8 @@ test_that("three settings are the plan's own numbers and say so; the owner's wor
     expect_length(line, 1L)
     expect_match(line, "the number is the plan's (plans/0053)", fixed = TRUE, info = k)
     expect_false(grepl("yes to all three", line, fixed = TRUE), info = k)
-    expect_match(line, "MANUAL, WAIVER \\(2026-12-27, #85\\): Source: .*Reason: ", info = k)
+    day <- if (k == "sector_shards_per_job") "2026-12-30" else "2026-12-27"
+    expect_match(line, paste0("MANUAL, WAIVER \\(", day, ", #85\\): Source: .*Reason: "), info = k)
   }
   for (k in c("sector_max_runner_jobs", "sector_stored_layers")) {
     line <- grep(paste0("(^CONFIG_SECTOR\\$|^  )", k, " (<-|=) "), src, value = TRUE)

@@ -2,7 +2,7 @@
 
 - **What:** search 628,730 stars (Sector 98 of the TESS space telescope) for the repeating dips in brightness that a planet makes when it crosses its star. It runs on GitHub's computers.
 - **Status, 2026-12-27:** stage 1 of 3 ran without errors but failed its check. The owner accepted the three changes below. They are built, and stage 1's missing search results are now saved and complete ([plan 0053](0053-sector-results-fewer-jobs.md)).
-- **You decide, before stage 2** ([issue #85](https://github.com/JohnGavin/tess-transit-search/issues/85)): a written go-ahead that names both failures, and what to do about time. At 10 jobs at a time the other two stages take about 120 hours; the limit is 72. Proposed: 130.
+- **You decide, before stage 2** ([issue #85](https://github.com/JohnGavin/tess-transit-search/issues/85)): a written go-ahead that names both failures. About time, you decided on 2026-12-30: at 10 jobs at a time the other two stages take about 120 hours, so the limit is raised from 72 to 130 hours, with 8 units a job (last fold).
 - **Failure 1, waiting:** half of the jobs took 2 hours or more to start, for about 22 minutes of work each. The limit is 10 % of the work time. The cause is the queue: 110 jobs, 10 at a time.
 - **Failure 2, size:** the whole sector would take 173 GB. The limit is 100 GB.
 - **Also found:** the jobs saved each star's brightness over time, but not its search result or fetch status.
@@ -1173,5 +1173,19 @@ of "What follows" above. How each is built, and how items 7 and 8 read a job of 
 - The one-detector gate stays FAIL as recorded.
 - Found while planning: with 10 jobs at a time the whole sector takes about 96 hours, over W (72 hours, item 1). The owner decides before the
   one-camera stage.
+
+</details>
+
+<details>
+<summary>Owner decision: the limit is raised to 130 hours, 8 units a job (2026-12-30)</summary>
+
+## The limit is raised to 130 hours (2026-12-30)
+
+Asked "Raise the sector run's limit from 72 to 130 hours?", the owner answered "y" on 2026-12-30, after agreeing in principle on 2026-12-29. This replaces item 2 of the decisions of 2026-12-24. Nothing above this heading is edited, except the summary at the top.
+
+- W (wall-time budget): 130 hours of run time, in place of 72. Its one home stays `CONFIG_SECTOR$sector_wall_budget_hours` in `config.R`, with "owner decision 2026-12-30" as its source.
+- Each runner job gets 8 units instead of 10 (`sector_shards_per_job`, proposed in [plan 0053](0053-sector-results-fewer-jobs.md), first fold: a job of 10 units does not fit on a slow machine). The cap of 10 runner jobs in one dispatch stays, so a dispatch covers at most 80 units, not 100.
+- Reason (judgement; what would settle it is the hours of the starts of stage 2, recorded by the recorder): at 10 jobs of 8 units, stages 2 and 3 need about 120 hours (median of 1,500 draws of [`sector_time_estimate.csv`](sector_time_estimate.csv); 5 % to 95 % range 117 to 122), and about 10 hours are left for pauses between starts and for failed units.
+- This is not the go-ahead for stage 2. That is still owed, in writing, and nothing was started.
 
 </details>

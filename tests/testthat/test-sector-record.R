@@ -1108,10 +1108,12 @@ rec_batch_lines <- function(batch, units, mode = "stage", skip = integer(), each
       if (u %in% skip) character() else do.call(rec_unit_lines, c(list(u, jl$shard[jl$job == u], mode = mode, when = when), each(u)))
     })))
 }
-rec_groups <- function(units, per = 10L) {
+rec_groups <- function(units, per = CONFIG_SECTOR$sector_shards_per_job) {
   g <- split(units, ceiling(seq_along(units) / per))
   stats::setNames(unname(g), names(g))
 }
+# the units of the k-th runner job of a chunk (8 units each today: the setting, not a typed number)
+rec_batch_units <- function(units, k, per = CONFIG_SECTOR$sector_shards_per_job) units[((k - 1L) * per + 1L):(k * per)]
 rec_fake_batch <- function(n, status = "completed") {
   j <- s1_fake_job(paste("batch", n))
   j$id <- 7000L + n
@@ -1176,10 +1178,10 @@ test_that("a clean chunk of a later stage, read from saved batch logs, is PASS: 
   expect_identical(res$exit, 0L, info = paste(res$outcome, res$reason_class, res$message))
   expect_identical(res$outcome, "PASS")
   jobs <- rec_read_table(s, rec_cam(), 1L)
-  expect_identical(nrow(jobs), 100L)
+  expect_identical(nrow(jobs), length(units)) # one row per unit of the chunk
   expect_setequal(jobs$job, units)
   expect_identical(unique(jobs$unit_state), "reported")
-  expect_setequal(unique(jobs$runner_job), paste("batch", 1:10))
+  expect_setequal(unique(jobs$runner_job), paste("batch", seq_len(CONFIG_SECTOR$sector_max_runner_jobs)))
   expect_true(all(jobs$read_state == "ok"))
   expect_equal(unique(jobs$upload_bytes), 1e6) # the bytes uploaded, from the upload line
   gate <- rec_read_table(s, rec_cam(), 1L, "gate")
@@ -1201,9 +1203,9 @@ test_that("a batch whose log is missing: the chunk is INDETERMINATE, and each of
   expect_identical(res$outcome, "INDETERMINATE")
   expect_match(res$reason_class, "log_missing", fixed = TRUE)
   jobs <- rec_read_table(s, rec_cam(), 1L)
-  expect_identical(nrow(jobs), 100L)
-  gone <- jobs$job %in% units[31:40] # batch 4 holds units 31 to 40: they are known by elimination, not by the log
-  expect_identical(sum(gone), 10L)
+  expect_identical(nrow(jobs), length(units))
+  gone <- jobs$job %in% rec_batch_units(units, 4L) # batch 4 holds its own units (25 to 32 at 8 a job): they are known by elimination, not by the log
+  expect_identical(sum(gone), as.integer(CONFIG_SECTOR$sector_shards_per_job))
   expect_true(all(jobs$read_state[gone] == "log_missing"))
   expect_true(all(jobs$unit_state[gone] == "not_reported"))
   expect_true(all(is.na(jobs$n_stars[gone]))) # unknown, never zero
@@ -1211,7 +1213,7 @@ test_that("a batch whose log is missing: the chunk is INDETERMINATE, and each of
   # a re-run that covers those units cures their completeness, results and logs; the lost log may still have stored files nobody counted,
   # so the size is not decided (unread_batch) and the chunk cannot read PASS
   again <- file.path(s$out, "again")
-  rec_make_batch_dir(again, rec_groups(units[31:40], per = 10L), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
+  rec_make_batch_dir(again, rec_groups(rec_batch_units(units, 4L)), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
   s2 <- rec_batch_setup()
   res2 <- rec_batch_main(s2, rec_cam(), c(rec_one(s$dir, "one-camera-1"), rec_one(again, "one-camera-2")), chunk = 1L)
   expect_identical(res2$exit, 3L, info = paste(res2$outcome, res2$reason_class, res2$message))
@@ -1238,7 +1240,7 @@ test_that("a first run with one unit that crashed plus an `only` re-run of it un
   expect_identical(res$exit, 0L, info = paste(res$outcome, res$reason_class, res$message))
   expect_identical(res$outcome, "PASS")
   jobs <- rec_read_table(s, rec_cam(), 1L)
-  expect_identical(nrow(jobs), 101L) # the 100 units of the first run (one not reported) and the re-run's one row
+  expect_identical(nrow(jobs), length(units) + 1L) # the units of the first run (one not reported) and the re-run's one row
   expect_identical(sum(jobs$label == "one-camera-2"), 1L)
   expect_identical(jobs$job[jobs$label == "one-camera-2"], units[7L])
   expect_false(anyNA(jobs$runner_job)) # no row of a unit nobody was given
@@ -1371,7 +1373,7 @@ test_that("the number of unread batches of a chunk survives into the size readin
   units <- rec_chunk1()
   rec_make_batch_dir(s$dir, rec_groups(units), has_log = function(n) n != 4L, job = rec_upload_ran) # the upload ran, so the lost log may hold files
   again <- file.path(s$out, "again")
-  rec_make_batch_dir(again, rec_groups(units[31:40], per = 10L), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
+  rec_make_batch_dir(again, rec_groups(rec_batch_units(units, 4L)), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
   r1 <- rec_batch_main(s, rec_cam(), c(rec_one(s$dir, "one-camera-1"), rec_one(again, "one-camera-2")), chunk = 1L)
   expect_identical(r1$exit, 3L)
   expect_equal(as.numeric(rec_read_table(s, rec_cam(), 1L, "gate")$value[rec_read_table(s, rec_cam(), 1L, "gate")$part == "unread_batches"]), 1)
@@ -1431,8 +1433,8 @@ test_that("the run log rows of a table of batches count the start-up and the set
   rl <- utils::read.csv(file.path(s$out, "plans", "run_log.csv"))
   rl <- rl[rl$run == "one-camera-1", ]
   secs <- function(step) rl$seconds_sum[rl$step == step]
-  expect_equal(secs("setup"), 10 * 80) # ten runner jobs, each with the 80 s its setup line printed
-  expect_equal(secs("startup"), 10 * 63) # the wait, the restore and the build of a job: 3 + 40 + 20 s, once for its ten units
+  expect_equal(secs("setup"), CONFIG_SECTOR$sector_max_runner_jobs * 80) # ten runner jobs, each with the 80 s its setup line printed
+  expect_equal(secs("startup"), CONFIG_SECTOR$sector_max_runner_jobs * 63) # the wait, the restore and the build of a job: 3 + 40 + 20 s, once for all its units
   jobs <- rec_read_table(s, rec_cam(), 1L)
   expect_false(is.na(secs("job_total")))
   expect_equal(secs("job_total"), sum(sector_runner_jobs(jobs)$job_seconds))
@@ -1461,7 +1463,7 @@ test_that("a batch that never started (its record says no step ran) cannot have 
   expect_identical(sector_run_read(bad, "one-camera-1", rec_chunk_list())$unread, 1L) # a rejected log still counts
   # through the recorder: a re-run covers the units of the never-started batch and nothing is left unread, so the size is decided
   again <- file.path(s$out, "again")
-  rec_make_batch_dir(again, rec_groups(rec_chunk1()[31:40], per = 10L), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
+  rec_make_batch_dir(again, rec_groups(rec_batch_units(rec_chunk1(), 4L)), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
   res <- rec_batch_main(s, rec_cam(), c(rec_one(s$dir, "one-camera-1"), rec_one(again, "one-camera-2")), chunk = 1L)
   gate <- rec_read_table(s, rec_cam(), 1L, "gate")
   expect_equal(as.numeric(gate$value[gate$part == "unread_batches"]), 0)
@@ -1519,7 +1521,7 @@ test_that("the run log total of a label is empty when any of its batches that ra
   }
   again <- function(s) {
     d <- file.path(s$out, "again")
-    rec_make_batch_dir(d, rec_groups(rec_chunk1()[31:40], per = 10L), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
+    rec_make_batch_dir(d, rec_groups(rec_batch_units(rec_chunk1(), 4L)), log = function(n, u) rec_batch_lines(n, u, when = "2026-12-31"))
     d
   }
   # the log of a finished batch is lost and a re-run under another label covers its units
@@ -1583,6 +1585,8 @@ test_that("a chunk and the fill whose batch logs have no result line are INDETER
 # copied for each test. The held numbers below are made up and written to a file in a temporary folder, as the real ones are kept in one.
 cl_cache <- new.env()
 cl_n_chunks <- function() max(rec_chunk_list()$chunk[rec_chunk_list()$stage == rec_cam()])
+# the starts of all three stages: one for every chunk of every stage (2 + 6 + 25 = 33 at 80 units a chunk)
+cl_n_starts <- function() nrow(unique(rec_chunk_list()[c("stage", "chunk")]))
 cl_record_chunk <- function(out, k, label, log = function(n, u) rec_batch_lines(n, u)) {
   jl <- rec_chunk_list()
   units <- jl$job[jl$stage == rec_cam() & jl$chunk == k]
@@ -1672,7 +1676,7 @@ test_that("the closing mode's arguments: the one-camera stage only, no run, no f
 test_that("a stage is closed: every chunk's own reading, every unit accepted, the size over everything stored, item 1 and item 3; two tables are written", {
   out <- cl_copy()
   cl_write_readings(out)
-  r <- cl_close(out, cfg = list(sector_wall_budget_hours = cl_wall(out, 27)))
+  r <- cl_close(out, cfg = list(sector_wall_budget_hours = cl_wall(out, cl_n_starts())))
   expect_identical(r$exit, 0L, info = paste(r$outcome, r$reason_class, r$message))
   expect_identical(r$outcome, "PASS")
   p <- cl_paths(out)
@@ -1689,12 +1693,12 @@ test_that("a stage is closed: every chunk's own reading, every unit accepted, th
   expect_identical(unlist(item1[1L, ], use.names = FALSE), c("one_camera", "PASS", "ok", "AT_MOST_W", "2027-01-05"))
   # the size rule counts everything stored over the whole stage: stage 1's bytes and 436 units of 1e6 bytes uploaded
   expect_equal(as.numeric(cl_value(gate, "stored_bytes")), sum(rec_stage1_table()$bytes) + 436 * 1e6)
-  # item 1's median: first runs of full runner jobs of the chunks (4 chunks of 10 jobs and 3 full jobs of the fifth)
-  expect_equal(as.numeric(cl_value(gate, "item1_first_full_jobs")), 43)
-  expect_equal(as.numeric(cl_value(gate, "item1_starts")), 27)
-  # the hours the starts took, from the public times: 5 starts of 1,463 s (the first job 143 s before its first unit, the last read back 22 minutes after it)
-  expect_equal(as.numeric(cl_value(gate, "stage2_hours_took")), round(5 * 1463 / 3600, 2))
-  expect_equal(as.numeric(cl_value(gate, "stage2_hours_took_all_units")), round(5 * 1463 / 3600 / 436 * nrow(rec_chunk_list()), 2))
+  # item 1's median: first runs of full runner jobs of the chunks (5 chunks of 10 jobs and 4 full jobs of the sixth: 436 = 5 x 80 + 4 x 8 + 4)
+  expect_equal(as.numeric(cl_value(gate, "item1_first_full_jobs")), 54)
+  expect_equal(as.numeric(cl_value(gate, "item1_starts")), 33) # 2 + 6 + 25 chunks: 110, 436 and 1,977 units at 80 a chunk
+  # the hours the starts took, from the public times: 6 starts of 1,463 s (the first job 143 s before its first unit, the last read back 22 minutes after it)
+  expect_equal(as.numeric(cl_value(gate, "stage2_hours_took")), round(cl_n_chunks() * 1463 / 3600, 2))
+  expect_equal(as.numeric(cl_value(gate, "stage2_hours_took_all_units")), round(cl_n_chunks() * 1463 / 3600 / 436 * nrow(rec_chunk_list()), 2))
   expect_identical(cl_value(gate, "stage2_hours_basis"), "started_utc")
   expect_identical(cl_judged(gate, "gate"), r$outcome)
 })
@@ -1716,7 +1720,7 @@ test_that("the largest read time is taken over the rounds that were read only: a
 test_that("the closing refuses to overwrite, and a dry run reads and prints and writes nothing", {
   out <- cl_copy()
   cl_write_readings(out)
-  cfg <- list(sector_wall_budget_hours = cl_wall(out, 27))
+  cfg <- list(sector_wall_budget_hours = cl_wall(out, cl_n_starts()))
   dry <- cl_close(out, extra = "--dry-run", cfg = cfg)
   expect_identical(dry$exit, 0L)
   expect_false(any(file.exists(cl_paths(out)[c("gate", "item1")])))
@@ -1834,10 +1838,10 @@ test_that("item 3 is judged from the readings table: a 429 or an unreachable Hub
 test_that("item 1 at the closing: the held number and the cap give the jobs at once, the outcome is a word, and a held input that cannot be read stops the recording", {
   out <- cl_copy()
   cl_write_readings(out)
-  w <- cl_wall(out, 27) # 27 rounds: one for every start when ten jobs run at once
-  # a held number above the cap: ten at once, 27 rounds, at most W
+  w <- cl_wall(out, cl_n_starts()) # 33 rounds: one for every start when ten jobs run at once
+  # a held number above the cap: ten at once, 33 rounds, at most W
   expect_identical(cl_close(out, held = cl_held(31L, 5L), extra = "--dry-run", cfg = list(sector_wall_budget_hours = w))$outcome, "PASS")
-  # a held number of 4 (8 minus 4): 76 rounds (3 + 1, then 3 x 4 + 1, then 3 x 19 + 2), above the same W
+  # a held number of 4 (8 minus 4): 95 rounds (3 + 1, then 3 x 5 + 2, then 3 x 24 + 2), above the same W
   low <- cl_close(out, held = cl_held(8L, 4L), extra = "--dry-run", cfg = list(sector_wall_budget_hours = w))
   expect_identical(low$outcome, "FAIL")
   expect_identical(cl_judged(low$table, "item1"), "FAIL")
@@ -1845,7 +1849,7 @@ test_that("item 1 at the closing: the held number and the cap give the jobs at o
   expect_identical(cl_value(low$table, "item1_time_vs_W"), "ABOVE_W")
   # a cap below the held number
   capped <- cl_close(out, held = cl_held(31L, 5L), extra = "--dry-run", cfg = list(sector_wall_budget_hours = w, sector_max_runner_jobs = 5L))
-  expect_identical(capped$outcome, "FAIL") # five at once: more rounds than the 27 that W allows
+  expect_identical(capped$outcome, "FAIL") # five at once: more rounds than the 33 that W allows
   # no held input, an unreadable one, an incomplete one: INDETERMINATE with a reason class and no number, and nothing is written
   for (h in list(cl_no_held(), list(state = "unreadable", limit = NA_real_, reserve = NA_real_, limit_incomplete = FALSE),
                  list(state = "ok", limit = NA_real_, reserve = 5, limit_incomplete = TRUE))) {
@@ -1863,14 +1867,14 @@ test_that("the held number, the reserve and the hours derived from them reach no
   out <- cl_copy()
   cl_write_readings(out)
   held <- cl_held(31L, 5L)
-  w <- cl_wall(out, 27)
+  w <- cl_wall(out, cl_n_starts())
   r <- cl_close(out, held = held, cfg = list(sector_wall_budget_hours = w))
   expect_identical(r$exit, 0L)
-  # the hours item 1 derives from the held number: 27 rounds of the median job
+  # the hours item 1 derives from the held number: 33 rounds of the median job
   hours <- sector_item1_one_camera_gate(sector_parallel_slots(held), utils::modifyList(rec_cfg(), list(sector_wall_budget_hours = w)),
-                                        sector_item1_starts(rec_chunk_list(), 10L)$runner_jobs,
-                                        sector_item1_round_seconds(cl_chunk_tables(out), 10L)$seconds)$private$hours
-  expect_equal(hours, 27 * sector_item1_round_seconds(cl_chunk_tables(out), 10L)$seconds / 3600)
+                                        sector_item1_starts(rec_chunk_list(), CONFIG_SECTOR$sector_shards_per_job)$runner_jobs,
+                                        sector_item1_round_seconds(cl_chunk_tables(out), CONFIG_SECTOR$sector_shards_per_job)$seconds)$private$hours
+  expect_equal(hours, cl_n_starts() * sector_item1_round_seconds(cl_chunk_tables(out), CONFIG_SECTOR$sector_shards_per_job)$seconds / 3600)
   # everything the closing says or writes, in one folder, and the scan of the held keys with its made-up values
   scan <- withr::local_tempdir()
   writeLines(c(r$text, r$message, r$reason_class, capture.output(str(r))), file.path(scan, "output.txt"))
@@ -1898,15 +1902,15 @@ test_that("a held number BELOW the cap: the hours, the rounds and the jobs at on
   out <- cl_copy()
   cl_write_readings(out)
   low <- cl_held(8L, 4L) # 8 minus 4: four jobs at once, below the cap of 10, so what is derived from it differs from every public figure
-  w <- cl_wall(out, 27)
+  w <- cl_wall(out, cl_n_starts())
   cfg <- list(sector_wall_budget_hours = w)
-  starts <- sector_item1_starts(rec_chunk_list(), 10L)$runner_jobs
-  round_s <- sector_item1_round_seconds(cl_chunk_tables(out), 10L)$seconds
+  starts <- sector_item1_starts(rec_chunk_list(), CONFIG_SECTOR$sector_shards_per_job)$runner_jobs
+  round_s <- sector_item1_round_seconds(cl_chunk_tables(out), CONFIG_SECTOR$sector_shards_per_job)$seconds
   private <- sector_item1_one_camera_gate(sector_parallel_slots(low), utils::modifyList(rec_cfg(), cfg), starts, round_s)$private
   expect_equal(private$jobs_at_once, 4)
-  expect_equal(sum(ceiling(starts / 4)), 76) # counted by hand: the starts of 3, 1, ... jobs, as the comment of the item 1 test has it
-  expect_equal(private$rounds, 76)
-  expect_equal(private$hours, 76 * round_s / 3600)
+  expect_equal(sum(ceiling(starts / 4)), 95) # counted by hand: the starts of 10, 4, ... jobs, as the comment of the item 1 test has it
+  expect_equal(private$rounds, 95)
+  expect_equal(private$hours, 95 * round_s / 3600)
   expect_gt(private$hours, w) # it is a FAIL, ABOVE_W
   # every way the hours (and the rounds) could be written: 0 to 7 and 15 decimals, with and without the trailing zeros
   forms <- function(x) {
@@ -1945,8 +1949,8 @@ test_that("a held number BELOW the cap: the hours, the rounds and the jobs at on
     expect_identical(sort(unique(tbl$part[tbl$kind == "reported"])), sort(reported_parts))
   }
   expect_identical(cl_value(gate, "item1_time_vs_W"), "ABOVE_W") # the public words stay
-  expect_equal(as.numeric(cl_value(gate, "item1_starts")), 27)
-  expect_equal(as.numeric(cl_value(gate, "stage2_hours_took")), round(5 * 1463 / 3600, 2))
+  expect_equal(as.numeric(cl_value(gate, "item1_starts")), 33)
+  expect_equal(as.numeric(cl_value(gate, "stage2_hours_took")), round(cl_n_chunks() * 1463 / 3600, 2))
   expect_identical(found(everything(dry)), character(0))
   expect_identical(found(everything(rec, written)), character(0))
   expect_identical(found(everything(chk)), character(0))
@@ -1959,7 +1963,7 @@ test_that("a held number BELOW the cap: the hours, the rounds and the jobs at on
 test_that("--check recomputes from the committed tables: the same answer with and without the inputs file, item 1 compared where it can be recomputed", {
   out <- cl_copy()
   cl_write_readings(out)
-  w <- cl_wall(out, 27)
+  w <- cl_wall(out, cl_n_starts())
   cfg <- list(sector_wall_budget_hours = w)
   rec <- cl_close(out, held = cl_held(31L, 5L), cfg = cfg)
   expect_identical(rec$exit, 0L)
@@ -1998,7 +2002,7 @@ test_that("--check recomputes from the committed tables: the same answer with an
 test_that("--check cannot read a table that is gone: exit 3, naming it", {
   out <- cl_copy()
   cl_write_readings(out)
-  cfg <- list(sector_wall_budget_hours = cl_wall(out, 27))
+  cfg <- list(sector_wall_budget_hours = cl_wall(out, cl_n_starts()))
   expect_identical(cl_close(out, extra = "--check", cfg = cfg)$exit, 3L) # nothing was recorded yet
   cl_close(out, cfg = cfg)
   unlink(cl_paths(out)[["item1"]])
@@ -2007,7 +2011,7 @@ test_that("--check cannot read a table that is gone: exit 3, naming it", {
   expect_match(r$message, "sector_one_camera_item1.csv", fixed = TRUE)
   out2 <- cl_copy()
   cl_write_readings(out2)
-  cfg2 <- list(sector_wall_budget_hours = cl_wall(out2, 27))
+  cfg2 <- list(sector_wall_budget_hours = cl_wall(out2, cl_n_starts()))
   cl_close(out2, cfg = cfg2)
   unlink(sector_record_paths(rec_cam(), cl_plans(out2), CONFIG_SECTOR$sector_stage_keys, chunk = 2L))
   r2 <- cl_close(out2, extra = "--check", cfg = cfg2)
@@ -2031,7 +2035,7 @@ test_that("the size rule at the closing counts everything stored, over the whole
 test_that("a readings table that is there but unusable counts as absent: nothing is written (exit 3), and a later close with a good file succeeds", {
   out <- cl_copy()
   p <- cl_paths(out)[["readings"]]
-  cfg <- list(sector_wall_budget_hours = cl_wall(out, 27))
+  cfg <- list(sector_wall_budget_hours = cl_wall(out, cl_n_starts()))
   good <- rd_table()
   with_col <- function(f) {
     x <- good
@@ -2182,7 +2186,7 @@ test_that("the closing works after stage 1's tables as they are committed today:
   out <- cl_copy()
   file.copy(c(fill, fill_gate), cl_plans(out))
   cl_write_readings(out)
-  r <- cl_close(out, cfg = list(sector_wall_budget_hours = cl_wall(out, 27)))
+  r <- cl_close(out, cfg = list(sector_wall_budget_hours = cl_wall(out, cl_n_starts())))
   expect_identical(r$exit, 0L, info = paste(r$outcome, r$reason_class, r$message))
   gate <- cl_read(out, "gate")
   expect_identical(cl_judged(gate, "size"), "PASS")
