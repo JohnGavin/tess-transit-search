@@ -1,0 +1,6 @@
+2026-12-31T15:43:27.6575818Z        error: file 'nixpkgs' was not found in the Nix search path (add it using $NIX_PATH or -I)
+2026-12-31T15:43:27.6576259Z uses bash from your environment
+2026-12-31T15:43:30.6222729Z stage: one_camera  chunk: 1  label: one-camera-1 
+2026-12-31T15:43:30.6223211Z jobs:  80  ( 111  to  190 )
+2026-12-31T15:43:30.6223512Z guard: PASS 
+2026-12-31T15:43:30.7366312Z Post job cleanup.
