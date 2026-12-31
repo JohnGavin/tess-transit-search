@@ -327,52 +327,23 @@ sector_index_parse <- function(bytes) {
   tryCatch(as.data.frame(nanoparquet::read_parquet(f)), error = function(e) NULL)
 }
 
-# ONE reading: the seconds from the start of the index download to the star's rows in memory. The index (bytes) is parsed and the row of
-# `lookup_id` found; then ONE whole-file GET of the 10-minute file and the star's rows are kept. In reading 1 (`target` NULL) the file, the
-# star and the count come from the looked-up row. In reading 2 `target` is a real star (one row of the real index): the made-up index is
-# looked up but the file read and the count checked are the real star's. The sum of n_points must equal the count, else the read failed.
-# Returns list(seconds (NA unless state is "read"), state, n_points, n_expected, detail, rows).
-sector_index_read <- function(index_url, lookup_id, file_url_fn, get_fn, target = NULL, now_fn = sector_index_clock) {
-  out <- function(state, detail, n_points = NA_real_, n_expected = NA_real_, seconds = NA_real_, rows = NULL) {
-    list(seconds = seconds, state = state, n_points = n_points, n_expected = n_expected, detail = detail, rows = rows)
+# The hosted address of the REAL per-star file (by_star_10min) of the unit a row of the index names. Stage 1 has none; the index leaves
+# part_start empty for its stars, which sector_perstar_read() refuses.
+sector_index_part_url <- function(repo, root, sector) {
+  function(label, detector, shard) {
+    sector_hub_url(repo, paste0(sector_stage_prefix(root, sector, label), "/", sector_perstar_real_file_rel(detector, shard)))
   }
-  t0 <- now_fn()
-  got <- sector_index_fetch(get_fn, index_url, "not_built")
-  if (!is.na(got$state)) {
-    return(out(got$state, paste0("the index: ", got$detail)))
-  }
-  idx <- sector_index_parse(got$content)
-  if (is.null(idx) || !all(SECTOR_INDEX_COLUMNS %in% names(idx))) {
-    return(out("read_error", "the index file is not a readable index"))
-  }
-  row <- idx[idx$tic_id == lookup_id, , drop = FALSE]
-  if (nrow(row) != 1L) {
-    return(out("read_error", paste0("the index holds ", nrow(row), " rows for star ", lookup_id, ", not one")))
-  }
-  star <- if (is.null(target)) row else target[1L, , drop = FALSE]
-  expected <- as.numeric(star$n_rows)
-  fil <- sector_index_fetch(get_fn, file_url_fn(star$label, star$detector, star$shard), "read_error")
-  if (!is.na(fil$state)) {
-    return(out(fil$state, paste0("the 10-minute file: ", fil$detail), n_expected = expected))
-  }
-  cad <- sector_index_parse(fil$content)
-  if (is.null(cad) || !all(c("tic_id", "n_points") %in% names(cad))) {
-    return(out("read_error", "the 10-minute file is not a readable light-curve file", n_expected = expected))
-  }
-  rows <- cad[cad$tic_id == star$tic_id, , drop = FALSE]
-  t1 <- now_fn()
-  n_points <- sum(as.numeric(rows$n_points))
-  if (nrow(rows) == 0L || n_points != expected) {
-    return(out("read_error", paste0("the star's rows hold ", n_points, " points, the index says ", expected), n_points = n_points, n_expected = expected))
-  }
-  out("read", "read", n_points = n_points, n_expected = expected, seconds = as.numeric(t1 - t0), rows = rows)
 }
 
 # One reading from a spec (what the timing script starts in a child process): list(reading, round, repo, root, sector, index_path,
-# lookup_id, target, unit). Returns the fields of a row of the table of readings.
-sector_index_child_run <- function(spec, get_fn = sector_index_http_get, now_fn = sector_index_clock, utc_fn = function() format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")) {
-  file_url <- function(label, detector, shard) sector_hub_url(spec$repo, sector_index_cadence_path(spec$root, spec$sector, label, detector, shard))
-  r <- sector_index_read(sector_hub_url(spec$repo, spec$index_path), spec$lookup_id, file_url, get_fn, target = spec$target, now_fn = now_fn)
+# lookup_id, target, unit). The reading is sector_perstar_read(): the index is downloaded, the star's row found and ONE byte range of the
+# star's part of its unit's per-star file requested, never the unit's whole 10-minute file (plan 0054, fold of 2026-12-31). In reading 1
+# (`target` NULL) the file, the range and the count come from the looked-up row; in reading 2 `target` is a real star (one row of the
+# real index) and the index looked up is the made-up one. Returns the fields of a row of the table of readings.
+sector_index_child_run <- function(spec, get_fn = sector_index_http_get, range_fn = sector_perstar_http_range, now_fn = sector_index_clock,
+                                   utc_fn = function() format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")) {
+  r <- sector_perstar_read(sector_hub_url(spec$repo, spec$index_path), spec$lookup_id, sector_index_part_url(spec$repo, spec$root, spec$sector), get_fn,
+                           range_fn, now_fn, target = spec$target)
   star <- if (is.null(spec$target)) spec$lookup_id else spec$target$tic_id
   list(reading = spec$reading, round = spec$round, tic_id = star, unit = spec$unit, seconds = r$seconds, state = r$state, n_points = r$n_points,
        n_expected = r$n_expected, read_utc = utc_fn())
@@ -400,15 +371,22 @@ sector_index_child_parse <- function(lines) {
 
 # ---- the stars to time ----------------------------------------------------------------------------------------------------------------------
 
-# `n_picks` stars in `n_picks` different units, drawn by `seed` among the stars with usable rows (n_rows above 0) that are not in `exclude`.
+# `n_picks` stars in `n_picks` different units, drawn by `seed` among the stars with usable rows (n_rows above 0) that are not in `exclude`. With
+# `ranged` only stars whose row has a byte range (part_start, part_bytes above 0) can be drawn: the stars of stage 1 have none and are left out.
 # Returns the index rows plus `unit` (the job number of the star's unit), in draw order. Stops when too few units have a usable star, or
 # a row of the index names a unit that is not in the job list.
-sector_index_pick <- function(index, job_list, n_picks, seed, exclude = integer()) {
+sector_index_pick <- function(index, job_list, n_picks, seed, exclude = integer(), ranged = FALSE) {
   unit <- job_list$job[match(paste(index$detector, index$shard), paste(job_list$detector, job_list$shard))]
   if (anyNA(unit)) {
     sector_index_abort("a row of the index names a unit that is not in the job list.")
   }
   ok <- index$n_rows > 0 & !index$tic_id %in% exclude
+  if (ranged) {
+    if (!all(SECTOR_INDEX_RANGE_COLUMNS %in% names(index))) {
+      sector_index_abort("the index has no byte range (part_start, part_bytes): no unit has a per-star file, so no star can be timed.")
+    }
+    ok <- ok & !is.na(index$part_start) & !is.na(index$part_bytes) & index$part_bytes > 0 # a star with no range is never sampled
+  }
   have <- sort(unique(unit[ok]))
   if (length(have) < n_picks) {
     sector_index_abort("only ", length(have), " units have a star with usable rows, and ", n_picks, " are needed.")
@@ -428,8 +406,9 @@ sector_index_pick <- function(index, job_list, n_picks, seed, exclude = integer(
 
 # The rounds of one dispatch. `real` is list(state, data): the real index, downloaded once (not timed) in the parent, as state "read" with
 # the data frame, or the state it could not be read in. Reading 1 looks up `rounds` real stars; reading 2 (when `size_label` is not empty)
-# looks up `rounds` made-up ids in the made-up index and reads a real star not used in reading 1. All `2 * rounds` stars are in different
-# units. Each round is `spawn_fn(spec)`, a new R process in the script. Returns list(index, size_test): the lists of rounds. An index
+# looks up `rounds` made-up ids in the made-up index and reads a real star not used in reading 1. Both read the star's byte range of the
+# per-star file, so only stars with a range are drawn (sector_index_pick(ranged = TRUE)); the draw stops when the index has none or too few
+# units hold one. All `2 * rounds` stars are in different units. Each round is `spawn_fn(spec)`, a new R process in the script. Returns list(index, size_test): the lists of rounds. An index
 # that could not be read gives every round that state; a missing size label gives reading 2 `not_built`.
 sector_index_time_rounds <- function(real, job_list, rounds, seed, total_rows, size_label, repo, root, sector, index_label, spawn_fn) {
   blank <- function(reading, state) lapply(seq_len(rounds), function(k) {
@@ -440,7 +419,7 @@ sector_index_time_rounds <- function(real, job_list, rounds, seed, total_rows, s
     return(list(index = blank("index", real$state), size_test = blank("size_test", real$state)))
   }
   with_size <- is.character(size_label) && length(size_label) == 1L && !is.na(size_label) && nzchar(size_label)
-  picks <- sector_index_pick(real$data, job_list, if (with_size) 2L * rounds else rounds, seed)
+  picks <- sector_index_pick(real$data, job_list, if (with_size) 2L * rounds else rounds, seed, ranged = TRUE)
   run <- function(spec) {
     r <- spawn_fn(spec)
     if (!is.list(r) || !is.character(r$state)) {

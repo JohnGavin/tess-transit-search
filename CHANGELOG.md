@@ -9,12 +9,12 @@
 - `scripts/sector_shard.R` calls both in the unit phase of stages 2 and 3. A stage 1 unit, the fill, a dispatch without the layer and a unit with no usable star write none.
 - The star index (`sector_index_build()`) carries `part_start` and `part_bytes` when a unit's status file has them (empty for stage 1's stars), and stops when the parts of a unit do not lie end to end from byte 0, or when a star with rows has no range or a star with none has one. `sector_perstar_child_run()` takes `kind = "real"`: it reads the real `star_index.parquet` and the real per-star file of the unit, with the same rules as the small test (one range request, exactly `part_bytes` bytes, `n_points` equal to `n_rows`).
 - Tests: `tests/testthat/test-sector-star-part.R` (new); two tests (`test-sector-results.R`, `test-sector-jobs.R`) changed because the stored layers now include the per-star file.
+- The stage 2 speed reading now times the real path (plan 0054, new fold written before the code). `scripts/time_star_index.R` rounds look the star up in the real `star_index.parquet` and make ONE range request for its part of the unit's per-star file (`sector_perstar_read()`, which gained a `target` argument for the size-test reading); they no longer download a whole 10-minute file, the read that failed the rehearsal of 2026-12-29. Stars with no byte range (stage 1) are excluded from the draw by rule (`sector_index_pick(ranged = TRUE)`), and the run stops (exit 3) when the index has no range columns or fewer than ten units hold a star with one. The 2 s limit, 5 rounds and every-round-must-pass rule are unchanged. `sector_index_read()` (the whole-file reader) is removed with its tests: nothing else used it. Tests in `test-sector-index.R` and the whole-way test in `test-sector-record.R` now serve ranges; each was seen failing first.
 - `VERSION` 0.1.46 to 0.1.47 (patch, as for every earlier change to this project); `README.md` project-structure counts and version re-rendered to match `README.qmd`.
 
 ### Known Limitations
 - Nothing was uploaded or started: no workflow was dispatched, and nothing was timed on the Hub. Stage 2 is still not approved (it needs the written go-ahead of plan 0049).
 - The size (about 24 GB for stages 2 and 3, about 71 GB in all, limit 100 GB) is the plan's estimate. The bytes of the real files are recorded per unit by the recorder once stage 2 runs; they settle it.
-- The script that times the five rounds on the real index (`scripts/time_star_index.R`) does not yet use the real per-star file: the reader can (`kind = "real"`), the script's rounds are not wired to it. Until they are, the stage 2 check still times the whole-file read.
 
 ## 2026-12-30 (a small test of reading one star's part of a per-star file; refs GitHub #85)
 

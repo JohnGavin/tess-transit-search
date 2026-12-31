@@ -314,6 +314,8 @@ test_that("a part of the wrong length, a missing part, a count that differs, a s
   # a star that is not in the index
   expect_identical(sr_read(99999L, files)$state, "read_error")
   # a star whose row has no range (a star of stage 1, or one with no rows): never read from another file
+  gone <- w$status[["1"]]$part_bytes[2L]
+  w$status[["1"]]$part_start[3:4] <- w$status[["1"]]$part_start[3:4] - gone # the parts after it close the gap, as in a file
   w$status[["1"]]$part_start[2L] <- NA_real_
   w$status[["1"]]$part_bytes[2L] <- NA_real_
   w$status[["1"]]$rows_kept[2L] <- 0

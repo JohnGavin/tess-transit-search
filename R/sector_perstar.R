@@ -146,9 +146,11 @@ sector_perstar_local_range <- function(path, start, bytes) {
 # ONE reading: the seconds from the start of the index download to the star's rows in memory. The index is downloaded and parsed and the row of
 # `lookup_id` found; then ONE request (`range_fn(url, start, bytes)`) for the star's part of the file the row names; the bytes are opened as a
 # parquet file. The request must return exactly part_bytes bytes (a server that ignored the range would send the whole file: a failed read), and
-# the sum of n_points of the part must equal n_rows of the row. State as in sector_index_read(). Returns list(seconds (NA unless state is
-# "read"), state, n_points, n_expected, detail, rows).
-sector_perstar_read <- function(index_url, lookup_id, file_url_fn, get_fn, range_fn, now_fn = sector_index_clock) {
+# the sum of n_points of the part must equal n_rows of the row. With `target` (the size test, plan 0054 fold of 2026-12-31) the index looked up
+# is the made-up one, which has no range columns: the file, the range and the count are those of `target`, one row of the REAL index. A star
+# whose row has no usable range is a failed read and no other file is read. State as in sector_index_fetch(), plus "read". Returns
+# list(seconds (NA unless state is "read"), state, n_points, n_expected, detail, rows).
+sector_perstar_read <- function(index_url, lookup_id, file_url_fn, get_fn, range_fn, now_fn = sector_index_clock, target = NULL) {
   out <- function(state, detail, n_points = NA_real_, n_expected = NA_real_, seconds = NA_real_, rows = NULL) {
     list(seconds = seconds, state = state, n_points = n_points, n_expected = n_expected, detail = detail, rows = rows)
   }
@@ -158,16 +160,20 @@ sector_perstar_read <- function(index_url, lookup_id, file_url_fn, get_fn, range
     return(out(got$state, paste0("the index: ", got$detail)))
   }
   idx <- sector_index_parse(got$content)
-  if (is.null(idx) || !all(SECTOR_PERSTAR_COLUMNS %in% names(idx))) {
-    return(out("read_error", "the index file is not a readable index with part_start and part_bytes"))
+  if (is.null(idx) || !all((if (is.null(target)) SECTOR_PERSTAR_COLUMNS else SECTOR_INDEX_COLUMNS) %in% names(idx))) {
+    return(out("read_error", if (is.null(target)) "the index file is not a readable index with part_start and part_bytes" else "the index file is not a readable index"))
   }
   row <- idx[idx$tic_id == lookup_id, , drop = FALSE]
   if (nrow(row) != 1L) {
     return(out("read_error", paste0("the index holds ", nrow(row), " rows for star ", lookup_id, ", not one")))
   }
-  start <- as.numeric(row$part_start)
-  len <- as.numeric(row$part_bytes)
-  expected <- as.numeric(row$n_rows)
+  star <- if (is.null(target)) row else target[1L, , drop = FALSE]
+  if (!all(SECTOR_PERSTAR_COLUMNS %in% names(star))) {
+    return(out("read_error", "the index row has no usable range", n_expected = as.numeric(star$n_rows)))
+  }
+  start <- as.numeric(star$part_start)
+  len <- as.numeric(star$part_bytes)
+  expected <- as.numeric(star$n_rows)
   if (anyNA(c(start, len, expected)) || start < 0 || len <= 0) {
     return(out("read_error", "the index row has no usable range", n_expected = expected))
   }
@@ -178,7 +184,7 @@ sector_perstar_read <- function(index_url, lookup_id, file_url_fn, get_fn, range
     }
     a
   }
-  fil <- sector_index_fetch(ranged, file_url_fn(row$label, row$detector, row$shard), "read_error")
+  fil <- sector_index_fetch(ranged, file_url_fn(star$label, star$detector, star$shard), "read_error")
   if (!is.na(fil$state)) {
     return(out(fil$state, paste0("the part: ", fil$detail), n_expected = expected))
   }
