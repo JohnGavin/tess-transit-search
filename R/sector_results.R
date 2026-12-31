@@ -7,6 +7,12 @@
 
 SECTOR_FILL_STAGE <- "one_detector_results"
 SECTOR_RESULT_LAYERS <- c("status", "search")
+# The layers a stage may store that are not a layer of the production shard (SHARD_LAYERS): name -> extension. `by_star_10min` is the per-star
+# file of the 10-minute averages (plan 0054, last fold; owner's decision of 2026-12-30): each star's rows as its own small parquet file, laid end
+# to end, built from the unit's 10-minute file. It is not stage 1's `by_star`, which is made of the 2-minute rows.
+SECTOR_EXTRA_LAYERS <- c(by_star_10min = "bin")
+SECTOR_PERSTAR_LAYER <- "by_star_10min"
+SECTOR_PERSTAR_SOURCE_LAYER <- "cadences_10min" # the layer the per-star file is built from
 SECTOR_STATUS_COLUMNS <- c("tic_id", "shard", "status", "message", "rows_kept", "magnitude", "camera", "ccd", "source")
 SECTOR_RESULT_INFO_COUNTS <- c("n_assigned", "n_usable", "n_searched")
 SECTOR_RESULT_FAIL_COUNTS <- c("status_missing", "status_duplicate", "status_unexpected", "search_missing", "search_duplicate",
@@ -15,14 +21,15 @@ SECTOR_RESULT_COUNTS <- c(SECTOR_RESULT_INFO_COUNTS, SECTOR_RESULT_FAIL_COUNTS)
 
 # ---- what is stored ------------------------------------------------------------------------------------------------------------------
 
-# The layers of a unit that are uploaded: stage 1 all four of SHARD_LAYERS, stages 2 and 3 `stored`, the fill none (it uploads only the
+# The layers of a unit that are uploaded: stage 1 all four of SHARD_LAYERS (never SECTOR_EXTRA_LAYERS), stages 2 and 3 `stored`, the fill none (it uploads only the
 # status and search files, which every unit adds). Stops on a stage it does not know and on a stored layer that is not a layer.
 sector_upload_layers <- function(stage, stages, fill_stage, stored) {
   if (!is.character(stage) || length(stage) != 1L || !stage %in% c(stages, fill_stage)) {
     cli::cli_abort("The stage {.val {stage}} is not one of the stages {.val {c(stages, fill_stage)}}.")
   }
-  if (!all(stored %in% names(SHARD_LAYERS))) {
-    cli::cli_abort("The stored layer{?s} {.val {setdiff(stored, names(SHARD_LAYERS))}} {?is/are} not a layer of a shard.")
+  known <- c(names(SHARD_LAYERS), names(SECTOR_EXTRA_LAYERS))
+  if (!all(stored %in% known)) {
+    cli::cli_abort("The stored layer{?s} {.val {setdiff(stored, known)}} {?is/are} not a layer of a shard.")
   }
   if (identical(stage, fill_stage)) {
     return(character())

@@ -34,7 +34,9 @@
 #   compares the size and SHA-256 of every hosted file with the staged copy (a read back that does not match ends the job red). The input
 #   label is the label of the index folder (new, never a label a run used); index_scope is the stage key in scope (every unit of that
 #   stage and of the stages before it must have an accepted copy, else the build stops); size_test_label empty means the made-up index
-#   is not uploaded. The logic is R/sector_index.R, R/sector_index_upload.R and scripts/upload_star_index.R.
+#   is not uploaded, and likewise per_star_test_label (its own folder and label; the rounds are timed afterwards, on the owner's laptop, by
+#   scripts/time_per_star_read.R, not by this workflow). The logic is R/sector_index.R, R/sector_perstar.R, R/sector_index_upload.R and
+#   scripts/upload_star_index.R.
 # - THE GUARD: R/sector_jobs.R refuses (exit 3, before any request) the production and pilot datasets, a prefix that equals, contains
 #   or lies inside a folder the project already publishes, a used label, and in preflight a run folder already on the Hub or a Hub that
 #   cannot say. Nothing is ever deleted; a failed or superseded copy stays and is listed as an orphan.
@@ -100,6 +102,11 @@ on:
           - rest_of_sector
       size_test_label:
         description: "star_index only. Empty: the made-up index of the size test is not built or uploaded. A new label: it is built and uploaded once, in a folder of its own."
+        required: false
+        default: ""
+        type: string
+      per_star_test_label:
+        description: "star_index only. Empty: the small test of a per-star file (plans/0054, last fold) is not built or uploaded. A new label: a made-up index of full size with the part_start and part_bytes columns, and five made-up per-star files of about 10 MB, are built and uploaded once, in a folder of its own. It is timed afterwards, by hand, by scripts/time_per_star_read.R."
         required: false
         default: ""
         type: string
@@ -328,7 +335,8 @@ jobs:
           INPUT_LABEL: ${{ inputs.label }}
           INPUT_INDEX_SCOPE: ${{ inputs.index_scope }}
           INPUT_SIZE_TEST_LABEL: ${{ inputs.size_test_label }}
-        run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_star_index.R --phase=build --scope="$INPUT_INDEX_SCOPE" --label="$INPUT_LABEL" --size-test-label="$INPUT_SIZE_TEST_LABEL"'
+          INPUT_PER_STAR_TEST_LABEL: ${{ inputs.per_star_test_label }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_star_index.R --phase=build --scope="$INPUT_INDEX_SCOPE" --label="$INPUT_LABEL" --size-test-label="$INPUT_SIZE_TEST_LABEL" --per-star-test-label="$INPUT_PER_STAR_TEST_LABEL"'
 
       # Built before the token step, in a step without the token, so the upload step only runs `hf`.
       - name: Check the hf shell
@@ -341,7 +349,8 @@ jobs:
           INPUT_LABEL: ${{ inputs.label }}
           INPUT_INDEX_SCOPE: ${{ inputs.index_scope }}
           INPUT_SIZE_TEST_LABEL: ${{ inputs.size_test_label }}
-        run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_star_index.R --phase=upload --scope="$INPUT_INDEX_SCOPE" --label="$INPUT_LABEL" --size-test-label="$INPUT_SIZE_TEST_LABEL"'
+          INPUT_PER_STAR_TEST_LABEL: ${{ inputs.per_star_test_label }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_star_index.R --phase=upload --scope="$INPUT_INDEX_SCOPE" --label="$INPUT_LABEL" --size-test-label="$INPUT_SIZE_TEST_LABEL" --per-star-test-label="$INPUT_PER_STAR_TEST_LABEL"'
 
       # No token in this step: it reads every uploaded file back anonymously and compares its size and SHA-256 with the staged copy.
       - name: Read the hosted star index back
@@ -349,4 +358,5 @@ jobs:
           INPUT_LABEL: ${{ inputs.label }}
           INPUT_INDEX_SCOPE: ${{ inputs.index_scope }}
           INPUT_SIZE_TEST_LABEL: ${{ inputs.size_test_label }}
-        run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_star_index.R --phase=readback --scope="$INPUT_INDEX_SCOPE" --label="$INPUT_LABEL" --size-test-label="$INPUT_SIZE_TEST_LABEL"'
+          INPUT_PER_STAR_TEST_LABEL: ${{ inputs.per_star_test_label }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_star_index.R --phase=readback --scope="$INPUT_INDEX_SCOPE" --label="$INPUT_LABEL" --size-test-label="$INPUT_SIZE_TEST_LABEL" --per-star-test-label="$INPUT_PER_STAR_TEST_LABEL"'

@@ -60,8 +60,10 @@ up_dir <- function() {
   withr::defer(unlink(d, recursive = TRUE), envir = testthat::teardown_env())
   d
 }
-up_ctx <- function(dir = up_dir(), label = "index-a", size_label = "", scope = "one_detector", repo = up_repo) {
-  list(cfg = utils::modifyList(CONFIG_SECTOR, list(sector_hf_repo = repo)), sector = CONFIG_PILOT$sector, label = label, size_label = size_label,
+# the made-up per-star files of the small test are cut small here (two files of 4 stars, 5,000 bytes a star), so a build takes a moment
+up_ctx <- function(dir = up_dir(), label = "index-a", size_label = "", scope = "one_detector", repo = up_repo, per_star_label = "", per_star_files = 2L) {
+  list(cfg = utils::modifyList(CONFIG_SECTOR, list(sector_hf_repo = repo, sector_perstar_unit_bytes = 20000, sector_perstar_files = per_star_files)),
+       sector = CONFIG_PILOT$sector, label = label, size_label = size_label, per_star_label = per_star_label,
        scope = scope, stages = si_stages(), job_list = up_jobs(), selection = si_selection(), shard_size = 4, configs = s1_all_configs(),
        code_paths = character(), dir = dir, tries = 3L, wait_s = 7, seed = 7L, rounds = 5L)
 }
@@ -316,10 +318,10 @@ test_that("upload: a failed upload is exit 1, an upload that could not be tried 
 
 # ---- read back ----------------------------------------------------------------------------------------------------------------------------------
 # the hosted copy of a staged folder: the URL of each file under its prefix, with the staged bytes
-up_hosted_copy <- function(ctx, size = FALSE) {
+up_hosted_copy <- function(ctx, size = FALSE, per_star = FALSE) {
   out <- list()
-  for (kind in c("index", if (size) "size_test")) {
-    prefix <- sector_stage_prefix(ctx$cfg$sector_prefix_root, ctx$sector, if (kind == "index") ctx$label else ctx$size_label)
+  for (kind in c("index", if (size) "size_test", if (per_star) "per_star_test")) {
+    prefix <- sector_stage_prefix(ctx$cfg$sector_prefix_root, ctx$sector, switch(kind, index = ctx$label, size_test = ctx$size_label, per_star_test = ctx$per_star_label))
     man <- utils::read.csv(file.path(ctx$dir, kind, "MANIFEST.csv"), stringsAsFactors = FALSE)
     for (f in man$file) out[[sector_hub_url(up_repo, paste0(prefix, "/", f))]] <- readBin(file.path(ctx$dir, kind, f), "raw", file.size(file.path(ctx$dir, kind, f)))
   }
@@ -407,4 +409,105 @@ test_that("an unknown phase is a usage error (exit 2) and touches nothing", {
   expect_length(fk$rec$urls, 0L)
   expect_identical(up_run(c("build", "upload"), up_ctx(), up_fakes())$exit, 2L)
   expect_identical(SECTOR_INDEX_PHASES, c("build", "upload", "readback"))
+})
+
+# ---- the small test of a per-star file (plans/0054, last fold): a third optional folder ------------------------------------------------------------
+test_that("build with a per-star test label also stages the made-up index with its two columns and the made-up per-star files, in a folder of its own, with its own manifest", {
+  r <- up_run("build", up_ctx(per_star_label = "per-star-a"))
+  expect_identical(r$exit, 0L, info = r$out)
+  d <- file.path(r$ctx$dir, "per_star_test")
+  man <- utils::read.csv(file.path(d, "MANIFEST.csv"), stringsAsFactors = FALSE)
+  expect_true(all(c("file", "sha256") %in% names(man)))
+  expect_length(man$file, 3L) # the made-up index and two made-up files
+  expect_identical(man$file[1L], SECTOR_PERSTAR_INDEX_FILE)
+  expect_true(all(startsWith(man$file, "synthetic")))
+  expect_equal(unname(vapply(file.path(d, man$file), up_sha, character(1))), man$sha256)
+  idx <- as.data.frame(nanoparquet::read_parquet(file.path(d, SECTOR_PERSTAR_INDEX_FILE)))
+  expect_identical(names(idx), SECTOR_PERSTAR_COLUMNS)
+  expect_equal(nrow(idx), sum(si_selection()$n_stars))
+  expect_true(all(idx$tic_id < 0L) && all(idx$label == "per-star-a"))
+  expect_match(r$out, "PER-STAR TEST BUILT", fixed = TRUE)
+  expect_true(dir.exists(file.path(r$ctx$dir, "index")))
+  expect_false(dir.exists(file.path(r$ctx$dir, "size_test"))) # not asked for
+  expect_length(r$rec$uploads, 0L)
+  expect_true(any(grepl("per-star-a", r$rec$hub, fixed = TRUE))) # the new folder was asked for, like the others
+  # no label: no folder, and the build is as before
+  expect_false(dir.exists(file.path(up_run("build")$ctx$dir, "per_star_test")))
+})
+
+test_that("build refuses (exit 3, before any read) a per-star label equal to the index label or the size-test label, a used label, a folder already on the Hub; and stops, with the index staged and nothing uploaded, when there are too few full units", {
+  r <- up_run("build", up_ctx(per_star_label = "index-a"))
+  expect_identical(r$exit, 3L)
+  expect_match(r$out, "must differ", fixed = TRUE)
+  expect_length(r$rec$urls, 0L)
+  r2 <- up_run("build", up_ctx(size_label = "size-test-a", per_star_label = "size-test-a"))
+  expect_identical(r2$exit, 3L)
+  expect_match(r2$out, "must differ", fixed = TRUE)
+  r3 <- up_run("build", up_ctx(per_star_label = "one-detector-1"))
+  expect_identical(r3$exit, 3L)
+  expect_match(r3$out, "used already", fixed = TRUE)
+  expect_length(r3$rec$urls, 0L)
+  expect_identical(up_run("build", up_ctx(per_star_label = "Bad_Label"))$exit, 3L)
+  r4 <- up_run("build", up_ctx(per_star_label = "per-star-a"), up_fakes(hub_prefix = function(path) if (grepl("per-star-a", path, fixed = TRUE)) 200L else 404L))
+  expect_identical(r4$exit, 3L)
+  expect_match(r4$out, "already exists on the Hub", fixed = TRUE)
+  expect_length(r4$rec$urls, 0L)
+  r5 <- up_run("build", up_ctx(per_star_label = "per-star-a", per_star_files = 9L))
+  expect_identical(r5$exit, 3L)
+  expect_match(r5$out, "INDETERMINATE: the per-star test was not built", fixed = TRUE)
+  expect_match(r5$out, "only 4 units hold a full shard", fixed = TRUE)
+  expect_length(r5$rec$uploads, 0L)
+  # the staging folder is not reused: a second build in it is refused
+  expect_identical(up_run("build", up_ctx(dir = r5$ctx$dir, per_star_label = "per-star-b"))$exit, 3L)
+})
+
+test_that("upload sends the per-star folder last, to the new folder of its label, with the made-up index and files and the manifest, and not after an earlier upload failed", {
+  ctx <- up_ctx(size_label = "size-test-a", per_star_label = "per-star-a")
+  expect_identical(up_run("build", ctx)$exit, 0L)
+  fk <- up_fakes()
+  r <- up_run("upload", ctx, fk)
+  expect_identical(r$exit, 0L, info = r$out)
+  expect_length(fk$rec$uploads, 3L)
+  expect_identical(vapply(fk$rec$uploads, function(u) u$prefix, character(1)), c("sector/s0098/index-a", "sector/s0098/size-test-a", "sector/s0098/per-star-a"))
+  u3 <- fk$rec$uploads[[3L]]
+  expect_identical(u3$dir, file.path(ctx$dir, "per_star_test"))
+  expect_identical(u3$append, FALSE)
+  expect_equal(length(u3$files), 4L) # the manifest, the made-up index and two made-up files
+  expect_true(all(c("MANIFEST.csv", SECTOR_PERSTAR_INDEX_FILE) %in% u3$files))
+  expect_match(u3$message, "per-star", fixed = TRUE)
+  ctx2 <- up_ctx(per_star_label = "per-star-a")
+  up_run("build", ctx2)
+  fk2 <- up_fakes(upload_status = 1L)
+  expect_identical(up_run("upload", ctx2, fk2)$exit, 1L)
+  expect_length(fk2$rec$uploads, 1L) # the per-star folder is not sent after the index failed
+  # a made-up file changed after the build: nothing is uploaded
+  ctx3 <- up_ctx(per_star_label = "per-star-a")
+  up_run("build", ctx3)
+  bin <- list.files(file.path(ctx3$dir, "per_star_test"), pattern = "[.]bin$", recursive = TRUE, full.names = TRUE)[1L]
+  writeBin(as.raw(1:9), bin)
+  fk3 <- up_fakes()
+  r3 <- up_run("upload", ctx3, fk3)
+  expect_identical(r3$exit, 1L)
+  expect_match(r3$out, "a staged file changed after the build", fixed = TRUE)
+  expect_length(fk3$rec$uploads, 0L)
+})
+
+test_that("read back needs the per-star folder when a label is given and compares the made-up files too: a file that differs is exit 1, a folder not staged is exit 3", {
+  ctx <- up_ctx(per_star_label = "per-star-a")
+  up_run("build", ctx)
+  good <- up_hosted_copy(ctx, per_star = TRUE)
+  fk <- up_fakes(hosted = good)
+  r <- up_run("readback", ctx, fk)
+  expect_identical(r$exit, 0L, info = r$out)
+  expect_length(fk$rec$urls, 5L) # the index folder's two files, the made-up index and two made-up files
+  bins <- grep("[.]bin$", names(good), value = TRUE)
+  expect_length(bins, 2L)
+  bad <- good
+  bad[[bins[1L]]] <- bad[[bins[1L]]][-1L]
+  expect_identical(up_run("readback", ctx, up_fakes(hosted = bad))$exit, 1L)
+  bad2 <- good
+  bad2[[bins[2L]]][1L] <- as.raw(0xFF)
+  expect_identical(up_run("readback", ctx, up_fakes(hosted = bad2))$exit, 1L) # same size, other bytes: the SHA-256 differs
+  unlink(file.path(ctx$dir, "per_star_test"), recursive = TRUE)
+  expect_identical(up_run("readback", ctx, up_fakes(hosted = good))$exit, 3L)
 })

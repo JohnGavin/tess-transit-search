@@ -3,7 +3,8 @@
 # it reaches the Hub. Three phases, all through sector_index_run():
 #   build     no token. Reads each unit's hosted status file (anonymously), builds the index of the units in scope, checks it against the
 #             committed job tables, and stages it in <dir>/index with a MANIFEST.csv; with a size-test label it also stages the made-up
-#             index in <dir>/size_test. Nothing is uploaded.
+#             index in <dir>/size_test; with a per-star test label it also stages the made-up index with part_start and part_bytes and the
+#             made-up per-star files of the small test (R/sector_perstar.R) in <dir>/per_star_test. Nothing is uploaded.
 #   upload    the only phase that has a token (the `hf` program reads HF_TOKEN itself; nothing here reads, prints or passes it). Checks
 #             every staged file against its manifest, then uploads each staged folder once to its NEW folder of the sector dataset (never
 #             appending, never into a folder that exists).
@@ -19,6 +20,13 @@ SECTOR_INDEX_STAGE <- "star_index" # the sixth choice of the workflow's stage in
 SECTOR_INDEX_PHASES <- c("build", "upload", "readback")
 SECTOR_INDEX_COMMIT_MESSAGE <- "Add the star index of the sector (plan 0054)"
 SECTOR_INDEX_SIZE_MESSAGE <- "Add the made-up star index of the size test (plan 0054)"
+SECTOR_INDEX_PERSTAR_MESSAGE <- "Add the made-up per-star files of the small test (plan 0054)"
+
+# The label of the small test of a per-star file ("" for none; a context made before the test existed has none).
+sector_index_per_star_label <- function(ctx) {
+  x <- ctx$per_star_label
+  if (is.character(x) && length(x) == 1L && !is.na(x)) x else ""
+}
 
 # ---- the committed tables ---------------------------------------------------------------------------------------------------------------------
 
@@ -83,6 +91,9 @@ sector_index_staged <- function(ctx) {
   if (nzchar(ctx$size_label)) {
     kinds <- c(kinds, list(list(kind = "size_test", sub = "size_test", label = ctx$size_label, message = SECTOR_INDEX_SIZE_MESSAGE)))
   }
+  if (nzchar(sector_index_per_star_label(ctx))) {
+    kinds <- c(kinds, list(list(kind = "per_star", sub = "per_star_test", label = sector_index_per_star_label(ctx), message = SECTOR_INDEX_PERSTAR_MESSAGE)))
+  }
   out <- lapply(kinds, function(k) {
     dir <- file.path(ctx$dir, k$sub)
     man_path <- file.path(dir, "MANIFEST.csv")
@@ -130,14 +141,22 @@ sector_index_run <- function(phase, ctx, fns) {
     return(stop_with(3L, "INDETERMINATE: the committed job tables could not be read"))
   }
   with_size <- nzchar(ctx$size_label)
+  per_label <- sector_index_per_star_label(ctx)
+  with_per <- nzchar(per_label)
   if (with_size && identical(ctx$size_label, ctx$label)) {
     return(stop_with(3L, "REFUSE: the size-test label must differ from the index label\nnothing was read from the Hub or written"))
+  }
+  if (with_per && per_label %in% c(ctx$label, ctx$size_label)) {
+    return(stop_with(3L, "REFUSE: the per-star test label must differ from the index label and the size-test label\nnothing was read from the Hub or written"))
   }
   used <- unique(unlist(lapply(c(tabs$lc, tabs$fill), function(t) as.character(t$label))))
   mode <- if (identical(phase, "build")) "preflight" else "shard"
   guards <- list(sector_guard_check(ctx$cfg, ctx$sector, ctx$label, used, ctx$configs, ctx$code_paths, mode, fns$hub_fn))
   if (with_size) {
     guards <- c(guards, list(sector_guard_check(ctx$cfg, ctx$sector, ctx$size_label, c(used, ctx$label), ctx$configs, ctx$code_paths, mode, fns$hub_fn)))
+  }
+  if (with_per) {
+    guards <- c(guards, list(sector_guard_check(ctx$cfg, ctx$sector, per_label, c(used, ctx$label, ctx$size_label), ctx$configs, ctx$code_paths, mode, fns$hub_fn)))
   }
   states <- vapply(guards, function(g) g$state, character(1))
   if (any(states != "PASS")) {
@@ -150,7 +169,7 @@ sector_index_run <- function(phase, ctx, fns) {
   root <- ctx$cfg[["sector_prefix_root"]]
 
   if (identical(phase, "build")) {
-    if (file.exists(file.path(ctx$dir, "index", "MANIFEST.csv")) || file.exists(file.path(ctx$dir, "size_test", "MANIFEST.csv"))) {
+    if (any(file.exists(file.path(ctx$dir, c("index", "size_test", "per_star_test"), "MANIFEST.csv")))) {
       return(stop_with(3L, "REFUSE: the staging folder already holds an index; use a new folder"))
     }
     built <- tryCatch({
@@ -170,6 +189,19 @@ sector_index_run <- function(phase, ctx, fns) {
       syn <- sector_index_synthetic(ctx$selection, ctx$shard_size, built$index$n_rows, ctx$seed, ctx$size_label)
       sman <- sector_index_write_synthetic(syn, root, ctx$sector, ctx$size_label, file.path(ctx$dir, "size_test"))
       say("SIZE TEST BUILT: ", nrow(syn), " made-up rows, label ", ctx$size_label, ", ", sman$file, " (", sman$bytes, " bytes) staged in ", file.path(ctx$dir, "size_test"))
+    }
+    if (with_per) {
+      small <- tryCatch(sector_perstar_stage(ctx$selection, ctx$shard_size, ctx$seed, per_label, ctx$cfg$sector_perstar_unit_bytes, ctx$cfg$sector_perstar_points_per_bin,
+                                             ctx$cfg$sector_perstar_files, file.path(ctx$dir, "per_star_test")),
+                        error = function(e) {
+                          say("INDETERMINATE: the per-star test was not built: ", gsub("\\s+", " ", conditionMessage(e)))
+                          NULL
+                        })
+      if (is.null(small)) {
+        return(done(3L))
+      }
+      say("PER-STAR TEST BUILT: ", nrow(small$index), " made-up rows, ", nrow(small$man) - 1L, " made-up per-star files (", sum(small$man$bytes[-1L]), " bytes), label ", per_label,
+          ", staged in ", file.path(ctx$dir, "per_star_test"))
     }
     return(done(0L))
   }

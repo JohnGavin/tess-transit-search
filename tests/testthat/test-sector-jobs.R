@@ -538,7 +538,7 @@ test_that("the paths a dispatch would write follow the layers it stores: the ave
   expect_identical(names(q), layers)
   expect_match(q[["status"]], "cam1-ccd2/status/shard-00007.parquet$")
   expect_match(q[["search"]], "cam1-ccd2/search/shard-00007.parquet$")
-  expect_false(any(grepl("/cadences/|by_star", q)))
+  expect_false(any(grepl("/cadences/|/by_star/", q))) # the per-star file of the averages (by_star_10min) is stored since 2026-12-30
   cfg <- s1_cfg_with_repo()
   jobs <- sector_chunk_jobs(s1_jobs(max_jobs = CONFIG_SECTOR$sector_chunk_units), "rest_of_sector", 1L)
   wp <- sector_write_plan(cfg, 98L, "rest-of-sector-1", jobs, character(), s1_all_configs(), character(), layers = layers)

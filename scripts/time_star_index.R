@@ -5,8 +5,10 @@
 #   Rscript --vanilla scripts/time_star_index.R --stage=<stage key> --index-label=<label> [--size-test-label=<label>] [--out=<folder>]
 #   Rscript --vanilla scripts/time_star_index.R --check=<table>
 # The ten stars (five for each reading) are drawn by CONFIG_SECTOR$sector_index_seed, in ten different units, among the stars with usable
-# rows. Reading 1 downloads the real index, finds the star, downloads its 10-minute file and keeps the star's rows. Reading 2 downloads the
-# made-up index (uploaded once under --size-test-label), finds a made-up row, then downloads a real 10-minute file of a star that reading 1
+# rows AND a byte range in the index (part_start, part_bytes): the stars of stage 1 have no per-star file and are never drawn; the run stops
+# (exit 3) when the index has no range or fewer than ten units hold a star with one. Reading 1 downloads the real index, finds the star and
+# makes ONE range request for its part of the unit's per-star file (by_star_10min), never the whole 10-minute file. Reading 2 downloads the
+# made-up index (uploaded once under --size-test-label), finds a made-up row, then reads by range the part of a real star that reading 1
 # did not use. Without --size-test-label reading 2 is `not_built`. --out is the folder of the table (default plans/); a table that is
 # already there is never overwritten (exit 2). The output is the table and nothing else.
 # --check confirms that a table is complete and well formed (5 + 5 + 4 rows, valid states): exit 0 well formed, 1 not, 3 the file is not

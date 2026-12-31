@@ -1,0 +1,6 @@
+reading,round,tic_id,detector,shard,part_bytes,seconds,state,n_points,n_expected,index_label,mode,read_utc
+per_star,1,-359990,1-3,24,20605,1.786,read,6790,6790,per-star-test-1,hub,2026-12-30T20:33:12Z
+per_star,2,-491057,1-4,5,36355,1.408,read,12460,12460,per-star-test-1,hub,2026-12-30T20:33:14Z
+per_star,3,-597070,1-2,104,26155,1.618,read,9055,9055,per-star-test-1,hub,2026-12-30T20:33:16Z
+per_star,4,-252422,4-3,11,54722,1.439,read,19440,19440,per-star-test-1,hub,2026-12-30T20:33:19Z
+per_star,5,-293289,4-2,55,30265,1.461,read,10405,10405,per-star-test-1,hub,2026-12-30T20:33:21Z

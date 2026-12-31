@@ -224,110 +224,154 @@ test_that("the made-up index is written under a label of its own, with its own f
   expect_false(identical(ids, sector_index_synthetic_ids(sum(sel$n_stars), 5L, 8L)))
 })
 
-# ---- the reader ---------------------------------------------------------------------------------------------------------------------------------
-si_world_files <- function(drop = 0L) {
+# ---- the reader of one star ----------------------------------------------------------------------------------------------------------------------
+# ---- the reader: ONE range request for the star's part of the real per-star file (plan 0054, fold of 2026-12-31) ----------------------------------
+# A made-up world of two units whose stars have byte ranges: the parts of each unit lie end to end in its per-star file (`by_star_10min`).
+sr_world <- function() {
   s <- si_world_status()
+  parts <- list()
+  for (j in 1:2) {
+    st <- s[[as.character(j)]]
+    bytes <- lapply(seq_len(nrow(st)), function(i) si_cad_bytes(st[i, , drop = FALSE]))
+    len <- vapply(bytes, length, numeric(1))
+    st$part_start <- c(0, cumsum(len))[seq_len(nrow(st))]
+    st$part_bytes <- len
+    s[[as.character(j)]] <- st
+    parts[[j]] <- do.call(c, bytes)
+  }
+  list(status = s, parts = parts)
+}
+sr_index_url <- sector_hub_url("owner/name", "sector/s0098/index-a/star_index.parquet")
+sr_part_url <- function(shard) sector_hub_url("owner/name", sprintf("sector/s0098/one-detector-1/cam1-ccd1/by_star_10min/shard-%05d.bin", shard))
+sr_cadence_url <- function(shard) sector_hub_url("owner/name", sprintf("sector/s0098/one-detector-1/cam1-ccd1/cadences_10min/shard-%05d.parquet", shard))
+sr_files <- function(w = sr_world()) {
+  idx <- sector_index_build(si_accept()$units, si_status_fn(w$status))
   files <- list()
-  files[[si_url_index]] <- si_index_bytes(si_index())
-  files[[si_file_url("one-detector-1", "1-1", 1L)]] <- si_cad_bytes(s[["1"]], drop = drop)
-  files[[si_file_url("one-detector-1", "1-1", 2L)]] <- si_cad_bytes(s[["2"]])
+  files[[sr_index_url]] <- si_index_bytes(idx)
+  files[[sr_part_url(1L)]] <- w$parts[[1L]]
+  files[[sr_part_url(2L)]] <- w$parts[[2L]]
+  files[[sr_cadence_url(1L)]] <- si_cad_bytes(w$status[["1"]]) # the whole 10-minute file is there, and must never be asked for
+  files[[sr_cadence_url(2L)]] <- si_cad_bytes(w$status[["2"]])
   files
 }
+# a fake range request over the same files: answers 206 with exactly the bytes asked for, and logs every request
+sr_range <- function(files, log = NULL, status = 206L) {
+  function(url, start, bytes) {
+    if (!is.null(log)) log$ranges[[length(log$ranges) + 1L]] <- list(url = url, start = start, bytes = bytes)
+    hit <- files[[url]]
+    if (is.null(hit)) list(status = 404L, content = raw()) else list(status = status, content = hit[(start + 1):(start + bytes)])
+  }
+}
+sr_read <- function(lookup, files = sr_files(), get_fn = si_get(files), range_fn = sr_range(files), target = NULL, now_fn = si_clock(0.5)) {
+  sector_perstar_read(sr_index_url, lookup, function(label, detector, shard) {
+    sector_hub_url("owner/name", paste0(sector_stage_prefix("sector", 98L, label), "/", sector_perstar_real_file_rel(detector, shard)))
+  }, get_fn, range_fn, now_fn, target = target)
+}
 
-test_that("an index built from made-up status files, written and read back, gives the right star's rows through a fake GET", {
-  files <- si_world_files()
+test_that("a round downloads the index and ONE byte range of the star's per-star file, and never the unit's whole 10-minute file", {
+  w <- sr_world()
+  files <- sr_files(w)
   log <- new.env()
-  r <- sector_index_read(si_url_index, 1003L, si_file_url, si_get(files, log), now_fn = si_clock(0.5))
+  r <- sr_read(1003L, files, get_fn = si_get(files, log), range_fn = sr_range(files, log))
   expect_identical(r$state, "read")
   expect_equal(r$seconds, 0.5)
-  expect_equal(r$n_points, 103) # the star's rows kept (100 * unit + position), not its neighbours'
+  expect_equal(r$n_points, 103) # the star's own rows, not its neighbours'
   expect_equal(r$n_expected, 103)
-  expect_true(all(r$rows$tic_id == 1003L))
-  expect_equal(nrow(r$rows), 3L)
-  expect_equal(sum(r$rows$n_points), 103)
-  # the index first, then ONE whole-file read of the star's 10-minute file, named by the index row
-  expect_identical(log$urls, c(si_url_index, si_file_url("one-detector-1", "1-1", 1L)))
+  expect_identical(log$urls, sr_index_url) # the only whole download is the index
+  expect_length(log$ranges, 1L) # ONE request for the part
+  row <- w$status[["1"]][w$status[["1"]]$tic_id == 1003L, ]
+  expect_identical(log$ranges[[1L]]$url, sr_part_url(1L))
+  expect_equal(log$ranges[[1L]]$start, row$part_start)
+  expect_equal(log$ranges[[1L]]$bytes, row$part_bytes)
+  expect_false(sr_cadence_url(1L) %in% c(log$urls, vapply(log$ranges, function(x) x$url, character(1))))
   # a star of the other unit reads the other file
-  r2 <- sector_index_read(si_url_index, 2001L, si_file_url, si_get(files), now_fn = si_clock(0.25))
+  log2 <- new.env()
+  r2 <- sr_read(2001L, files, get_fn = si_get(files, log2), range_fn = sr_range(files, log2))
   expect_identical(r2$state, "read")
-  expect_equal(r2$n_points, 201)
-  expect_equal(r2$seconds, 0.25)
+  expect_identical(log2$ranges[[1L]]$url, sr_part_url(2L))
 })
 
-test_that("a reader that returns one row too few is a failed read (read_error), with no time", {
-  files <- si_world_files()
-  # the file holds one bin fewer of the first star: its points no longer add up to what the index says
-  s <- si_world_status()
-  files[[si_file_url("one-detector-1", "1-1", 1L)]] <- si_cad_bytes(s[["1"]], drop = 1L)
-  r <- sector_index_read(si_url_index, 1001L, si_file_url, si_get(files), now_fn = si_clock())
+test_that("a part of the wrong length, a missing part, a count that differs, a star with no range or not in the index are a failed read", {
+  w <- sr_world()
+  files <- sr_files(w)
+  # a server that ignores the range and sends the whole file: not the part_bytes asked for
+  whole <- function(url, start, bytes) list(status = 206L, content = files[[url]])
+  r <- sr_read(1001L, files, range_fn = whole)
   expect_identical(r$state, "read_error")
   expect_true(is.na(r$seconds))
-  expect_equal(r$n_expected, 101)
-  expect_lt(r$n_points, 101)
-  expect_match(r$detail, "101")
-  # a star that is not in the index, or twice in it, is a failed read too
-  r2 <- sector_index_read(si_url_index, 99999L, si_file_url, si_get(files), now_fn = si_clock())
+  expect_match(r$detail, "returned")
+  # the part is not there
+  expect_identical(sr_read(1001L, files, range_fn = function(url, start, bytes) list(status = 404L, content = raw()))$state, "read_error")
+  # the index says the star has one point more than its part holds: the count differs
+  w3 <- w
+  w3$status[["1"]]$rows_kept[1L] <- w3$status[["1"]]$rows_kept[1L] + 1
+  files3 <- sr_files(w3)
+  r3 <- sr_read(1001L, files3)
+  expect_identical(r3$state, "read_error")
+  expect_match(r3$detail, "points")
+  # bytes that are not a parquet file
+  expect_identical(sr_read(1001L, files, range_fn = function(url, start, bytes) list(status = 206L, content = raw(bytes)))$state, "read_error") # bytes that are not parquet
+  # a star that is not in the index
+  expect_identical(sr_read(99999L, files)$state, "read_error")
+  # a star whose row has no range (a star of stage 1, or one with no rows): never read from another file
+  gone <- w$status[["1"]]$part_bytes[2L]
+  w$status[["1"]]$part_start[3:4] <- w$status[["1"]]$part_start[3:4] - gone # the parts after it close the gap, as in a file
+  w$status[["1"]]$part_start[2L] <- NA_real_
+  w$status[["1"]]$part_bytes[2L] <- NA_real_
+  w$status[["1"]]$rows_kept[2L] <- 0
+  files2 <- sr_files(w)
+  log <- new.env()
+  r2 <- sr_read(1002L, files2, get_fn = si_get(files2, log), range_fn = sr_range(files2, log))
   expect_identical(r2$state, "read_error")
-  # a file that is not a parquet file, or lacks the columns
-  bad <- files
-  bad[[si_file_url("one-detector-1", "1-1", 1L)]] <- as.raw(1:20)
-  expect_identical(sector_index_read(si_url_index, 1001L, si_file_url, si_get(bad), now_fn = si_clock())$state, "read_error")
-  bad[[si_url_index]] <- as.raw(1:20)
-  expect_identical(sector_index_read(si_url_index, 1001L, si_file_url, si_get(bad), now_fn = si_clock())$state, "read_error")
-  # the index names a star whose file does not hold it
-  none <- files
-  none[[si_file_url("one-detector-1", "1-1", 1L)]] <- si_cad_bytes(si_world_status()[["2"]])
-  expect_identical(sector_index_read(si_url_index, 1001L, si_file_url, si_get(none), now_fn = si_clock())$state, "read_error")
+  expect_null(log$ranges)
+  expect_identical(log$urls, sr_index_url) # nothing else was downloaded, in particular not the 10-minute file
+  # an index with no range columns at all (the index of stage 1) is not readable by this reader
+  plain <- list()
+  plain[[sr_index_url]] <- si_index_bytes(si_index())
+  expect_identical(sr_read(1001L, plain)$state, "read_error")
 })
 
-test_that("a Hub that does not answer or answers 5xx is hub_unreachable, HTTP 429 is hub_429, and any other answer is read_error; the time is empty for each", {
-  files <- si_world_files()
-  answer <- function(code) function(url) list(status = code, content = raw())
-  one <- function(get) sector_index_read(si_url_index, 1001L, si_file_url, get, now_fn = si_clock())
-  expect_identical(one(function(url) stop("Could not resolve host"))$state, "hub_unreachable")
-  expect_identical(one(function(url) stop("Timeout was reached"))$state, "hub_unreachable")
-  for (code in c(500L, 502L, 503L, 504L)) expect_identical(one(answer(code))$state, "hub_unreachable", info = code)
-  expect_identical(one(function(url) list(status = NA_integer_, content = raw()))$state, "hub_unreachable") # no status at all
-  expect_identical(one(function(url) NULL)$state, "hub_unreachable")
-  expect_identical(one(answer(429L))$state, "hub_429")
-  for (code in c(401L, 403L, 410L)) expect_identical(one(answer(code))$state, "read_error", info = code)
-  # an index that is not there (404) was not built: the reading is not a failure of the read
-  expect_identical(one(answer(404L))$state, "not_built")
-  for (st in c("hub_unreachable", "hub_429", "read_error", "not_built")) expect_true(is.na(one(answer(switch(st, hub_unreachable = 503L, hub_429 = 429L, read_error = 403L, not_built = 404L)))$seconds))
-  # the same answers on the second download (the star's file): the index was read, the file was not
-  at_file <- function(code) function(url) if (identical(url, si_url_index)) list(status = 200L, content = files[[si_url_index]]) else list(status = code, content = raw())
-  expect_identical(one(at_file(429L))$state, "hub_429")
-  expect_identical(one(at_file(503L))$state, "hub_unreachable")
-  expect_identical(one(at_file(404L))$state, "read_error") # the index names a file that is not there: a fault of the data, not an index not built
-  expect_identical(one(at_file(403L))$state, "read_error")
-  expect_identical(one(function(url) if (identical(url, si_url_index)) list(status = 200L, content = files[[si_url_index]]) else stop("connection reset"))$state, "hub_unreachable")
-  expect_true(all(SECTOR_READING_STATES %in% c("read", "read_error", "not_built", "hub_unreachable", "hub_429")))
-  expect_length(SECTOR_READING_STATES, 5L)
+test_that("a Hub that does not answer, 429 and 5xx on the part are told apart; the time is empty for each", {
+  files <- sr_files()
+  at_part <- function(code) function(url, start, bytes) list(status = code, content = raw())
+  expect_identical(sr_read(1001L, files, range_fn = at_part(429L))$state, "hub_429")
+  expect_identical(sr_read(1001L, files, range_fn = at_part(503L))$state, "hub_unreachable")
+  expect_identical(sr_read(1001L, files, range_fn = function(url, start, bytes) stop("connection reset"))$state, "hub_unreachable")
+  expect_true(is.na(sr_read(1001L, files, range_fn = at_part(429L))$seconds))
+  expect_identical(sr_read(1001L, files, get_fn = function(url) list(status = 404L, content = raw()))$state, "not_built")
 })
 
-test_that("the size test: the index looked up is the made-up one, the file read is a real star's, and the count is checked against the real index", {
-  files <- si_world_files()
+test_that("the size test: the made-up index is looked up, the part read is a real star's by the range of its row in the real index", {
+  w <- sr_world()
+  files <- sr_files(w)
   syn <- sector_index_synthetic(si_selection(), 4, c(10, 20, 30), 7L, "size-test-a")
-  syn_url <- "https://hub.example/synthetic.parquet"
   d <- withr::local_tempdir()
   sector_index_write_synthetic(syn, CONFIG_SECTOR$sector_prefix_root, CONFIG_PILOT$sector, "size-test-a", d)
+  syn_url <- "https://hub.example/synthetic.parquet"
   files[[syn_url]] <- readBin(file.path(d, SECTOR_INDEX_SYNTHETIC_FILE), "raw", file.size(file.path(d, SECTOR_INDEX_SYNTHETIC_FILE)))
-  real <- si_index()
+  real <- sector_index_build(si_accept()$units, si_status_fn(w$status))
   target <- real[real$tic_id == 2001L, ]
   log <- new.env()
-  r <- sector_index_read(syn_url, syn$tic_id[3L], si_file_url, si_get(files, log), target = target, now_fn = si_clock(0.75))
+  r <- sector_perstar_read(syn_url, syn$tic_id[3L], function(label, detector, shard) {
+    sector_hub_url("owner/name", paste0(sector_stage_prefix("sector", 98L, label), "/", sector_perstar_real_file_rel(detector, shard)))
+  }, si_get(files, log), sr_range(files, log), si_clock(0.75), target = target)
   expect_identical(r$state, "read")
   expect_equal(r$seconds, 0.75)
   expect_equal(r$n_points, 201)
-  expect_equal(r$n_expected, 201)
-  expect_identical(log$urls, c(syn_url, si_file_url("one-detector-1", "1-1", 2L)))
-  # a made-up id that is not in the made-up index is a failed read; a count that differs from the real index is one too
-  expect_identical(sector_index_read(syn_url, 5L, si_file_url, si_get(files), target = target, now_fn = si_clock())$state, "read_error")
+  expect_identical(log$urls, syn_url) # the made-up index, then only a range
+  expect_length(log$ranges, 1L)
+  expect_identical(log$ranges[[1L]]$url, sr_part_url(2L))
+  expect_equal(log$ranges[[1L]]$start, target$part_start)
+  # a made-up id that is not in the made-up index, a target with no range and a count that differs are failed reads
+  fil <- function(label, detector, shard) sector_hub_url("owner/name", paste0(sector_stage_prefix("sector", 98L, label), "/", sector_perstar_real_file_rel(detector, shard)))
+  go <- function(id, tg) sector_perstar_read(syn_url, id, fil, si_get(files), sr_range(files), si_clock(), target = tg)$state
+  expect_identical(go(5L, target), "read_error")
+  none <- target
+  none$part_start <- NA_real_
+  expect_identical(go(syn$tic_id[3L], none), "read_error")
   wrong <- target
   wrong$n_rows <- 202
-  expect_identical(sector_index_read(syn_url, syn$tic_id[3L], si_file_url, si_get(files), target = wrong, now_fn = si_clock())$state, "read_error")
-  # the made-up index is not hosted yet: not built
-  expect_identical(sector_index_read("https://hub.example/none.parquet", syn$tic_id[3L], si_file_url, si_get(files), target = target, now_fn = si_clock())$state, "not_built")
+  expect_identical(go(syn$tic_id[3L], wrong), "read_error")
 })
 
 test_that("the default GET reports the status of the Hub's answer and does not turn an HTTP error into an error", {
@@ -407,6 +451,48 @@ test_that("a star with no usable rows is in the index with 0 rows and is never c
   stray <- idx
   stray$shard[1L] <- 99L
   expect_error(sector_index_pick(stray, jobs, 3L, 1L), "job list")
+})
+
+# ---- the draw for the speed reading takes only stars with a byte range (plan 0054, fold of 2026-12-31) -----------------------------------------------
+si_ranged_index <- function(no_range_units = integer()) {
+  idx <- si_big_index()
+  jobs <- si_big_jobs()
+  idx$shard <- jobs$shard[rep(seq_len(14L), each = 6L)]
+  idx$detector <- jobs$detector[rep(seq_len(14L), each = 6L)]
+  idx$part_start <- 1000 * seq_len(nrow(idx))
+  idx$part_bytes <- 500
+  idx[idx$tic_id %/% 100000L %in% no_range_units, c("part_start", "part_bytes")] <- NA_real_
+  idx
+}
+
+test_that("with ranged = TRUE a star with no byte range is never drawn, whatever the seed: the stars of stage 1 are left out by rule", {
+  idx <- si_ranged_index(no_range_units = 1:4) # units 1 to 4 have no per-star file (stage 1)
+  jobs <- si_big_jobs()
+  idx$part_start[idx$tic_id %% 100000L == 2L] <- NA_real_ # and one star of every other unit has none
+  idx$part_bytes[idx$tic_id %% 100000L == 2L] <- NA_real_
+  for (seed in 1:40) {
+    p <- sector_index_pick(idx, jobs, 10L, seed, ranged = TRUE)
+    expect_false(anyNA(p$part_start), info = seed)
+    expect_false(anyNA(p$part_bytes), info = seed)
+    expect_true(all(p$part_bytes > 0), info = seed)
+    expect_false(any(p$unit %in% 1:4), info = seed)
+    expect_false(anyDuplicated(p$unit) > 0L, info = seed)
+  }
+  # without the flag the draw is the old one (a star with no range may be drawn)
+  expect_true(any(vapply(1:40, function(seed) any(sector_index_pick(idx, jobs, 10L, seed)$unit %in% 1:4), logical(1))))
+})
+
+test_that("the draw stops loudly, and never samples a star with no range, when the index has no range columns or too few units have a star with one", {
+  jobs <- si_big_jobs()
+  plain <- si_ranged_index()
+  plain$part_start <- NULL
+  plain$part_bytes <- NULL
+  expect_error(sector_index_pick(plain, jobs, 10L, 54L, ranged = TRUE), "byte range")
+  few <- si_ranged_index(no_range_units = 1:5) # 9 units left, 10 are needed
+  expect_error(sector_index_pick(few, jobs, 10L, 54L, ranged = TRUE), "only 9 units")
+  empty <- si_ranged_index()
+  empty$part_bytes[empty$tic_id %/% 100000L == 7L] <- 0 # a part of 0 bytes is no range
+  expect_false(7L %in% sector_index_pick(empty, jobs, 10L, 54L, ranged = TRUE)$unit)
 })
 
 # ---- the listing of the sector's folder -----------------------------------------------------------------------------------------------------------
@@ -566,62 +652,6 @@ test_that("the states of a round keep the star and the count only when the Hub a
   expect_identical(sector_index_readings_check(tab, 5L)$outcome, "PASS")
 })
 
-# Real results, not hand-made lists: a child's reading through sector_index_child_run(), as the child prints it and the parent parses it.
-si_child_files <- function() {
-  s <- si_world_status()
-  files <- list()
-  files[[sector_hub_url("owner/name", "sector/s0098/index-a/star_index.parquet")]] <- si_index_bytes(si_index())
-  files[[sector_hub_url("owner/name", "sector/s0098/one-detector-1/cam1-ccd1/cadences_10min/shard-00001.parquet")]] <- si_cad_bytes(s[["1"]])
-  files[[sector_hub_url("owner/name", "sector/s0098/one-detector-1/cam1-ccd1/cadences_10min/shard-00002.parquet")]] <- si_cad_bytes(s[["2"]])
-  files
-}
-si_child_spec <- function(reading, round, lookup, unit) {
-  list(reading = reading, round = round, repo = "owner/name", root = "sector", sector = 98L, index_path = "sector/s0098/index-a/star_index.parquet",
-       lookup_id = lookup, target = NULL, unit = unit)
-}
-si_child_round <- function(reading, round, lookup, unit, get) {
-  res <- sector_index_child_run(si_child_spec(reading, round, lookup, unit), get, now_fn = si_clock(0.5), utc_fn = function() "2026-12-29T09:00:00Z")
-  sector_index_child_parse(sector_index_child_line(res)) # through the line the child prints
-}
-# Five rounds of each reading, all read except round 3 of reading 1, which met `get` instead of the good Hub; the star of that round is `lookup`.
-si_table_with_failed_round <- function(get, lookup = 1001L) {
-  good <- si_get(si_child_files())
-  ids <- c(1002L, 1003L, 1001L, 1004L, 2001L) # round 3 is star 1001, the first star of the first 10-minute file
-  units <- c(1L, 1L, 1L, 1L, 2L)
-  index <- lapply(1:5, function(k) si_child_round("index", k, if (k == 3L) lookup else ids[k], units[k], if (k == 3L) get else good))
-  size <- lapply(1:5, function(k) si_child_round("size_test", k, ids[k], units[k], good))
-  sector_index_readings_table("one_detector", "index-a", "size-test-a", index, size, si_checks())
-}
-
-test_that("a read_error round from a real reader result goes through the table and the check: a failed read is a row, never a table that is refused", {
-  files <- si_child_files()
-  file_url <- sector_hub_url("owner/name", "sector/s0098/one-detector-1/cam1-ccd1/cadences_10min/shard-00001.parquet")
-  on_file <- function(code) function(url) if (identical(url, file_url)) list(status = code, content = raw()) else si_get(files)(url)
-  cases <- list(
-    "404 on the 10-minute file" = list(get = on_file(404L)),
-    "403 on the 10-minute file" = list(get = on_file(403L)),
-    "an index that is not a parquet file" = list(get = function(url) if (grepl("star_index", url, fixed = TRUE)) list(status = 200L, content = as.raw(1:30)) else si_get(files)(url)),
-    "a star that is not in the index" = list(get = si_get(files), lookup = 99999L),
-    "a count that differs" = list(get = function(url) if (identical(url, file_url)) list(status = 200L, content = si_cad_bytes(si_world_status()[["1"]], drop = 1L)) else si_get(files)(url)))
-  for (nm in names(cases)) {
-    tab <- si_table_with_failed_round(cases[[nm]]$get, cases[[nm]]$lookup %||% 1001L)
-    row <- tab[tab$reading == "index" & tab$round == 3L, ]
-    expect_identical(row$state, "read_error", info = nm) # the Hub answered and the read failed
-    expect_true(is.na(row$seconds), info = nm)
-    chk <- sector_index_readings_check(tab, 5L)
-    expect_identical(chk$outcome, "PASS", info = paste(nm, paste(chk$reasons, collapse = "; ")))
-    # written and read back: the same table, and the closing reads the failed read as a FAIL of item 3's reading
-    d <- withr::local_tempdir()
-    p <- file.path(d, "readings.csv")
-    sector_index_readings_write(tab, p)
-    back <- sector_index_readings_read(p)
-    expect_identical(sector_index_readings_check(back, 5L)$outcome, "PASS", info = nm)
-    judged <- sector_judge_readings(back, "one_detector", utils::modifyList(CONFIG_PILOT, CONFIG_SECTOR))
-    expect_identical(judged$index$outcome, "FAIL", info = nm)
-    expect_identical(judged$index$reason_class, "index_read_error", info = nm)
-    expect_identical(judged$size_test$outcome, "PASS", info = nm)
-  }
-})
 
 test_that("the star, the unit and the counts are required of a read round only; a time is still refused on a round that was not read", {
   tab <- si_table_ok(index = list(si_result("index", 1L, "read_error"), si_result("index", 2L), si_result("index", 3L), si_result("index", 4L), si_result("index", 5L)))
@@ -680,11 +710,9 @@ test_that("the path of the table is named by the stage key, in plans/", {
 })
 
 # ---- the rounds of one dispatch -------------------------------------------------------------------------------------------------------------------
-si_time_setup <- function(real_state = "read", size = "size-test-a") {
-  idx <- si_big_index()
+si_time_setup <- function(real_state = "read", size = "size-test-a", no_range_units = integer()) {
+  idx <- si_ranged_index(no_range_units) # the real index of a stage 2 or 3 run: every star has a byte range, but those of the units in no_range_units
   jobs <- si_big_jobs()
-  idx$shard <- jobs$shard[rep(seq_len(14L), each = 6L)]
-  idx$detector <- jobs$detector[rep(seq_len(14L), each = 6L)]
   list(real = list(state = real_state, data = if (real_state == "read") idx else NULL), jobs = jobs, size = size)
 }
 si_spawn_ok <- function(rec) {
@@ -744,15 +772,93 @@ test_that("an index that is not there, or a Hub that cannot be reached, gives te
   expect_error(sector_index_time_rounds(si_time_setup()$real, s$jobs, 5L, 54L, 628730L, "size-test-a", "owner/name", "sector", 98L, "index-a", function(spec) NULL), "child")
 })
 
-test_that("a child run reads through the Hub address of the dataset and reports the star it read", {
-  files <- list()
-  s <- si_world_status()
-  idx <- si_index()
-  files[[sector_hub_url("owner/name", "sector/s0098/index-a/star_index.parquet")]] <- si_index_bytes(idx)
-  files[[sector_hub_url("owner/name", "sector/s0098/one-detector-1/cam1-ccd1/cadences_10min/shard-00001.parquet")]] <- si_cad_bytes(s[["1"]])
-  spec <- list(reading = "index", round = 3L, repo = "owner/name", root = "sector", sector = 98L, index_path = "sector/s0098/index-a/star_index.parquet",
-               lookup_id = 1002L, target = NULL, unit = 1L)
-  r <- sector_index_child_run(spec, si_get(files), now_fn = si_clock(0.5), utc_fn = function() "2026-12-29T09:00:00Z")
+test_that("the rounds draw ten stars with a byte range in ten different units; reading 2 carries the range of the real star it reads", {
+  s <- si_time_setup(no_range_units = 1:4)
+  rec <- new.env()
+  rec$specs <- list()
+  out <- sector_index_time_rounds(s$real, s$jobs, 5L, 54L, 628730L, s$size, "owner/name", "sector", 98L, "index-a", si_spawn_ok(rec))
+  expect_length(rec$specs, 10L)
+  units <- vapply(rec$specs, function(x) x$unit, integer(1))
+  expect_false(any(units %in% 1:4)) # no star of a unit without a per-star file
+  expect_false(anyDuplicated(units) > 0L)
+  tg <- rec$specs[6:10]
+  expect_true(all(vapply(tg, function(x) !is.na(x$target$part_start) && x$target$part_bytes > 0, logical(1))))
+  expect_true(all(vapply(rec$specs[1:5], function(x) !is.na(s$real$data$part_start[match(x$lookup_id, s$real$data$tic_id)]), logical(1))))
+  expect_length(out$index, 5L)
+})
+
+test_that("an index with no ranges, or too few units with a range, stops the rounds: no child is started and no star without a range is timed", {
+  never <- function(spec) stop("no child is started")
+  s <- si_time_setup(no_range_units = 1:5) # 9 units with a range are not enough for 10 stars
+  expect_error(sector_index_time_rounds(s$real, s$jobs, 5L, 54L, 628730L, s$size, "owner/name", "sector", 98L, "index-a", never), "only 9 units")
+  p <- si_time_setup()
+  p$real$data$part_start <- NULL
+  p$real$data$part_bytes <- NULL
+  expect_error(sector_index_time_rounds(p$real, p$jobs, 5L, 54L, 628730L, p$size, "owner/name", "sector", 98L, "index-a", never), "byte range")
+  # without a size-test label only five stars are drawn: 5 units with a range are enough
+  s5 <- si_time_setup(size = "", no_range_units = 1:9)
+  rec <- new.env()
+  rec$specs <- list()
+  sector_index_time_rounds(s5$real, s5$jobs, 5L, 54L, 628730L, "", "owner/name", "sector", 98L, "index-a", si_spawn_ok(rec))
+  expect_length(rec$specs, 5L)
+})
+
+# Real results, not hand-made lists: a child's reading through sector_index_child_run(), as the child prints it and the parent parses it.
+si_child_spec <- function(reading, round, lookup, unit) {
+  list(reading = reading, round = round, repo = "owner/name", root = "sector", sector = 98L, index_path = "sector/s0098/index-a/star_index.parquet",
+       lookup_id = lookup, target = NULL, unit = unit)
+}
+si_child_round <- function(reading, round, lookup, unit, files, range_fn = sr_range(files)) {
+  res <- sector_index_child_run(si_child_spec(reading, round, lookup, unit), si_get(files), range_fn, now_fn = si_clock(0.5), utc_fn = function() "2026-12-29T09:00:00Z")
+  sector_index_child_parse(sector_index_child_line(res)) # through the line the child prints
+}
+# Five rounds of each reading, all read except round 3 of reading 1, which met `files3`/`range3` instead of the good Hub; the star of that round is `lookup`.
+si_table_with_failed_round <- function(files3, range3, lookup = 1001L) {
+  good <- sr_files()
+  ids <- c(1002L, 1003L, 1001L, 1004L, 2001L) # round 3 is star 1001, the first star of the first unit
+  units <- c(1L, 1L, 1L, 1L, 2L)
+  index <- lapply(1:5, function(k) if (k == 3L) si_child_round("index", k, lookup, units[k], files3, range3) else si_child_round("index", k, ids[k], units[k], good))
+  size <- lapply(1:5, function(k) si_child_round("size_test", k, ids[k], units[k], good))
+  sector_index_readings_table("one_detector", "index-a", "size-test-a", index, size, si_checks())
+}
+
+test_that("a read_error round from a real reader result goes through the table and the check: a failed read is a row, never a table that is refused", {
+  files <- sr_files()
+  on_part <- function(code) sr_range(files, status = code)
+  junk <- files
+  junk[[sr_index_url]] <- as.raw(1:30)
+  whole <- function(url, start, bytes) list(status = 206L, content = files[[url]])
+  cases <- list(
+    "404 on the part" = list(files = files, range = function(url, start, bytes) list(status = 404L, content = raw())),
+    "403 on the part" = list(files = files, range = function(url, start, bytes) list(status = 403L, content = raw())),
+    "an index that is not a parquet file" = list(files = junk, range = sr_range(junk)),
+    "a star that is not in the index" = list(files = files, range = sr_range(files), lookup = 99999L),
+    "a server that sends the whole file" = list(files = files, range = whole))
+  for (nm in names(cases)) {
+    tab <- si_table_with_failed_round(cases[[nm]]$files, cases[[nm]]$range, cases[[nm]]$lookup %||% 1001L)
+    row <- tab[tab$reading == "index" & tab$round == 3L, ]
+    expect_identical(row$state, "read_error", info = nm) # the Hub answered and the read failed
+    expect_true(is.na(row$seconds), info = nm)
+    chk <- sector_index_readings_check(tab, 5L)
+    expect_identical(chk$outcome, "PASS", info = paste(nm, paste(chk$reasons, collapse = "; ")))
+    # written and read back: the same table, and the closing reads the failed read as a FAIL of item 3's reading
+    d <- withr::local_tempdir()
+    p <- file.path(d, "readings.csv")
+    sector_index_readings_write(tab, p)
+    back <- sector_index_readings_read(p)
+    expect_identical(sector_index_readings_check(back, 5L)$outcome, "PASS", info = nm)
+    judged <- sector_judge_readings(back, "one_detector", utils::modifyList(CONFIG_PILOT, CONFIG_SECTOR))
+    expect_identical(judged$index$outcome, "FAIL", info = nm)
+    expect_identical(judged$index$reason_class, "index_read_error", info = nm)
+    expect_identical(judged$size_test$outcome, "PASS", info = nm)
+  }
+})
+
+test_that("a child run reads through the Hub address of the dataset, by ONE byte range, and reports the star it read", {
+  files <- sr_files()
+  log <- new.env()
+  spec <- si_child_spec("index", 3L, 1002L, 1L)
+  r <- sector_index_child_run(spec, si_get(files, log), sr_range(files, log), now_fn = si_clock(0.5), utc_fn = function() "2026-12-29T09:00:00Z")
   expect_identical(r$state, "read")
   expect_identical(r$reading, "index")
   expect_identical(r$round, 3L)
@@ -761,6 +867,9 @@ test_that("a child run reads through the Hub address of the dataset and reports 
   expect_equal(r$n_points, 102)
   expect_equal(r$seconds, 0.5)
   expect_identical(r$read_utc, "2026-12-29T09:00:00Z")
+  expect_identical(log$urls, sr_index_url)
+  expect_length(log$ranges, 1L)
+  expect_identical(log$ranges[[1L]]$url, sr_part_url(1L))
   # a line of the child's output round-trips, missing numbers included
   line <- sector_index_child_line(list(reading = "size_test", round = 2L, tic_id = NA_real_, unit = NA_integer_, seconds = NA_real_, state = "hub_429",
                                        n_points = NA_real_, n_expected = NA_real_, read_utc = "2026-12-29T09:00:00Z"))
@@ -771,6 +880,7 @@ test_that("a child run reads through the Hub address of the dataset and reports 
   expect_null(sector_index_child_parse(c("noise", "no result line")))
   expect_null(sector_index_child_parse(character()))
 })
+
 
 test_that("a parent that could not read the index gives ten rounds of that state, and the table of them passes its check and is recorded", {
   for (st in c("read_error", "not_built", "hub_429", "hub_unreachable")) {
