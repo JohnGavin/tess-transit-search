@@ -1,0 +1,69 @@
+# Plan 0055: a census of neighbouring stars for the control and every above-cutoff star (GitHub #115)
+
+- **What:** for the positive control and the 14 stars above the cutoff, list the stars within three TESS pixels that are bright enough to cause the dip, and give each star a verdict. The fit-quality checks (RUWE, non-single-star flag, contamination) of [`R/followup.R`](../R/followup.R), which so far look at one star only (`followup_tic_id`), become one function applied to the whole list.
+- **Why:** a TESS pixel is 21 arcseconds wide, so a fainter star next door can hide a deep eclipse inside one pixel and look like a dip on the target. Blends are the main impostor for shallow dips.
+- **Status:** the code and tests are written; **no request has been made** and none is made by this change. The request plan below is the one to approve.
+- **You decide:** whether to approve the request plan (17 requests for 15 stars, each made once). Running them is a separate step after the merge.
+- **Outcome words, per star:** PASS, FLAG or INDETERMINATE, each with a reason. A request that failed is never read as "no neighbours".
+
+Written before any code for it exists. Rules are not edited after a run; results go in a separate section.
+
+## The stars (derived by code, never typed)
+
+- The positive control: the `tic_id` of `controls/article_claims.csv`.
+- Every star with `above_vetted` TRUE in `plans/min_events_above.csv`.
+- Depth of each star: the smallest depth in `plans/edge_trim_above_new.csv`, `plans/inspect_six_checks.csv` and `plans/control_signals.csv` (the control). The smallest depth is the widest test: a shallower dip is reachable from a fainter neighbour.
+
+## The rules
+
+1. **Cone radius:** three pixels of the pixel scale, both settings in `CONFIG_NEIGHBOURS` (config.R); the radius is derived from them, with the source of each in the comment beside it.
+2. **Magnitude limit:** a neighbour whose light is the fraction `f` of the target's can produce a dip of depth `d` at most when `f >= d` (its own light fully blocked). In magnitudes that is `delta_m <= -2.5 * log10(d)`, with `delta_m` = neighbour G minus target G. This is the `mag_limit` of each star. A neighbour brighter than the limit **can cause** the dip; one fainter cannot.
+3. **Bands:** the Gaia G band is used for both stars. It differs from the TESS band by a colour term that is not applied, so a neighbour just past the limit is not certainly excluded. This is recorded as a limit of the census, not corrected.
+4. **Per star, in this order:**
+   - FLAG when any neighbour can cause the dip, or the RUWE check fires (RUWE above `FOLLOWUP$ruwe_max`), or Gaia marks the target an eclipsing binary (`non_single_star` bit `FOLLOWUP$eb_bit`). The reason names each check that fired.
+   - INDETERMINATE when nothing fired but something could not be decided: a request failed, the target was not found in its own cone, the depth or the target's G magnitude is missing, a neighbour has no G magnitude (it cannot be excluded), or RUWE or the flag is empty. The reason says which.
+   - PASS when every check was decided and none fired.
+   - Contamination (`contratio` of the TIC row) is recorded with the dilution it implies, as in the follow-up stage. It has no cutoff in this project, so it does not change the verdict.
+5. **One shared function** (`fit_quality_checks()`, R/followup.R) gives `ruwe_high`, `nss_eclipsing`, `dilution_applied` and `dilution_scale` for a vector of stars. The follow-up row of TIC 713222452 calls it and its recorded outcome must not change (regression test against the committed `plans/tic_713222452_result.csv`).
+
+## Request plan (at most 17 requests, each made once, by code, never by hand)
+
+None is made by this change. With approval, `scripts/neighbour_census.R --go` makes them. For the 15 stars the budget is `2 + 15`.
+
+1. **The TIC rows** of all 15 stars: one POST to the MAST API (`tic_api_url`), the ids in one filter. Columns: id, version, Gaia DR2 id, position, TESS magnitude, contamination ratio. Purpose: the DR2 id and the position to centre each cone on.
+2. **DR2 to DR3 ids:** one ADQL query to the Gaia archive (`gaia_tap_url`) on `gaiadr3.dr2_neighbourhood` with every DR2 id in one `IN` list. The closest match is the target's DR3 id, as `fetch_gaia_ids()` does for one star.
+3. **One cone per star** (15): one ADQL query on `gaiadr3.gaia_source` with `CONTAINS(POINT, CIRCLE)` at the TIC position and the cone radius. Columns: source id, position, G magnitude, RUWE, `non_single_star`.
+
+Rules for all of them:
+
+- The generic User-Agent of the existing client, no account, no key, no cookies, no personal details.
+- One request at a time, at least `request_gap_s` apart, each made once. A server refusal (HTTP 429 or 5xx) or a lost connection is retried by the existing client (`followup_tries` tries, `followup_retry_wait_s` apart); those repeats are the same request and are logged.
+- Replies are cached under gitignored `data/neighbours/`. A re-run reads the cache and makes no request.
+- The budget is checked in code: a run that would make a request beyond it stops with an error.
+- Every reply is untrusted data and is read only by committed parsers (`R/neighbours.R`), tested on made-up replies. Nothing is read by eye.
+- Every request is one row of `plans/neighbour_census_queries.csv` (purpose, address, HTTP status, status, rows), written by the script.
+- A failed request gives status `request_failed`, a reply that is not the expected table `bad_reply`, a table with no rows `not_found`. The three are told apart.
+
+## Outputs of the run (written by `scripts/neighbour_census.R --go`)
+
+- `plans/neighbour_census_neighbours.csv`: one row per neighbour in a cone (star, source id, separation, G magnitude, `delta_m`, can cause the dip).
+- `plans/neighbour_census_verdicts.csv`: one row per star (depth, `mag_limit`, counts, the fit-quality results, verdict, reason).
+- `plans/neighbour_census_queries.csv`: every request.
+
+## Tests (seen failing before the code)
+
+- the magnitude limit (a known depth gives a known limit; the sign and the scale are pinned);
+- neighbour selection from a small made-up cone table: the target is excluded, a star beyond the radius is not a neighbour, separations are right;
+- the verdict per star: an injected bright neighbour gives FLAG and the same cone without it PASS; a neighbour too faint does not flag; a neighbour with no magnitude, a failed request and a missing target give INDETERMINATE;
+- the shared fit-quality function equals the code it replaced on a grid, and gives the recorded outcome for TIC 713222452;
+- the request code, given a made-up fetch function, makes exactly the planned calls, none to the real network, refuses a request beyond the budget and reads the cache on a second run.
+
+## Not in this plan
+
+- Running the requests and recording the census: left for #115.
+- A colour correction between the G and TESS bands, a cutoff for contamination, proper-motion correction of the cone centre (the TIC position is for the year 2000, the Gaia position for 2016, so a neighbour just inside the edge of the cone may be missed for a star with large proper motion; the edge is rarely the deciding case).
+- Any other star, and any other catalogue.
+
+## Dated notes
+
+(none yet; a note is appended here before any request is made, with the approval quoted)
