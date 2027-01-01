@@ -12,7 +12,8 @@ INSPECT_THRESHOLD_NAMES <- c(
   "edge_window_d", "gap_window_d", "gap_min_d", "binom_alpha", "min_near",
   "period_tol", "share_min", "share_min_events", "same_camera_min",
   "null_excess_min", "flipped_snr_frac", "odd_even_sigma", "secondary_sigma",
-  "secondary_frac", "secondary_min_bins", "shape_min_duration_d", "v_ratio",
+  "secondary_frac", "secondary_min_bins", "secondary_scan_sigma",
+  "secondary_scan_step", "secondary_scan_exclude", "shape_min_duration_d", "v_ratio",
   "u_ratio", "rjup_max", "chisq_alpha", "top_share_max", "duration_factor",
   "min_events_planet"
 )

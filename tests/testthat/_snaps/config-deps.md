@@ -158,7 +158,8 @@
       [305] "metrics_db"                         "metrics_csv"                       
       [307] "metrics_seconds"                    "disk_min_free_gib"                 
       [309] "disk_hard_floor_gib"                "disk_poll_seconds"                 
-      [311] "disk_per_star_parents"             
+      [311] "disk_per_star_parents"              "inspect_secondary_scan_sigma"      
+      [313] "inspect_secondary_scan_step"        "inspect_secondary_scan_exclude"    
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -210,18 +211,19 @@
       [1] "min_events"        "variable_flag"     "variable_flag_tol"
       
       $inspect
-       [1] "inspect_edge_window_d"        "inspect_gap_window_d"        
-       [3] "inspect_gap_min_d"            "inspect_binom_alpha"         
-       [5] "inspect_min_near"             "inspect_period_tol"          
-       [7] "inspect_share_min"            "inspect_share_min_events"    
-       [9] "inspect_same_camera_min"      "inspect_null_excess_min"     
-      [11] "inspect_flipped_snr_frac"     "inspect_odd_even_sigma"      
-      [13] "inspect_secondary_sigma"      "inspect_secondary_frac"      
-      [15] "inspect_secondary_min_bins"   "inspect_shape_min_duration_d"
-      [17] "inspect_v_ratio"              "inspect_u_ratio"             
-      [19] "inspect_rjup_max"             "inspect_chisq_alpha"         
-      [21] "inspect_top_share_max"        "inspect_duration_factor"     
-      [23] "inspect_min_events_planet"   
+       [1] "inspect_edge_window_d"          "inspect_gap_window_d"          
+       [3] "inspect_gap_min_d"              "inspect_binom_alpha"           
+       [5] "inspect_min_near"               "inspect_period_tol"            
+       [7] "inspect_share_min"              "inspect_share_min_events"      
+       [9] "inspect_same_camera_min"        "inspect_null_excess_min"       
+      [11] "inspect_flipped_snr_frac"       "inspect_odd_even_sigma"        
+      [13] "inspect_secondary_sigma"        "inspect_secondary_frac"        
+      [15] "inspect_secondary_min_bins"     "inspect_secondary_scan_sigma"  
+      [17] "inspect_secondary_scan_step"    "inspect_secondary_scan_exclude"
+      [19] "inspect_shape_min_duration_d"   "inspect_v_ratio"               
+      [21] "inspect_u_ratio"                "inspect_rjup_max"              
+      [23] "inspect_chisq_alpha"            "inspect_top_share_max"         
+      [25] "inspect_duration_factor"        "inspect_min_events_planet"     
       
       $timing
        [1] "timing_window_d"          "timing_step_d"           

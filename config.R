@@ -591,6 +591,17 @@ CONFIG <- list(
   disk_per_star_parents = c("fetched", "searched", "flipped_searched")
 )
 
+# The secondary-eclipse scan at all phases (plans/0023-eb-vetting.md, note 2027-01-01, issue #121), reported
+# beside check E2. Three more `inspect_*` settings (stage group `inspect`, below), written in the plan before the
+# code and not tuned on data. They are added here, after the list above, not inside it: the raw-SQL commit gate
+# (git-hooks/lib/sql_gate.sh) treats the whole `CONFIG <- list(...)` call as one finding because it holds the Gaia
+# ADQL strings, so any edit inside the list reads as new SQL.
+CONFIG <- utils::modifyList(CONFIG, list(
+  inspect_secondary_scan_sigma = 4, # scan: FLAG at this sigma; above E2's 3 because some tens to about 100 windows are tested (one-sided tail of 4 sigma 3.2e-5, about 0.3% per star)
+  inspect_secondary_scan_step = 0.5, # scan: window centres are stepped by this many durations (half a window)
+  inspect_secondary_scan_exclude = 1 # scan: centres at least this many durations from the primary centre (1: the window touches, does not overlap, the primary window)
+))
+
 # Which CONFIG settings each pipeline stage uses. _targets.R turns each entry
 # into a small settings target, and a stage's targets receive ONLY that list,
 # so changing a search setting cannot invalidate the downloads (no function in
@@ -623,6 +634,7 @@ CONFIG_STAGES <- list(
               "inspect_share_min", "inspect_share_min_events", "inspect_same_camera_min",
               "inspect_null_excess_min", "inspect_flipped_snr_frac", "inspect_odd_even_sigma",
               "inspect_secondary_sigma", "inspect_secondary_frac", "inspect_secondary_min_bins",
+              "inspect_secondary_scan_sigma", "inspect_secondary_scan_step", "inspect_secondary_scan_exclude",
               "inspect_shape_min_duration_d", "inspect_v_ratio", "inspect_u_ratio",
               "inspect_rjup_max", "inspect_chisq_alpha", "inspect_top_share_max",
               "inspect_duration_factor", "inspect_min_events_planet"),

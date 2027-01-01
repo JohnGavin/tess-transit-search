@@ -100,8 +100,8 @@
 <article class="term faq-item" id="models-setting-snr">
 <h2><span class="term-name">What is S, the SNR a hit must reach?</span></h2>
 <div class="body">
-<p>S is the <a class="gl" href="glossary.html#term-snr">SNR</a> that the model asks a moving object to be able to reach. The value that decides is 52.0, read from the main search's committed threshold table; the configuration line that names that table is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1224" rel="noopener"><code>config.R</code>, line 1224</a>.</p>
-<p>Other values of S exist and the limit does not use them: 95.4 from the table of the CCD search (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1225" rel="noopener"><code>config.R</code>, line 1225</a>) and 500, the value of an earlier issue (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1345" rel="noopener"><code>config.R</code>, line 1345</a>). A larger S makes the limit brighter, so fewer objects can explain an event. The function that applies it is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a>.</p>
+<p>S is the <a class="gl" href="glossary.html#term-snr">SNR</a> that the model asks a moving object to be able to reach. The value that decides is 52.0, read from the main search's committed threshold table; the configuration line that names that table is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1236" rel="noopener"><code>config.R</code>, line 1236</a>.</p>
+<p>Other values of S exist and the limit does not use them: 95.4 from the table of the CCD search (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1237" rel="noopener"><code>config.R</code>, line 1237</a>) and 500, the value of an earlier issue (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1357" rel="noopener"><code>config.R</code>, line 1357</a>). A larger S makes the limit brighter, so fewer objects can explain an event. The function that applies it is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a>.</p>
 <p>S is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument snr, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -118,7 +118,7 @@
 <article class="term faq-item" id="models-setting-v-minus-t">
 <h2><span class="term-name">What is V minus T?</span></h2>
 <div class="body">
-<p><a class="gl" href="glossary.html#term-v-minus-t">V minus T</a> is the colour term that moves the limit from the <a class="gl" href="glossary.html#term-tess-magnitude">TESS magnitude</a> band to the <a class="gl" href="glossary.html#term-v-magnitude">V magnitude</a> band that the <a class="gl" href="glossary.html#term-asteroid">asteroid</a> services list. Its value is 0.7 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1275" rel="noopener"><code>config.R</code>, line 1275</a>. The comments on that line record where the value came from and why it was kept. A larger colour term lets more objects count, not fewer.</p>
+<p><a class="gl" href="glossary.html#term-v-minus-t">V minus T</a> is the colour term that moves the limit from the <a class="gl" href="glossary.html#term-tess-magnitude">TESS magnitude</a> band to the <a class="gl" href="glossary.html#term-v-magnitude">V magnitude</a> band that the <a class="gl" href="glossary.html#term-asteroid">asteroid</a> services list. Its value is 0.7 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1287" rel="noopener"><code>config.R</code>, line 1287</a>. The comments on that line record where the value came from and why it was kept. A larger colour term lets more objects count, not fewer.</p>
 <p>The colour term is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument v_minus_t, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -135,7 +135,7 @@
 <article class="term faq-item" id="models-setting-cap">
 <h2><span class="term-name">What is the cap?</span></h2>
 <div class="body">
-<p>The services that list <a class="gl" href="glossary.html#term-asteroid">asteroids</a> show nothing fainter than a fixed magnitude, so a limit fainter than that would mean nothing. The cap is 20 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1276" rel="noopener"><code>config.R</code>, line 1276</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a> never returns a limit above it, whatever the noise of the star. In the table of windows, 0 hit windows sit at the cap.</p>
+<p>The services that list <a class="gl" href="glossary.html#term-asteroid">asteroids</a> show nothing fainter than a fixed magnitude, so a limit fainter than that would mean nothing. The cap is 20 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1288" rel="noopener"><code>config.R</code>, line 1288</a>, and <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/asteroid_limit.R#L36" rel="noopener"><code>ab_limit_vmag()</code>, line 36</a> never returns a limit above it, whatever the noise of the star. In the table of windows, 0 hit windows sit at the cap.</p>
 <p>The cap is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument cap, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -152,7 +152,7 @@
 <article class="term faq-item" id="models-setting-aperture">
 <h2><span class="term-name">What is the aperture radius?</span></h2>
 <div class="body">
-<p>The <a class="gl" href="glossary.html#term-aperture">aperture</a> radius is the distance from the star within which an object counts as being in the star's measurement. It is made from these settings: a <a class="gl" href="glossary.html#term-pixel">pixel</a> of 21 arcseconds (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1258" rel="noopener"><code>config.R</code>, line 1258</a>) and an aperture of 2 pixels (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1259" rel="noopener"><code>config.R</code>, line 1259</a>). Their product, from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_params.R#L7" rel="noopener"><code>ft_aperture_radius()</code>, line 7</a>, is 42 arcseconds.</p>
+<p>The <a class="gl" href="glossary.html#term-aperture">aperture</a> radius is the distance from the star within which an object counts as being in the star's measurement. It is made from these settings: a <a class="gl" href="glossary.html#term-pixel">pixel</a> of 21 arcseconds (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1270" rel="noopener"><code>config.R</code>, line 1270</a>) and an aperture of 2 pixels (<a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1271" rel="noopener"><code>config.R</code>, line 1271</a>). Their product, from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_params.R#L7" rel="noopener"><code>ft_aperture_radius()</code>, line 7</a>, is 42 arcseconds.</p>
 <p>The radius decides which listed objects are near enough to count and, with the object's rate of motion, how many points of the event the object can fill. It is passed to the model at these places:</p>
 <ul>
 <li>ab_window_match, argument radius, called in ev_score (R/flipped_evidence.R, line 86)</li>
@@ -184,7 +184,7 @@
 <article class="term faq-item" id="models-setting-margin">
 <h2><span class="term-name">What is the margin?</span></h2>
 <div class="body">
-<p>A window with no hit is still reported when it holds an object that is fainter than its limit, but by no more than an allowance. The allowance is 1.5 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1277" rel="noopener"><code>config.R</code>, line 1277</a>, and the test is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_unexplained.R#L25" rel="noopener"><code>fu_faint_flag()</code>, line 25</a>.</p>
+<p>A window with no hit is still reported when it holds an object that is fainter than its limit, but by no more than an allowance. The allowance is 1.5 mag, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1289" rel="noopener"><code>config.R</code>, line 1289</a>, and the test is <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/flipped_unexplained.R#L25" rel="noopener"><code>fu_faint_flag()</code>, line 25</a>.</p>
 <p>The allowance is passed to the model at these places:</p>
 <ul>
 <li>fu_faint_flag, argument band, called in ev_a3 (R/flipped_evidence.R, line 333)</li>
@@ -195,7 +195,7 @@
 <article class="term faq-item" id="models-setting-no-rates-radius">
 <h2><span class="term-name">What is the radius for an object with no rate of motion?</span></h2>
 <div class="body">
-<p>Some objects in the answers of the second service list no rate of motion, so they cannot be followed across the window. Such an object is tested at the middle of the window only, within a wider radius of 78 arcseconds, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1260" rel="noopener"><code>config.R</code>, line 1260</a>. The test is made by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/jpl.R#L138" rel="noopener"><code>jpl_window_match()</code>, line 138</a>.</p>
+<p>Some objects in the answers of the second service list no rate of motion, so they cannot be followed across the window. Such an object is tested at the middle of the window only, within a wider radius of 78 arcseconds, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1272" rel="noopener"><code>config.R</code>, line 1272</a>. The test is made by <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/jpl.R#L138" rel="noopener"><code>jpl_window_match()</code>, line 138</a>.</p>
 <p>The wider radius is passed to the model at these places:</p>
 <ul>
 <li>jpl_window_match, argument radius_no_rates, called in ev_score (R/flipped_evidence.R, line 89)</li>
@@ -261,7 +261,7 @@
 <li>R/faq.R, faq_build_values, line 536: another model</li>
 <li>R/flipped_tail.R, ft_prepare, line 35: a duplicate of the preparation</li>
 <li>R/glossary.R, build_glossary_examples, line 427: another model</li>
-<li>R/inspect.R, inspect_prepare, line 492, 501: a duplicate of the preparation</li>
+<li>R/inspect.R, inspect_prepare, line 493, 502: a duplicate of the preparation</li>
 <li>R/min_binned.R, min_binned_prepare, line 117: another model</li>
 <li>R/min_binned.R, min_binned_control_row, line 137: another model</li>
 <li>R/search.R, search_one, line 40: this model</li>
@@ -290,7 +290,7 @@
 <li>R/control.R, control_one, line 282: a duplicate of the preparation</li>
 <li>R/flipped_tail.R, ft_prepare, line 35: a duplicate of the preparation</li>
 <li>R/glossary.R, build_glossary_examples, line 428: another model</li>
-<li>R/inspect.R, inspect_prepare, line 493, 501: a duplicate of the preparation</li>
+<li>R/inspect.R, inspect_prepare, line 494, 502: a duplicate of the preparation</li>
 <li>R/min_binned.R, min_binned_prepare, line 117: another model</li>
 <li>R/min_binned.R, min_binned_control_row, line 137: another model</li>
 <li>R/other_years.R, scale_search_cfg, line 190: another model</li>
@@ -328,7 +328,7 @@
 <li>R/control.R, control_one, line 282: a duplicate of the preparation</li>
 <li>R/flipped_tail.R, ft_prepare, line 38: a duplicate of the preparation</li>
 <li>R/glossary.R, build_glossary_examples, line 429: another model</li>
-<li>R/inspect.R, inspect_prepare, line 494: a duplicate of the preparation</li>
+<li>R/inspect.R, inspect_prepare, line 495: a duplicate of the preparation</li>
 <li>R/min_binned.R, min_binned_prepare, line 117: another model</li>
 <li>R/search.R, search_one, line 41: this model</li>
 <li>R/transit_timing.R, timing_prepare_sector, line 373: a duplicate of the preparation</li>
@@ -387,7 +387,7 @@
 <article class="term faq-item" id="models-cutoff-model">
 <h2><span class="term-name">What is the noise cutoff?</span></h2>
 <div class="body">
-<p>A real signal counts only if its best <a class="gl" href="glossary.html#term-snr">SNR</a> beats the noise cutoff. The cutoff is taken from the <a class="gl" href="glossary.html#term-flipped-light-curve">flipped light curves</a>: each star's light curve turned upside down cannot hold a transit, so the best peak the box search finds in it is pure noise. The cutoff is the 99th <a class="gl" href="glossary.html#term-percentile">percentile</a> of those best peaks over the 821 stars searched, which is 52.0. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L180" rel="noopener"><code>threshold_table()</code>, line 180</a> computes it, and the value is read from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/ccd_search_main_threshold.csv" rel="noopener">plans/ccd_search_main_threshold.csv</a>, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1224" rel="noopener"><code>config.R</code>, line 1224</a>.</p>
+<p>A real signal counts only if its best <a class="gl" href="glossary.html#term-snr">SNR</a> beats the noise cutoff. The cutoff is taken from the <a class="gl" href="glossary.html#term-flipped-light-curve">flipped light curves</a>: each star's light curve turned upside down cannot hold a transit, so the best peak the box search finds in it is pure noise. The cutoff is the 99th <a class="gl" href="glossary.html#term-percentile">percentile</a> of those best peaks over the 821 stars searched, which is 52.0. <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/R/calibrate.R#L180" rel="noopener"><code>threshold_table()</code>, line 180</a> computes it, and the value is read from <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/plans/ccd_search_main_threshold.csv" rel="noopener">plans/ccd_search_main_threshold.csv</a>, set at <a href="https://github.com/JohnGavin/tess-transit-search/blob/main/config.R#L1236" rel="noopener"><code>config.R</code>, line 1236</a>.</p>
 <p>The table below gives the quantity, its value and where it comes from. No per-star table of the main search's flipped SNR is committed, so the percentile itself cannot be recomputed on this page; the record of the run is the committed table, and its checksum is shown as the provenance. The flipped SNR itself comes from the box search, which is explained by the box search model, further down this page.</p>
 <div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th>Value</th></tr></thead><tbody>
 <tr><td>The probabilities of the table</td><td>0.500, 0.900, 0.950, 0.990, 0.999</td></tr>

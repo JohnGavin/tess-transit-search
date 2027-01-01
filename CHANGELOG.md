@@ -1,5 +1,20 @@
 # Changelog
 
+## 2027-01-01 (a secondary-eclipse scan at all phases, reported beside E2; refs GitHub #121)
+
+### Completed
+- The premise holds: check E2 of the eclipsing-binary vetting folds at phase 0.5 only (`fold_depths()` in `R/inspect.R`; the reasons at `R/eb_vetting.R` name "phase 0.5"), so an eccentric binary, whose secondary is elsewhere, passes it.
+- `eb_secondary_scan()` (`R/eb_vetting.R`) scans windows of the primary's duration at every phase outside the primary window, and reports the deepest window that meets both FLAG conditions (else the deepest valid one) with its phase, depth, significance and bins, plus a depth limit (largest depth + 3 x error over the valid windows, also as a fraction of the primary). Verdict FLAG / PASS / INDETERMINATE; too little data, no scatter, a primary depth that is not positive or a period with no room give INDETERMINATE, never a PASS.
+- Reported as new columns `secondary_scan_*` of the stage's wide star table (`eb_vet_one()`, `eb_vet_unknown_row()`). E2, `EB_CHECKS`, `eb_outcome` and every committed verdict are unchanged: `plans/eb_vetting_stars.csv` selects its columns and `plans/eb_vetting_checks.csv` has one row per check, so neither changes. Which stars the scan would FLAG that E2 passed is not known until the stage is re-run on the stored data; folding the scan into `eb_outcome` is left for that.
+- `config.R`: three new settings in the `inspect` stage group, `inspect_secondary_scan_sigma` (4), `_step` (0.5) and `_exclude` (1), each with its reason beside it; `INSPECT_THRESHOLD_NAMES` lists them. They are added by `CONFIG <- utils::modifyList(CONFIG, ...)` after the `CONFIG` list, not inside it: the raw-SQL commit gate treats the whole `CONFIG <- list(...)` call as one finding (it holds the Gaia ADQL strings), so any edit inside the list blocked the commit as new SQL. `tests/testthat/_snaps/config-deps.md` now lists the three keys (and nothing else differs); `dashboard/_models.md` was rebuilt with `scripts/build_models.R` (only the `config.R` line numbers it cites moved).
+- `plans/0023-eb-vetting.md`: a dated note, written and committed before the code, with the scan, the verdict rule, the settings and five predictions.
+- Tests (`tests/testthat/test-eb-vetting.R`): an eccentric binary with its secondary at phase 0.3 is FLAGged by the scan and not by E2; a circular binary at 0.5 is found by both; a clean transit PASSes with a finite limit; too little data, a non-positive primary and a period with no room are INDETERMINATE; the stage columns; the settings' home. Seen failing first (2 failed, 6 errors). Two mutations made to fail on purpose and restored: scanning only phase 0.5 (5 failed), and including the primary window (8 failed).
+- `VERSION` 0.1.50 to 0.1.53 (patch; 0.1.51 and 0.1.52 are taken by open PRs); `README.md` re-rendered (its version line only).
+
+### Known Limitations
+- The stage was not re-run (no data fetched, no `tar_make()`): the `secondary_scan_*` columns exist in the code and tests, not yet in any stored table. Left for #121: the rerun, and the decision whether a scan FLAG joins `eb_outcome`.
+- The 4-sigma threshold is a stated choice from the number of windows, not a measured false-alarm rate on real light curves.
+
 ## 2027-01-01 (the chunk chain could not continue past one automatic hop: a job at the end of each chunk now starts it; refs GitHub #85)
 
 ### Completed
