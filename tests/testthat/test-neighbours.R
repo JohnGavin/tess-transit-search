@@ -71,6 +71,27 @@ test_that("the cone radius is the number of pixels times the pixel scale, derive
 
 # ---- separations and the neighbours of a cone ---------------------------------------------------------------------------
 
+test_that("the pixel scale has one home: changing ft_service$pixel_arcsec moves the census scale, and a retyped copy would not follow", {
+  src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
+  scale_after <- function(lines) {
+    env <- new.env(parent = globalenv())
+    f <- withr::local_tempfile(fileext = ".R")
+    writeLines(lines, f)
+    sys.source(f, envir = env, keep.source = FALSE)
+    env$CONFIG_NEIGHBOURS$pixel_scale_arcsec
+  }
+  home <- grep("^\\s*pixel_arcsec = [0-9.]+,", src)
+  expect_length(home, 1L) # the one home, in CONFIG_FLIPPED_TAIL's ft_service
+  expect_equal(CONFIG_NEIGHBOURS$pixel_scale_arcsec, CONFIG_FLIPPED_TAIL$ft_service$pixel_arcsec)
+  moved <- src
+  moved[home] <- sub("pixel_arcsec = [0-9.]+,", "pixel_arcsec = 37,", moved[home])
+  expect_equal(scale_after(moved), 37) # the census scale follows its home
+  retyped <- sub("^CONFIG_NEIGHBOURS\\$pixel_scale_arcsec <- .*$", "CONFIG_NEIGHBOURS$pixel_scale_arcsec <- 21",
+                 moved)
+  expect_false(identical(retyped, moved)) # the mutation did change a line
+  expect_false(isTRUE(all.equal(scale_after(retyped), 37))) # a retyped copy stays at 21: the check above would be red
+})
+
 test_that("angular separation: along a meridian, along a parallel, across RA zero and for one point", {
   expect_equal(angular_sep_arcsec(150, 20, 150, 20 + 10 / 3600, 3600), 10, tolerance = 1e-6)
   # one degree of RA at dec 60 is half a degree on the sky
