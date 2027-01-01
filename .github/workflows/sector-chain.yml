@@ -28,7 +28,8 @@
 #   (chunk 3 itself is one).
 # - TWO STARTS FOR ONE CHUNK: a chunk started by a person raises workflow_run and also has the hand-off job, so two runs of this workflow follow it.
 #   One at a time (the concurrency group); the second finds the chunk recorded and the next chunk already started (a run of sector-run whose title
-#   holds the next label) and does nothing, and says nothing. A run started by the hand-off is still going when this starts: the script waits,
+#   holds the next label) and does nothing, and says nothing, after a PASS with a next chunk. After a FAIL, an INDETERMINATE or the last chunk
+#   both runs post the same notice, so the issue gets it twice: accepted, as it follows only a chunk a person started (roborev 19541). A run started by the hand-off is still going when this starts: the script waits,
 #   bounded (CONFIG_SECTOR$sector_chain_wait_limit_s), for it to complete, else INDETERMINATE and a person is told.
 # - Every action is pinned to the same full commit SHA as in sector-run.yml; the comment gives its version. The cache is only restored.
 

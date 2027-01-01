@@ -1265,4 +1265,6 @@ On 2026-12-31 the owner asked: "Build a GitHub job that records each chunk and s
 
 **Tests, each seen failing before the code** (`tests/testthat/test-sector-chain-handoff.R`, new; two expectations in `test-sector-workflow.R` changed): the job, its `needs`, its `if` for every stage and switch value, its permission, its single command; the job is not part of the gate; the wait (running, then completed: PASS; never completed: INDETERMINATE; unreadable: INDETERMINATE); the second chain run does nothing, and one that cannot tell is INDETERMINATE. Mutations made to fail on purpose: the already-started check dropped, the hand-off job named `batch 99` (counted in the gate), the wait that accepts a run that has not completed.
 
+**One exception, accepted (code review 19541, 2027-01-01).** The second chain run is silent only after a PASS with a next chunk. After a FAIL, an INDETERMINATE or the last chunk of a chunk a person started, both runs post the same notice, so the notice issue gets it twice. A repeated notice misleads no one and follows only a chunk a person started, so it is kept rather than adding a check of the issue's comments.
+
 </details>
