@@ -2,8 +2,9 @@
 # after a PASS and only while a next chunk of the stage exists, start the next chunk. The rules are in R/sector_chain.R, the two steps that need R
 # are in scripts/sector_chain.R, and the recording is the project's own recorder, scripts/record_sector_gate.R, unchanged.
 #
-# - STARTS: when a sector-run on main completes (workflow_run), or by hand with the number of a finished run (workflow_dispatch, for a chunk that
-#   finished before this existed, or a retry). It acts only on a chunk of a stage in CONFIG_SECTOR$sector_chain_stages (stage 2: the only stage with
+# - STARTS: when a sector-run on main completes (workflow_run: a chunk a person started), when the job `handoff` of a sector-run starts it with the
+#   run's number (workflow_dispatch: every chunk this chain started), or by hand with the number of a finished run (workflow_dispatch, for a
+#   chunk that finished before this existed, or a retry). It acts only on a chunk of a stage in CONFIG_SECTOR$sector_chain_stages (stage 2: the only stage with
 #   a recorded go-ahead). A run that is not such a chunk is ignored; a run it cannot identify is INDETERMINATE and a person is told.
 # - THE KILL SWITCH: the repository variable SECTOR_CHAIN_ENABLED (CONFIG_SECTOR$sector_chain_switch_var). Unset or `true`: the chain acts. Any other
 #   value: it does nothing. It is read when the run starts and again before a chunk is started.
@@ -15,8 +16,21 @@
 #   and its label from the job list, no cap and no list of units. It runs only after the records are pushed, and only after a PASS.
 # - A NOTICE (the stop of a chunk, the end of the stage, an error) goes to ONE issue, found by its title: a comment when it is open, else a new issue.
 # - THE TOKEN FOR THE DATASET HOST is never given to this workflow, and it needs none: sector-run has it. The one token here is the repository's.
-# - UNVERIFIED: GitHub limits chains of workflow_run to three levels. Whether a run started by workflow_dispatch from here counts as a new start
-#   is not known; the first automatic start settles it (plan 0049, last fold).
+# - FOUND (2027-01-01, GitHub #85; plan 0049, the fold of that date): the chain did not continue past one automatic hop. Chunk 2 (run 53025210996,
+#   started by the owner) ended, workflow_run started this workflow (run 53056483677), it recorded chunk 2 and started chunk 3 (run 53056657861)
+#   with the repository's own token. Chunk 3 ended with success and no run of this workflow followed (its runs: 53056483677, then 53129593015,
+#   started by hand). GitHub's documentation, as recalled and not fetched in this change: an event caused by the repository's GITHUB_TOKEN creates
+#   no new workflow run, except workflow_dispatch and repository_dispatch; chunk 3 was started by that token, so its end most likely raised no
+#   workflow_run here. The three-levels limit of workflow_run was the other candidate (its documented example, A to F, runs B, C and D and not E
+#   and F); it does not fit well here (chunk 2 is A, this workflow B, chunk 3 C, and the end of chunk 3 would start D), but the data cannot tell
+#   the two apart and no control run was made, so the cause is best supported, not proved. The fix does not depend on which it is: the last job of
+#   sector-run.yml, `handoff`, starts this workflow by workflow_dispatch with the run's number, and a workflow_dispatch the token starts does run
+#   (chunk 3 itself is one).
+# - TWO STARTS FOR ONE CHUNK: a chunk started by a person raises workflow_run and also has the hand-off job, so two runs of this workflow follow it.
+#   One at a time (the concurrency group); the second finds the chunk recorded and the next chunk already started (a run of sector-run whose title
+#   holds the next label) and does nothing, and says nothing, after a PASS with a next chunk. After a FAIL, an INDETERMINATE or the last chunk
+#   both runs post the same notice, so the issue gets it twice: accepted, as it follows only a chunk a person started (roborev 19541). A run started by the hand-off is still going when this starts: the script waits,
+#   bounded (CONFIG_SECTOR$sector_chain_wait_limit_s), for it to complete, else INDETERMINATE and a person is told.
 # - Every action is pinned to the same full commit SHA as in sector-run.yml; the comment gives its version. The cache is only restored.
 
 name: sector-chain

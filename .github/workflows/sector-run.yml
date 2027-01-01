@@ -48,9 +48,18 @@
 # - The Nix store is restored from the cache that .github/workflows/tests.yml saves (same key). This workflow only restores, in every
 #   job; the preflight checks that the cache holds the key before any shard job starts.
 # - Every action is pinned to the same full commit SHA as in shard-pilot.yml; the comment gives its version.
+# - THE HAND-OFF (GitHub #85; plans/0049-sector-scale.md, the fold of 2027-01-01): the last job, `handoff`, starts the chunk chain
+#   (sector-chain.yml) by workflow_dispatch with the number of this run, for a stage of CONFIG_SECTOR$sector_chain_stages and while the kill switch
+#   (the repository variable SECTOR_CHAIN_ENABLED) is on. A run started with the repository's own token raises no workflow_run when it ends (the chain
+#   did not follow chunk 3, run 53056657861), but a workflow_dispatch that token starts does run, so the chain is started here instead. Its one
+#   permission is `actions: write`; it has no checkout, no Nix and no secret. It is not a batch job: the recorder reads the jobs named `batch <n>`
+#   only, so this job is never part of the gate. The chain waits for this run to complete, which happens when this job ends.
 # - The jobs print PILOT_TIMING and SECTOR_REPORT lines; the log parser is R/sector_logs.R. Results are read from the logs, never typed.
 
 name: sector-run
+
+# The title of a run holds its stage and label, so the chunk chain (sector-chain.yml) can see that a chunk was already started (GitHub #85).
+run-name: sector-run ${{ inputs.stage }} ${{ inputs.label }}
 
 on:
   workflow_dispatch:
@@ -360,3 +369,28 @@ jobs:
           INPUT_SIZE_TEST_LABEL: ${{ inputs.size_test_label }}
           INPUT_PER_STAR_TEST_LABEL: ${{ inputs.per_star_test_label }}
         run: nix-shell default.nix --run 'Rscript --vanilla scripts/upload_star_index.R --phase=readback --scope="$INPUT_INDEX_SCOPE" --label="$INPUT_LABEL" --size-test-label="$INPUT_SIZE_TEST_LABEL" --per-star-test-label="$INPUT_PER_STAR_TEST_LABEL"'
+
+  # The hand-off to the chunk chain (see THE HAND-OFF above). It runs after the preflight and every batch job, whatever their result (the chain judges
+  # the chunk from the run itself), for a stage the chain acts on, and only while the kill switch is on (unset or `true`, as sector_chain_enabled()).
+  handoff:
+    name: handoff
+    needs: [preflight, batch]
+    if: >-
+      always() && contains(fromJSON('["one_camera"]'), inputs.stage)
+      && (vars.SECTOR_CHAIN_ENABLED == '' || vars.SECTOR_CHAIN_ENABLED == 'true')
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      # The number of this run reaches the command as an environment variable, checked to be digits. Nothing else is passed: the chain learns the
+      # stage, chunk and label from the run itself.
+      - name: Start the chunk chain for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || exit 3
+          gh workflow run sector-chain.yml --ref main -f run_id="$RUN_ID"
