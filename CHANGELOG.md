@@ -1,5 +1,21 @@
 # Changelog
 
+## 2027-01-01 (the chunk chain could not continue past one automatic hop: a job at the end of each chunk now starts it; refs GitHub #85)
+
+### Completed
+- The fault, seen on 2027-01-01: chunk 2 (run 53025210996, started by the owner) ended and `sector-chain` followed (run 53056483677), recorded it and started chunk 3 (run 53056657861) with the repository's own token. Chunk 3 ended with success 10/10 and no run of `sector-chain` followed; the session started it by hand (run 53129593015). Cause, best supported and not proved: GitHub creates no new workflow run for an event caused by the repository's own token, except `workflow_dispatch` and `repository_dispatch`, so the end of a chunk the chain started raised no `workflow_run`. The other candidate, the three-level limit of `workflow_run`, fits less well; the data cannot tell them apart and no control run was made.
+- `.github/workflows/sector-run.yml`: a last job `handoff` (needs `preflight` and `batch`, `if: always()`, only for a stage in `CONFIG_SECTOR$sector_chain_stages`, only while `SECTOR_CHAIN_ENABLED` is on) starts `sector-chain` by `workflow_dispatch` with its run number. Its one permission is `actions: write`; no checkout, no Nix, no secret; no new credential. It is not named `batch <n>`, so the recorder never reads it as part of the gate. The runs of `sector-run` now have a title with their stage and label (`run-name`).
+- `scripts/sector_chain.R --phase=identify` waits for a run that is still going (the hand-off job is its last job), bounded by `CONFIG_SECTOR$sector_chain_wait_limit_s` (600 s, derived from the hand-off job's 5-minute limit) and polled every 15 s; past the limit or on a read error: INDETERMINATE, a person is told, nothing is started (`sector_chain_wait_completed()`).
+- A chunk a person starts raises `workflow_run` and also has the hand-off job, so two chain runs follow it. The second finds the chunk recorded and the next chunk's label in the title of a run of `sector-run`, and does nothing with no notice (`sector_chain_runs_state()` `next_started`, `sector_chain_decide()`); one that cannot tell is INDETERMINATE; a later run of the old kind, with no label in its title, still holds the chain with a notice, so no chunk is started twice. The one concurrency group of `sector-chain` is kept.
+- The header of `sector-chain.yml` no longer says UNVERIFIED about the three levels; it says what was found, with the run numbers. `plans/0049-sector-scale.md` has a new last fold (appended; nothing above it edited).
+- Tests: `tests/testthat/test-sector-chain-handoff.R` (new); two expectations of `test-sector-workflow.R` changed (the job list, the read-only permissions except the hand-off). Seen failing first, and three mutations made to fail on purpose (the already-started check dropped, the hand-off job named `batch 99`, a wait that accepts a run that has not completed).
+- `VERSION` 0.1.49 to 0.1.50 (patch).
+
+### Known Limitations
+- A chunk already running when this is merged was started by the old `sector-run.yml` and has no `handoff` job: start `sector-chain` by hand once for it (workflow_dispatch, its run number).
+- Not tested against GitHub: nothing was dispatched. The first chunk that ends with the new `sector-run.yml` shows whether the hand-off starts the chain.
+- If the `handoff` job fails to start the chain, its run ends red and no issue is written (it has no `issues` permission); the chain is then started by hand.
+
 ## 2026-12-31 (a repeat cannot confirm a planet: the candidate ladder in the README and the glossary; fixes GitHub #113)
 
 ### Completed

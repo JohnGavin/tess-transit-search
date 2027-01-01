@@ -86,16 +86,21 @@ sector_chain_run_facts <- function(text) {
 }
 
 # The other runs of the workflow, from `gh api repos/<repo>/actions/workflows/<file>/runs?per_page=100` (the JSON text): how many are not
-# finished (`busy`) and how many were started after the run `run_id` that began at `created_at` (`newer`), the run itself not counted.
-# Returns list(ok, reason, busy, newer); not ok when the list cannot be read, so the answer is unknown and never "none".
-sector_chain_runs_state <- function(text, run_id, created_at) {
-  bad <- function(why) list(ok = FALSE, reason = why, busy = NA_integer_, newer = NA_integer_)
+# finished (`busy`) and how many were started after the run `run_id` that began at `created_at` (`newer`), the run itself not counted, and
+# whether one of them was started for the chunk labelled `next_label` (`next_started`): the title of a run of sector-run holds its stage and
+# label (its `run-name`), and the label counts as a whole word, so one-camera-1 is not one-camera-10. A run without a title, or of the
+# old kind whose title is only the workflow's name, is never a match: it is counted in busy and newer, which hold the chain. No
+# `next_label` (NA: the last chunk) is `next_started` FALSE.
+# Returns list(ok, reason, busy, newer, next_started); not ok when the list cannot be read, so the answer is unknown and never "none".
+sector_chain_runs_state <- function(text, run_id, created_at, next_label = NA_character_) {
+  bad <- function(why) list(ok = FALSE, reason = why, busy = NA_integer_, newer = NA_integer_, next_started = NA)
   x <- tryCatch(jsonlite::fromJSON(paste(text, collapse = "\n"), simplifyVector = FALSE), error = function(e) NULL)
   if (!is.list(x) || !is.list(x$workflow_runs) || length(x$workflow_runs) == 0L) {
     return(bad("the list of runs is not a JSON object with a workflow_runs list that holds runs"))
   }
   at <- function(s) as.POSIXct(s, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-  rows <- lapply(x$workflow_runs, function(r) c(id = sector_chain_field(r, "id"), status = sector_chain_field(r, "status"), created = sector_chain_field(r, "created_at")))
+  rows <- lapply(x$workflow_runs, function(r) c(id = sector_chain_field(r, "id"), status = sector_chain_field(r, "status"), created = sector_chain_field(r, "created_at"),
+                                                title = sector_chain_field(r, "display_title")))
   m <- do.call(rbind, rows)
   when <- at(m[, "created"])
   here <- at(created_at)
@@ -103,7 +108,39 @@ sector_chain_runs_state <- function(text, run_id, created_at) {
     return(bad("a run of the list has no id, status or start time"))
   }
   other <- m[, "id"] != as.character(run_id)
-  list(ok = TRUE, reason = "", busy = sum(other & m[, "status"] != "completed"), newer = sum(other & when > here))
+  started <- !is.na(next_label) && any(other & vapply(m[, "title"], function(t) !is.na(t) && next_label %in% strsplit(t, "[[:space:]]+")[[1L]], logical(1)))
+  list(ok = TRUE, reason = "", busy = sum(other & m[, "status"] != "completed"), newer = sum(other & when > here), next_started = started)
+}
+
+# ---- waiting for the run to finish -----------------------------------------------------------------------------------------------------------
+# GitHub #85: the job `handoff`, the last job of the sector run, starts the chain while its own run is still going (it is that run's last job), so
+# the chain waits for the run to complete. `read_fn()` returns the run as sector_chain_run_facts() does (ok, status, ...), `limit_s` is the most
+# seconds to wait and `poll_s` the pause between two reads. A run that is completed (at the first read or later) is PASS, with the seconds waited
+# and the run as last read. A run that is not completed when the next pause would pass the limit is INDETERMINATE, and so is a run that cannot be
+# read: never a pass. The pauses are taken with `sleep_fn`, so a test takes none.
+sector_chain_wait_completed <- function(read_fn, limit_s, poll_s, sleep_fn = Sys.sleep) {
+  if (!is.numeric(limit_s) || length(limit_s) != 1L || is.na(limit_s) || limit_s < 0) {
+    cli::cli_abort("The {.arg limit_s} must be one number of seconds, not below 0.")
+  }
+  if (!is.numeric(poll_s) || length(poll_s) != 1L || is.na(poll_s) || poll_s <= 0) {
+    cli::cli_abort("The {.arg poll_s} must be one number of seconds above 0 (a pause of 0 would never end).")
+  }
+  waited <- 0
+  repeat {
+    run <- read_fn()
+    if (!isTRUE(run$ok)) {
+      return(list(state = "INDETERMINATE", reason = paste0("the run could not be read while waiting for it to finish: ", run$reason %||% "no reason given"), waited_s = waited, run = run))
+    }
+    if (identical(run$status, "completed")) {
+      return(list(state = "PASS", reason = "", waited_s = waited, run = run))
+    }
+    if (waited + poll_s > limit_s) {
+      return(list(state = "INDETERMINATE", reason = sprintf("the run did not finish within %s seconds (its status is %s)", format(limit_s), run$status %||% "unknown"),
+                  waited_s = waited, run = run))
+    }
+    sleep_fn(poll_s)
+    waited <- waited + poll_s
+  }
 }
 
 # The run, its jobs and a reader of its logs, from read-only `gh` calls (`gh_fn(args)` returns list(status, out, err); a lost network is
@@ -415,10 +452,11 @@ sector_chain_notice <- function(state, stage, chunk, label, reason, run_url, kin
 # What the chain does after a chunk, from facts only. `ident` is sector_chain_identify(), `verdict` list(outcome, reason_class) or NULL
 # (not read), `job_list`, `allowed` (the stages the chain acts on), `enabled` (the kill switch), `busy` and `newer` (other runs not finished,
 # started after this one; NA: unknown), `next_recorded` and `label_used` (the next chunk is already recorded, its label is already in the run
-# log; NA: unknown). Returns list(action, state, exit, stage, chunk, label, next_chunk, next_label, reason, notice): action is "dispatch"
+# log; NA: unknown), `next_started` (a run of the sector workflow already holds the next chunk's label; NA: unknown; FALSE when omitted).
+# Returns list(action, state, exit, stage, chunk, label, next_chunk, next_label, reason, notice): action is "dispatch"
 # (start next_chunk under next_label), "notice" (a person is told, `notice` is the text) or "none". A chunk is started only on PASS, for an
-# allowed stage, with the switch on, nothing else running, nothing recorded or labelled for it and a next chunk in the stage.
-sector_chain_decide <- function(ident, verdict, job_list, allowed, enabled, busy, newer, next_recorded, label_used, run_url) {
+# allowed stage, with the switch on, nothing else running, nothing recorded, labelled or started for it and a next chunk in the stage.
+sector_chain_decide <- function(ident, verdict, job_list, allowed, enabled, busy, newer, next_recorded, label_used, run_url, next_started = FALSE) {
   out <- function(action, state, exit, reason, kind = NULL, notice_state = state, next_chunk = NA_integer_, next_label = NA_character_) {
     text <- if (identical(action, "notice")) sector_chain_notice(notice_state, ident$stage, ident$chunk, ident$label, reason, run_url, kind) else NA_character_
     list(action = action, state = state, exit = as.integer(exit), stage = ident$stage, chunk = ident$chunk, label = ident$label, next_chunk = next_chunk,
@@ -451,14 +489,19 @@ sector_chain_decide <- function(ident, verdict, job_list, allowed, enabled, busy
   if (is.na(nx$next_chunk)) {
     return(out("notice", "PASS", 0L, "the last chunk of the stage", "last"))
   }
-  if (anyNA(c(busy, newer, next_recorded, label_used))) {
-    return(out("notice", "INDETERMINATE", 3L, "it could not be told whether another run is going, or whether the next chunk is already recorded or labelled", "indeterminate"))
+  if (anyNA(c(busy, newer, next_recorded, label_used, next_started))) {
+    return(out("notice", "INDETERMINATE", 3L, "it could not be told whether another run is going, or whether the next chunk is already recorded, labelled or started", "indeterminate"))
   }
   if (isTRUE(next_recorded)) {
     return(out("none", "PASS", 0L, "the next chunk is already recorded"))
   }
   if (isTRUE(label_used)) {
     return(out("none", "PASS", 0L, "the label of the next chunk is already in the run log"))
+  }
+  # GitHub #85: the chain starts for a chunk twice when a person started the chunk (the event of its end and the hand-off job both start it): the
+  # second run finds the chunk the first one started, by its label in the title of a run, and does nothing, with no notice
+  if (isTRUE(next_started)) {
+    return(out("none", "PASS", 0L, "the next chunk was already started: a run of the sector workflow holds its label"))
   }
   if (busy > 0L || newer > 0L) {
     return(out("notice", "HELD", 0L, "another run of the sector workflow is not finished, or was started after this one", "held", notice_state = "PASS"))
