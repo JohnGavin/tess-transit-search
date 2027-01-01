@@ -261,11 +261,12 @@ test_that("the smallest depth over every file that lists the star is used; a sta
   utils::write.csv(data.frame(tic_id = c(21, 22), depth_ppm = c(5000, 2000)), file.path(tmp, "plans", "a.csv"), row.names = FALSE)
   utils::write.csv(data.frame(tic_id = c(21, 11, 11), depth = c(0.002, 0.004, 0.001), rank = c(1, 1, 2)),
                    file.path(tmp, "plans", "b.csv"), row.names = FALSE)
-  cfg <- utils::modifyList(CONFIG_NEIGHBOURS, list(
-    control_claims_file = "controls/claims.csv", above_csv = "plans/above.csv",
-    depth_sources = list(list(csv = "plans/a.csv", tic = "tic_id", depth = "depth_ppm", unit = "ppm"),
-                         list(csv = "plans/b.csv", tic = "tic_id", depth = "depth", unit = "fraction"))))
-  local_override("read_control_claims", function(path) tibble::tibble(tic_id = 11), frame = environment())
+  cfg <- CONFIG_NEIGHBOURS # assigned, not modifyList()ed: modifyList() would merge the lists of sources by position
+  cfg$control_claims_file <- "controls/claims.csv"
+  cfg$above_csv <- "plans/above.csv"
+  cfg$depth_sources <- list(list(csv = "plans/a.csv", tic = "tic_id", depth = "depth_ppm", unit = "ppm"),
+                            list(csv = "plans/b.csv", tic = "tic_id", depth = "depth", unit = "fraction"))
+  local_override("read_control_claims", function(path) tibble::tibble(tic_id = 11))
   st <- neighbour_stars(tmp, cfg)
   expect_setequal(st$tic_id, c(11, 21, 22))
   expect_equal(st$depth[st$tic_id == 21], 0.002) # 5000 ppm = 0.005 in a.csv, 0.002 in b.csv: the smaller
@@ -282,22 +283,22 @@ test_that("the smallest depth over every file that lists the star is used; a sta
 
 # ---- the requests and their parsers -------------------------------------------------------------------------------------
 
-test_that("the request budget is one TIC request, one id request and one cone per star", {
-  expect_identical(neighbour_request_budget(15L), 17L)
+test_that("the request budget is one TIC request, then one id request and one cone per star", {
+  expect_identical(neighbour_request_budget(15L), 31L)
   expect_identical(neighbour_request_budget(1L), 3L)
   expect_error(neighbour_request_budget(0L), "at least one")
 })
 
 test_that("the TIC request names every id once; the id and cone queries refuse a value that is not safe", {
+  id_cfg <- list(gaia_adql_dr3_id = CONFIG$gaia_adql_dr3_id) # the follow-up stage's own template
   post <- neighbour_tic_post(c(111, 222), ncfg)
   expect_named(post, "request")
   j <- jsonlite::fromJSON(post$request, simplifyVector = FALSE)
   expect_identical(unlist(j$params$filters[[1]]$values), c("111", "222"))
   expect_match(j$params$columns, "GAIA")
-  expect_match(neighbour_dr3_adql(c("2000000000000000001", "2000000000000000002"), ncfg),
-               "IN (2000000000000000001, 2000000000000000002)", fixed = TRUE)
-  expect_error(neighbour_dr3_adql(c("2000000000000000001", "1); DROP TABLE x; --"), ncfg), "not safe")
-  expect_error(neighbour_dr3_adql(character(), ncfg), "at least one")
+  expect_match(neighbour_dr3_adql("2000000000000000001", id_cfg), "dr2_source_id = 2000000000000000001", fixed = TRUE)
+  expect_error(neighbour_dr3_adql("1); DROP TABLE x; --", id_cfg), "not safe")
+  expect_error(neighbour_dr3_adql(NA_character_, id_cfg), "not safe")
   q <- neighbour_cone_adql(150, 20, ncfg)
   expect_match(q, "CIRCLE('ICRS', 150.00000000, 20.00000000, 0.01666667)", fixed = TRUE) # 60 arcsec in degrees
   expect_error(neighbour_cone_adql(NA_real_, 20, ncfg), "not safe")
@@ -325,16 +326,20 @@ test_that("the TIC reply parser keeps the 19-digit id as text and tells a missin
   expect_identical(parse_tic_batch(as.character(nopos), 111)$tic_status, "bad_reply")
 })
 
-test_that("the id reply parser takes the closest DR3 match of each DR2 id and keeps the candidate count", {
-  text <- paste("dr3_source_id,dr2_source_id,angular_distance",
-                "1000000000000000001,2000000000000000001,12.5",
-                "1000000000000000009,2000000000000000001,3.5",
-                "1000000000000000002,2000000000000000002,1.0", sep = "\n")
-  out <- parse_dr3_ids(text, c("2000000000000000001", "2000000000000000002", "2000000000000000003"))
-  expect_identical(out$ids_status, c("ok", "ok", "not_found"))
-  expect_identical(out$dr3_source_id, c("1000000000000000009", "1000000000000000002", NA))
-  expect_identical(out$n_candidates, c(2L, 1L, 0L))
-  expect_identical(parse_dr3_ids("<html>", "2000000000000000001")$ids_status, "bad_reply")
+test_that("the id reply parser takes the closest DR3 match and keeps the candidate count", {
+  text <- paste("dr3_source_id,dr2_source_id,angular_distance,magnitude_difference",
+                "1000000000000000001,2000000000000000001,12.5,0.1",
+                "1000000000000000009,2000000000000000001,3.5,0.2", sep = "\n")
+  out <- parse_dr3_id(text)
+  expect_identical(out$ids_status, "ok")
+  expect_identical(out$dr3_source_id, "1000000000000000009") # the closer one, and kept as text
+  expect_identical(out$n_candidates, 2L)
+  none <- parse_dr3_id("dr3_source_id,dr2_source_id,angular_distance,magnitude_difference")
+  expect_identical(none$ids_status, "not_found")
+  expect_identical(none$n_candidates, 0L)
+  expect_identical(parse_dr3_id("<html>busy</html>")$ids_status, "bad_reply")
+  bad <- parse_dr3_id(paste("dr3_source_id,angular_distance", "12abc,1.0", sep = "\n"))
+  expect_identical(bad$ids_status, "bad_reply")
 })
 
 test_that("the cone reader converts numbers, keeps ids as text, and tells an empty table from an error page", {
@@ -351,7 +356,8 @@ test_that("the cone reader converts numbers, keeps ids as text, and tells an emp
 # ---- running the requests with a fetch function that is not the network --------------------------------------------------
 
 RUN_CFG <- list(tic_api_url = "https://tic.invalid/api", gaia_tap_url = "https://tap.invalid/sync",
-                followup_tries = 1L, followup_retry_wait_s = 0, download_timeout_s = 1)
+                gaia_adql_dr3_id = CONFIG$gaia_adql_dr3_id, followup_tries = 1L, followup_retry_wait_s = 0,
+                download_timeout_s = 1)
 
 run_stars <- function() {
   tibble::tibble(tic_id = c(111, 222), role = c("above_vetted", "above_vetted"), depth = c(0.01, 0.01))
@@ -363,10 +369,9 @@ made_up_tic <- function() {
     list(ID = 222, version = "20190415", GAIA = "2000000000000000002", ra = 160, dec = -10, Tmag = 12, contratio = 0.1))),
     auto_unbox = TRUE))
 }
-made_up_ids <- function() {
-  paste("dr3_source_id,dr2_source_id,angular_distance",
-        "1000000000000000001,2000000000000000001,1.0",
-        "3000000000000000001,2000000000000000002,1.5", sep = "\n")
+made_up_ids <- function(dr2, dr3) {
+  paste("dr3_source_id,dr2_source_id,angular_distance,magnitude_difference",
+        paste(dr3, dr2, "1.0", "0.1", sep = ","), sep = "\n")
 }
 made_up_cone_222 <- function() {
   paste("source_id,ra,dec,phot_g_mean_mag,ruwe,non_single_star",
@@ -382,7 +387,8 @@ recording_fetch <- function(fail_cone_for = NULL) {
     ok <- function(text) list(ok = TRUE, http_status = 200L, text = text, message = NA_character_)
     if (identical(url, RUN_CFG$tic_api_url)) return(ok(made_up_tic()))
     q <- post$QUERY
-    if (grepl("dr2_neighbourhood", q, fixed = TRUE)) return(ok(made_up_ids()))
+    if (grepl("dr2_source_id = 2000000000000000001", q, fixed = TRUE)) return(ok(made_up_ids("2000000000000000001", TARGET)))
+    if (grepl("dr2_source_id = 2000000000000000002", q, fixed = TRUE)) return(ok(made_up_ids("2000000000000000002", "3000000000000000001")))
     if (grepl("CIRCLE('ICRS', 150.", q, fixed = TRUE)) {
       if (!is.null(fail_cone_for) && fail_cone_for == 111) {
         return(list(ok = FALSE, http_status = 503L, text = NA_character_, message = "HTTP 503"))
@@ -407,13 +413,13 @@ test_that("a run makes exactly the planned requests through the fetch function i
   slept <- numeric()
   out <- neighbour_run(run_stars(), rec$fn, RUN_CFG, ncfg, cache, sleep = function(s) slept <<- c(slept, s))
   expect_identical(length(rec$calls), neighbour_request_budget(2L))
-  expect_identical(out$requests_made, 4L)
-  expect_identical(nrow(out$queries), 4L)
+  expect_identical(out$requests_made, 5L) # the TIC rows, two ids, two cones
+  expect_identical(nrow(out$queries), 5L)
   expect_identical(out$verdicts$verdict, c("FLAG", "PASS"))
   expect_identical(out$verdicts$tic_id, c(111, 222))
   expect_true(BRIGHT %in% out$neighbours$source_id[out$neighbours$tic_id == 111])
   # one pause between two requests, none before the first
-  expect_identical(slept, rep(ncfg$request_gap_s, 3L))
+  expect_identical(slept, rep(ncfg$request_gap_s, 4L))
   # the addresses are the two of the settings, nothing else
   expect_setequal(unique(vapply(rec$calls, `[[`, "", "url")), c(RUN_CFG$tic_api_url, RUN_CFG$gaia_tap_url))
 })
@@ -434,9 +440,9 @@ test_that("a second run reads the cache and makes no request", {
 test_that("a request beyond the budget is refused before it is made", {
   forbid_real_fetch()
   rec <- recording_fetch()
-  expect_error(neighbour_run(run_stars(), rec$fn, RUN_CFG, ncfg, withr::local_tempdir(), sleep = function(s) NULL, budget = 3L),
+  expect_error(neighbour_run(run_stars(), rec$fn, RUN_CFG, ncfg, withr::local_tempdir(), sleep = function(s) NULL, budget = 4L),
                "budget")
-  expect_length(rec$calls, 3L)
+  expect_length(rec$calls, 4L) # the TIC rows, two ids and the first cone; the second cone is refused before it is made
 })
 
 test_that("a failed cone request is its own row and gives INDETERMINATE, and a failed reply is not cached", {
@@ -476,7 +482,7 @@ test_that("the plan is printed and the run is refused without --go: the script m
                                   env = c("R_PROFILE_USER=/dev/null")))
   expect_null(attr(out, "status"))
   expect_true(any(grepl("no request made", out, fixed = TRUE)))
-  expect_true(any(grepl("17 requests", out, fixed = TRUE)))
+  expect_true(any(grepl("31 requests", out, fixed = TRUE)))
   expect_false(file.exists(file.path(project_root, "plans", "neighbour_census_verdicts.csv")))
   bad <- suppressWarnings(system2("Rscript", c(shQuote(script), "--nonsense"), stdout = TRUE, stderr = TRUE,
                                   env = c("R_PROFILE_USER=/dev/null")))

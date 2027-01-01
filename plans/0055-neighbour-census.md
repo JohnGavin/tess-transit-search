@@ -3,7 +3,7 @@
 - **What:** for the positive control and the 14 stars above the cutoff, list the stars within three TESS pixels that are bright enough to cause the dip, and give each star a verdict. The fit-quality checks (RUWE, non-single-star flag, contamination) of [`R/followup.R`](../R/followup.R), which so far look at one star only (`followup_tic_id`), become one function applied to the whole list.
 - **Why:** a TESS pixel is 21 arcseconds wide, so a fainter star next door can hide a deep eclipse inside one pixel and look like a dip on the target. Blends are the main impostor for shallow dips.
 - **Status:** the code and tests are written; **no request has been made** and none is made by this change. The request plan below is the one to approve.
-- **You decide:** whether to approve the request plan (17 requests for 15 stars, each made once). Running them is a separate step after the merge.
+- **You decide:** whether to approve the request plan (31 requests for 15 stars, each made once). Running them is a separate step after the merge.
 - **Outcome words, per star:** PASS, FLAG or INDETERMINATE, each with a reason. A request that failed is never read as "no neighbours".
 
 Written before any code for it exists. Rules are not edited after a run; results go in a separate section.
@@ -26,12 +26,12 @@ Written before any code for it exists. Rules are not edited after a run; results
    - Contamination (`contratio` of the TIC row) is recorded with the dilution it implies, as in the follow-up stage. It has no cutoff in this project, so it does not change the verdict.
 5. **One shared function** (`fit_quality_checks()`, R/followup.R) gives `ruwe_high`, `nss_eclipsing`, `dilution_applied` and `dilution_scale` for a vector of stars. The follow-up row of TIC 713222452 calls it and its recorded outcome must not change (regression test against the committed `plans/tic_713222452_result.csv`).
 
-## Request plan (at most 17 requests, each made once, by code, never by hand)
+## Request plan (at most 31 requests, each made once, by code, never by hand)
 
-None is made by this change. With approval, `scripts/neighbour_census.R --go` makes them. For the 15 stars the budget is `2 + 15`.
+None is made by this change. With approval, `scripts/neighbour_census.R --go` makes them. For the 15 stars the budget is `1 + 2 x 15`.
 
 1. **The TIC rows** of all 15 stars: one POST to the MAST API (`tic_api_url`), the ids in one filter. Columns: id, version, Gaia DR2 id, position, TESS magnitude, contamination ratio. Purpose: the DR2 id and the position to centre each cone on.
-2. **DR2 to DR3 ids:** one ADQL query to the Gaia archive (`gaia_tap_url`) on `gaiadr3.dr2_neighbourhood` with every DR2 id in one `IN` list. The closest match is the target's DR3 id, as `fetch_gaia_ids()` does for one star.
+2. **The DR3 id of each star** (15): one ADQL query each to the Gaia archive (`gaia_tap_url`) on `gaiadr3.dr2_neighbourhood`, with the query text of the follow-up stage (`gaia_adql_dr3_id`, the same as for TIC 713222452). The closest match is the target's DR3 id, as `fetch_gaia_ids()` does for one star. A star whose TIC row has no DR2 id makes no such request.
 3. **One cone per star** (15): one ADQL query on `gaiadr3.gaia_source` with `CONTAINS(POINT, CIRCLE)` at the TIC position and the cone radius. Columns: source id, position, G magnitude, RUWE, `non_single_star`.
 
 Rules for all of them:

@@ -807,6 +807,46 @@ CONFIG_V_MINUS_T_CHECK <- list(
   v_scatter = 0.046
 )
 
+# The census of neighbouring stars (plans/0055-neighbour-census.md, GitHub #115; R/neighbours.R, scripts/neighbour_census.R,
+# tests/testthat/test-neighbours.R). A separate list, as CONFIG_V_MINUS_T_CHECK is: no target reads it, so no stage setting of
+# CONFIG changes. The network settings (tic_api_url, gaia_tap_url, followup_tries, followup_retry_wait_s, download_timeout_s) are
+# CONFIG's, read through the follow-up stage (CONFIG_STAGES$followup); the fit-quality limits are FOLLOWUP's (R/followup.R).
+CONFIG_NEIGHBOURS <- list(
+  # How far to look: three TESS pixels.
+  pixel_scale_arcsec = 21, # MANUAL, WAIVER (2026-12-31, #115): Source: GitHub #115 ("a TESS pixel is 21 arcsec"); the mission's own pages (TESS Science Support Center) were not read for this change, so the number is unchecked there. Reason: a property of the camera, in no data file of this project.
+  cone_pixels = 3, # MANUAL, WAIVER (2026-12-31, #115): Source: GitHub #115 and plans/0055-neighbour-census.md ("within three TESS pixels"). Reason: a choice of how wide to look, not a measurement.
+  arcsec_per_degree = 3600, # unit conversion: arcseconds in a degree
+  ppm_per_unit = 1e6, # unit conversion: parts per million in a depth written as a fraction
+  # The politeness of the run: one request at a time, at least this long apart (the rule of plans/0027-exofop-request.md).
+  request_gap_s = 5, # MANUAL, WAIVER (2026-12-31, #115): Source: plans/0027-exofop-request.md ("at least 5 s apart"), repeated in plans/0055. Reason: a courtesy to the archives, not a measurement.
+  # The stars: the positive control and every star above the cutoff. Both lists are read from their own homes.
+  control_claims_file = CONFIG$control_claims_file, # derived: the control's one home (its tic_id)
+  above_csv = "plans/min_events_above.csv", # plans/0013: one row per star, above_vetted says it is above the cutoff
+  above_tic_col = "tic_id",
+  above_flag_col = "above_vetted",
+  # Where each star's depth is: the smallest depth over every file that lists the star is the widest test. `unit` is ppm or fraction.
+  depth_sources = list(
+    list(csv = "plans/edge_trim_above_new.csv", tic = "tic_id", depth = "depth_ppm", unit = "ppm"),
+    list(csv = "plans/inspect_six_checks.csv", tic = "tic_id", depth = "depth_ppm", unit = "ppm"),
+    list(csv = "plans/control_signals.csv", tic = "tic_id", depth = "depth", unit = "fraction")
+  ),
+  # The requests (plans/0055, "Request plan"). The DR3 id of each star is asked with the query of CONFIG$gaia_adql_dr3_id (the
+  # follow-up stage's), one request per star; only the cone query is new. {ra}, {dec} and {radius_deg} are filled by
+  # R/neighbours.R after it checks they are finite numbers in range, so a reply cannot inject query text.
+  tic_columns = "ID,version,GAIA,ra,dec,Tmag,contratio",
+  adql_cone = paste(
+    "SELECT source_id, ra, dec, phot_g_mean_mag, ruwe, non_single_star FROM gaiadr3.gaia_source",
+    "WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', {ra}, {dec}, {radius_deg}))"
+  ),
+  cone_columns = c("source_id", "ra", "dec", "phot_g_mean_mag", "ruwe", "non_single_star"),
+  # Where the replies are kept (gitignored data/) and the tables a run writes (plans/0055, "Outputs of the run").
+  cache_dir = "data/neighbours",
+  out_neighbours_csv = "plans/neighbour_census_neighbours.csv",
+  out_verdicts_csv = "plans/neighbour_census_verdicts.csv",
+  out_queries_csv = "plans/neighbour_census_queries.csv"
+)
+CONFIG_NEIGHBOURS$cone_radius_arcsec <- CONFIG_NEIGHBOURS$cone_pixels * CONFIG_NEIGHBOURS$pixel_scale_arcsec # derived: three pixels at the pixel scale, never typed
+
 # The Models page (plans/0045-models-faq-asteroid-slice.md, GitHub #73): where its inputs and output are, and the layout of its two
 # plots. The words are in models/models.yml; every value on the page is read by code from its own home (the settings from
 # CONFIG_FLIPPED_TAIL above, the results from the committed tables below), none is typed. R/models.R and R/models_plot.R take this
