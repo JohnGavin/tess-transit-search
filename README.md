@@ -24,15 +24,25 @@ the dashboard’s FAQ page says how long and how that is found). The
 scale-up work has been run on one detector, camera 1 CCD 3 (CCD:
 charge-coupled device, one of a camera’s detector chips), fetched,
 reduced, hosted and searched in shards; no whole sector has been run. No
-detection is claimed: the signals found so far are candidates, and the
-test that could confirm them waits for the release of Sector 110 data.
+detection is claimed: the signals found so far are threshold-crossing
+events, the first rung of the ladder below, and the Sector 110 test
+waits for the release of that sector’s data. A repeat shows only that
+the dips persist; it cannot validate a planet. The ladder has four
+rungs: a threshold-crossing event (TCE: a dip that crosses the search’s
+noise cutoff), then a candidate (a TOI, a TESS Object of Interest,
+listed on ExoFOP, the community’s candidate site), then validated
+(false-positive probability under one per cent), then confirmed (mass
+measured, usually by radial velocity). The TOI disposition is not
+recorded here (it is the TESS team’s verdict on a candidate):
+INDETERMINATE, because the committed ExoFOP rows leave it empty (plan
+0027: it sits in a separate list of the record that was not kept).
 Results and the noise cutoff may still change. The open work is in
 [GitHub
 Issues](https://github.com/JohnGavin/tess-transit-search/issues), the
 numbered plans and their evidence tables are in [plans/](plans/), and
 what changed last is at the top of [CHANGELOG.md](CHANGELOG.md).
 
-Version: 0.1.48 (the `VERSION` file is its only home).
+Version: 0.1.49 (the `VERSION` file is its only home).
 
 ## Installation / setup with Nix
 
@@ -199,7 +209,7 @@ tracked files below each folder.
     plans/  (351 files)
     quiz/  (3 files)
     scripts/  (115 files)
-    tests/  (272 files)
+    tests/  (274 files)
     .Rprofile
     .gitattributes
     .gitignore
