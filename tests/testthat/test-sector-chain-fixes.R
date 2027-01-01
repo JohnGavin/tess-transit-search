@@ -289,6 +289,51 @@ test_that("a pull request is asked for only when the records branch differs from
   expect_false(grepl("by hand, or allow Actions", other$body, fixed = TRUE))
 })
 
+# The step "Open the pull request of the records" is run as the workflow has it, in a scratch repository whose origin/main is HEAD or is one commit
+# behind it, with a stand-in for `gh` that keeps its arguments and reports no open pull request.
+fx_pr_step <- function(changed) {
+  d <- withr::local_tempdir(.local_envir = parent.frame())
+  repo <- file.path(d, "repo")
+  dir.create(repo)
+  git <- function(...) suppressWarnings(system2("git", c("-C", shQuote(repo), "-c", "user.name=t", "-c", "user.email=t@example.test", ...), stdout = TRUE, stderr = TRUE))
+  git("init", "-q")
+  writeLines("a", file.path(repo, "records.csv"))
+  git("add", "-A")
+  git("commit", "-q", "-m", "base")
+  git("update-ref", "refs/remotes/origin/main", "HEAD")
+  if (changed) {
+    writeLines("b", file.path(repo, "records.csv"))
+    git("commit", "-q", "-am", "record")
+  }
+  stub <- file.path(d, "gh")
+  writeLines(c("#!/bin/bash", "echo \"$@\" >> \"$STUB_LOG\"", "if [ \"$1 $2\" = \"pr list\" ]; then echo 0; fi"), stub)
+  Sys.chmod(stub, "755")
+  out_file <- file.path(d, "github_output")
+  file.create(out_file)
+  withr::local_envvar(c(PATH = paste0(d, ":", Sys.getenv("PATH")), STUB_LOG = file.path(d, "log"), GITHUB_OUTPUT = out_file,
+                        SECTOR_CHAIN_BRANCH = "records-branch", GH_TOKEN = "x", GIT_CONFIG_GLOBAL = "/dev/null"))
+  step <- Filter(function(s) identical(s$id, "pr"), yaml::read_yaml(file.path(project_root, ".github", "workflows", "sector-chain.yml"))$jobs$record$steps)[[1L]]
+  out <- suppressWarnings(system2("bash", c("-c", shQuote(paste0("cd ", shQuote(repo), "\n", step$run))), stdout = TRUE, stderr = TRUE))
+  st <- attr(out, "status")
+  list(status = if (is.null(st)) 0L else st, output = readLines(out_file, warn = FALSE),
+       log = if (file.exists(file.path(d, "log"))) readLines(file.path(d, "log"), warn = FALSE) else character())
+}
+
+test_that("the pull request step stops with differs=false, calling no gh, when the records branch equals main", {
+  r <- fx_pr_step(changed = FALSE)
+  expect_identical(r$status, 0L)
+  expect_identical(r$output, "differs=false")
+  expect_identical(r$log, character())
+})
+
+test_that("the pull request step opens the pull request, with differs=true, when the records branch differs and none is open", {
+  r <- fx_pr_step(changed = TRUE)
+  expect_identical(r$status, 0L)
+  expect_identical(r$output, "differs=true")
+  expect_true(any(grepl("^pr list ", r$log)))
+  expect_true(any(grepl("^pr create ", r$log)))
+})
+
 test_that("the workflow passes the push outcome, the verdict and whether the branch differs to the notice step, and the pull request step looks at the difference", {
   wf <- yaml::read_yaml(file.path(project_root, ".github", "workflows", "sector-chain.yml"))
   tell <- fx_notice_step()
