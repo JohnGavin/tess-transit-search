@@ -143,7 +143,11 @@ eb_secondary_scan <- function(time, flux, period, t0, duration, primary_depth, t
       spread <- robust_sd(flux[!excl])
       if (is.finite(ref) && is.finite(spread) && spread > 0) {
         depth[k] <- ref - mean(flux[inw])
-        err[k] <- spread / sqrt(n[k])
+        # the window mean's variance is spread^2 / n; the reference median adds
+        # (pi / 2) spread^2 / n_ref (the large-sample variance of a median of
+        # normal data). The window is left out of the reference, so for a short
+        # period n_ref can be smaller than n and the second term matters.
+        err[k] <- spread * sqrt(1 / n[k] + (pi / 2) / n_ref[k])
       }
     }
   }

@@ -494,8 +494,33 @@ test_that("the window centres reach both ends of the allowed range, so the strip
   cv <- add_dip(scan_curve(P = 0.5628, D = 0.201, t0 = 0.3), at = 0.43, width = 0.04, depth = 0.03)
   r <- run_scan(cv)
   expect_identical(r$verdict, "FLAG")
-  expect_lt(abs(r$phase * cv$P - 0.3618), 0.2)
+  # the window that holds the dip is the one centred on the added last centre; the
+  # centre before it (0.3015 d) ends at 0.402 d, before the dip starts (0.41 d)
+  th <- inspect_thresholds(cfg_i())
+  centre <- r$phase * cv$P
+  expect_equal(centre, cv$P - th$secondary_scan_exclude * cv$D, tolerance = 1e-8)
+  expect_lt(abs(centre - 0.43), cv$D / 2 - 0.02)
   expect_gte(r$n_total, 3L)
+})
+
+test_that("the scan's error includes the reference median's uncertainty, so sigma on pure noise has unit spread (19613 #2)", {
+  # One window only (exclude = P / (2 D) puts first = last = P / 2): the window is 0.201 d
+  # of the 0.5628 d orbit and, with the window and the primary left out, the reference
+  # holds only 0.161 d. depth / err on pure noise should then have a standard deviation
+  # of 1 (the old spread / sqrt(n) gives about 1.7). 300 curves: the standard error of a
+  # standard deviation is about 1 / sqrt(2 x 300) = 4%, so 0.85 to 1.15 is about 3.5 of them.
+  P <- 0.5628
+  D <- 0.201
+  th <- inspect_thresholds(cfg_i())
+  th$secondary_scan_exclude <- P / (2 * D)
+  sig <- vapply(seq_len(300L), function(s) {
+    cv <- scan_curve(prim = 0, P = P, D = D, t0 = 0.3, span = 27, seed = 1000L + s)
+    r <- eb_secondary_scan(cv$time, cv$flux, P, cv$t0, D, 1e-2, th)
+    r$sigma
+  }, numeric(1))
+  expect_false(anyNA(sig))
+  expect_gt(stats::sd(sig), 0.85)
+  expect_lt(stats::sd(sig), 1.15)
 })
 
 test_that("the reference and the scatter leave the window out, so a wide secondary is still found (19609 #2)", {
@@ -528,8 +553,8 @@ test_that("the scan states how many windows were valid of how many, and low cove
   expect_true(is.na(low$flag))
   expect_match(low$reason, "coverage")
   # a FLAG stands whatever the coverage
-  flagged <- run_scan(drop_phases(scan_curve(sec_phase = 0.3), 0.45, 0.95))
-  expect_lt(flagged$n_valid / flagged$n_total, 1)
+  flagged <- run_scan(drop_phases(scan_curve(sec_phase = 0.3), 0.4, 0.95))
+  expect_lt(flagged$n_valid / flagged$n_total, CONFIG$inspect_secondary_scan_min_coverage)
   expect_identical(flagged$verdict, "FLAG")
 })
 

@@ -597,7 +597,7 @@ CONFIG <- list(
 # (git-hooks/lib/sql_gate.sh) treats the whole `CONFIG <- list(...)` call as one finding because it holds the Gaia
 # ADQL strings, so any edit inside the list reads as new SQL.
 CONFIG <- utils::modifyList(CONFIG, list(
-  inspect_secondary_scan_sigma = 4, # scan: FLAG at this sigma; above E2's 3 because many windows are tested: about period / (step x duration), from 5.6 to 351 for the stars in plans/eb_vetting_stars.csv (one-sided tail of 4 sigma 3.2e-5: at the top of the range 1.1% of stars get a false alarm, at the bottom 0.02%); kept at 4, as about 1% at the worst star is acceptable for a flag a person reads (19608, 19609)
+  inspect_secondary_scan_sigma = 4, # scan: FLAG at this sigma; above E2's 3 because many windows are tested: counted by code from the grid, 3 to 348 for the stars in plans/eb_vetting_stars.csv (one-sided tail of 4 sigma 3.2e-5, and the error now includes the reference median, so 4 sigma is 4 sigma: at the top of the range 1.1% of stars get a false alarm, at the bottom 0.01%; neighbouring windows overlap, so these are upper figures); kept at 4, as about 1% at the worst star is acceptable for a flag a person reads (19608, 19609)
   inspect_secondary_scan_step = 0.5, # scan: window centres are stepped by this many durations (half a window)
   inspect_secondary_scan_exclude = 1, # scan: centres at least this many durations from the primary centre (1: the window touches, does not overlap, the primary window)
   inspect_secondary_scan_min_coverage = 0.5 # scan: without a FLAG, fewer than this share of the windows valid is INDETERMINATE (half: the phases not tested might hold the secondary; a FLAG stands whatever the coverage)
