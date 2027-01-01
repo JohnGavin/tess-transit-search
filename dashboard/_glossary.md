@@ -10,8 +10,8 @@
 <div class="tablist" role="tablist" aria-label="Categories">
 <button type="button" class="tab" role="tab" id="gl-1-tab" aria-controls="gl-1-panel" aria-selected="true" tabindex="0">Catalogues and archives <span class="tab-count">17</span></button>
 <button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">16</span></button>
-<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">25</span></button>
-<button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">13</span></button>
+<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">26</span></button>
+<button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">17</span></button>
 <button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">19</span></button>
 <button type="button" class="tab" role="tab" id="gl-6-tab" aria-controls="gl-6-panel" aria-selected="false" tabindex="-1">Formulas (worked examples) <span class="tab-count">9</span></button>
 <button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">11</span></button>
@@ -130,10 +130,11 @@
 <p class="aka">TESS Object of Interest</p>
 <p class="short">A star where the TESS team found a signal worth following up with other telescopes.</p>
 <div class="body">
-<p>TOIs are numbered and carry a disposition (for example candidate, confirmed planet, or false positive). A TOI is a candidate list entry, not a confirmed planet.</p>
+<p>TOIs are numbered and carry a disposition (for example candidate, confirmed planet, or false positive). A TOI is a candidate list entry, not a confirmed planet; being listed does not validate it, and a repeat of its dips does not either. It is the second rung of the ladder that starts at a <a class="gl" href="#term-tce">TCE</a> and ends at a <a class="gl" href="#term-confirmed">confirmed</a> planet, with <a class="gl" href="#term-validated">validated</a> between.</p>
+<p>The ExoFOP rows saved by this project leave the disposition empty (it sits in a separate list of the record that was not kept), so the disposition of a TOI here is <a class="gl" href="#term-indeterminate">INDETERMINATE</a>, not &quot;candidate&quot;.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/toi-releases/" rel="noopener">TESS: TOI releases</a> &middot; <a href="https://arxiv.org/abs/2011.13951" rel="noopener">Guerrero et al. 2021, the TOI catalogue</a></p>
-<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-ctoi">CTOI</a>, <a class="gl" href="#term-exofop">ExoFOP</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-ctoi">CTOI</a>, <a class="gl" href="#term-exofop">ExoFOP</a>, <a class="gl" href="#term-tce">TCE</a>, <a class="gl" href="#term-validated">Validated</a>, <a class="gl" href="#term-confirmed">Confirmed</a>, <a class="gl" href="#term-indeterminate">INDETERMINATE</a></p>
 </article>
 <article class="term" id="term-ctoi">
 <h3><span class="term-name">CTOI</span> <a class="permalink" href="#term-ctoi" aria-label="Link to CTOI">#</a></h3>
@@ -369,6 +370,17 @@
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry" rel="noopener">Wikipedia: Transit photometry</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-transit">Transit (dip)</a>, <a class="gl" href="#term-events-with-data">Events with data</a>, <a class="gl" href="#term-odd-even-test">Odd-even test</a></p>
+</article>
+<article class="term" id="term-tce">
+<h3><span class="term-name">TCE</span> <a class="permalink" href="#term-tce" aria-label="Link to TCE">#</a></h3>
+<p class="aka">Threshold-crossing event</p>
+<p class="short">A signal whose strength crosses the search's threshold: the first rung of the ladder from a dip to a planet.</p>
+<div class="body">
+<p>The ladder has four rungs: a threshold-crossing event (TCE), then a candidate (a <a class="gl" href="#term-toi">TOI</a>), then <a class="gl" href="#term-validated">validated</a>, then <a class="gl" href="#term-confirmed">confirmed</a>. Here a signal that passes the <a class="gl" href="#term-noise-cutoff">noise cutoff</a> is a TCE.</p>
+<p>A TCE can still be noise, a star's own variability or an <a class="gl" href="#term-eclipsing-binary">eclipsing binary</a>. A repeat in a later sector shows only that the dips persist; it does not move a TCE up the ladder by itself.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry" rel="noopener">Wikipedia: Methods of detecting exoplanets, transit photometry</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-toi">TOI</a>, <a class="gl" href="#term-validated">Validated</a>, <a class="gl" href="#term-confirmed">Confirmed</a>, <a class="gl" href="#term-noise-cutoff">Noise cutoff (flipped_q99)</a>, <a class="gl" href="#term-false-alarm-vs-false-positive">False-alarm and false-positive probability</a></p>
 </article>
 <article class="term" id="term-depth">
 <h3><span class="term-name">Depth</span> <a class="permalink" href="#term-depth" aria-label="Link to Depth">#</a></h3>
@@ -675,9 +687,52 @@
 <p class="short">Writing down a test and how it will be judged before seeing the result, in a dated public record.</p>
 <div class="body">
 <p>Each experiment in this project commits its criteria and its prediction before any code or run that could show the answer. The positive control's author deposited a prediction for a later sector on <a class="gl" href="#term-zenodo">Zenodo</a>, and the pipeline reads that record to cross-check the claimed period.</p>
+<p>A prediction that comes true shows that the forecast works; it does not validate a planet or move a candidate up the ladder that starts at a <a class="gl" href="#term-tce">TCE</a>.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Preregistration_(science)" rel="noopener">Wikipedia: Preregistration</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-zenodo">Zenodo</a>, <a class="gl" href="#term-positive-control">Positive control (TIC 4206066)</a>, <a class="gl" href="#term-indeterminate">INDETERMINATE</a></p>
+</article>
+<article class="term" id="term-validated">
+<h3><span class="term-name">Validated</span> <a class="permalink" href="#term-validated" aria-label="Link to Validated">#</a></h3>
+<p class="aka">Statistically validated planet</p>
+<p class="short">A candidate whose false-positive probability has been worked out and found under one per cent; still no measured mass.</p>
+<div class="body">
+<p>A candidate is validated when a calculation from the star's data (its light curve, images and catalogue values) puts the chance that something other than a planet made the dips under one per cent. That chance is the false-positive probability, which is not the false-alarm probability: see <a class="gl" href="#term-false-alarm-vs-false-positive">false-alarm against false-positive probability</a>.</p>
+<p>Validation is the third rung of the ladder, above a <a class="gl" href="#term-toi">TOI</a> and below a <a class="gl" href="#term-confirmed">confirmed</a> planet. It rests on a model of the possible impostors, not on a measured mass.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry" rel="noopener">Wikipedia: Methods of detecting exoplanets, transit photometry</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-tce">TCE</a>, <a class="gl" href="#term-toi">TOI</a>, <a class="gl" href="#term-confirmed">Confirmed</a>, <a class="gl" href="#term-false-alarm-vs-false-positive">False-alarm and false-positive probability</a></p>
+</article>
+<article class="term" id="term-confirmed">
+<h3><span class="term-name">Confirmed</span> <a class="permalink" href="#term-confirmed" aria-label="Link to Confirmed">#</a></h3>
+<p class="aka">Confirmed planet</p>
+<p class="short">A planet whose mass has been measured, usually from the star's radial velocity; the top rung of the ladder.</p>
+<div class="body">
+<p>A planet is confirmed when its mass is measured, usually from the star's <a class="gl" href="#term-radial-velocity">radial velocity</a> (the back-and-forth wobble of its speed along our line of sight), which shows the object has a planet's mass and not a star's.</p>
+<p>A repeat of the dips in a later sector shows only that they persist; it does not reach this rung, or the <a class="gl" href="#term-validated">validated</a> one below it. The ladder is <a class="gl" href="#term-tce">TCE</a>, <a class="gl" href="#term-toi">TOI</a>, validated, confirmed.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Radial_velocity" rel="noopener">Wikipedia: Radial-velocity method</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-tce">TCE</a>, <a class="gl" href="#term-toi">TOI</a>, <a class="gl" href="#term-validated">Validated</a>, <a class="gl" href="#term-radial-velocity">Radial velocity</a></p>
+</article>
+<article class="term" id="term-radial-velocity">
+<h3><span class="term-name">Radial velocity</span> <a class="permalink" href="#term-radial-velocity" aria-label="Link to Radial velocity">#</a></h3>
+<p class="short">The speed of a star along our line of sight, measured from the shift of its spectral lines; a planet's pull makes it wobble.</p>
+<div class="body">
+<p>A planet and its star orbit their common centre of mass, so the star's speed toward and away from us varies with the planet's period. The size of the variation gives the planet's mass, which is why a radial-velocity measurement is how a transit candidate is usually <a class="gl" href="#term-confirmed">confirmed</a>.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Radial_velocity" rel="noopener">Wikipedia: Radial-velocity method</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-confirmed">Confirmed</a>, <a class="gl" href="#term-transit">Transit (dip)</a></p>
+</article>
+<article class="term" id="term-false-alarm-vs-false-positive">
+<h3><span class="term-name">False-alarm and false-positive probability</span> <a class="permalink" href="#term-false-alarm-vs-false-positive" aria-label="Link to False-alarm and false-positive probability">#</a></h3>
+<p class="aka">Noise against astrophysical impostor</p>
+<p class="short">False alarm: noise alone makes a signal this strong. False positive: a real non-planet cause (an impostor) makes it.</p>
+<div class="body">
+<p>The false-alarm probability is the chance that noise alone, with no star-made signal at all, produces a signal at least as strong as the one seen. The <a class="gl" href="#term-noise-cutoff">noise cutoff</a> controls it.</p>
+<p>The false-positive probability is the chance that the dips are real but are not a planet: an <a class="gl" href="#term-eclipsing-binary">eclipsing binary</a>, a <a class="gl" href="#term-variable-star">variable star</a> or a neighbouring star's eclipses blended into the aperture. A low false-alarm probability does not make this one low, and only the second is the one a <a class="gl" href="#term-validated">validated</a> planet needs.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/False_positives_and_false_negatives" rel="noopener">Wikipedia: False positives and false negatives</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-noise-cutoff">Noise cutoff (flipped_q99)</a>, <a class="gl" href="#term-validated">Validated</a>, <a class="gl" href="#term-tce">TCE</a>, <a class="gl" href="#term-eclipsing-binary">Eclipsing binary</a>, <a class="gl" href="#term-variable-star">Variable star</a></p>
 </article>
 <article class="term" id="term-predictive-interval">
 <h3><span class="term-name">Predictive interval</span> <a class="permalink" href="#term-predictive-interval" aria-label="Link to Predictive interval">#</a></h3>

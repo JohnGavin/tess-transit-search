@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-31 (a repeat cannot confirm a planet: the candidate ladder in the README and the glossary; fixes GitHub #113)
+
+### Completed
+- `README.qmd` said the Sector 110 test "could confirm" the candidates. A repeat shows only that the dips persist. The status paragraph now calls the signals threshold-crossing events and gives the ladder: threshold-crossing event (TCE), candidate (a TOI), validated (false-positive probability under one per cent), confirmed (mass measured, usually by radial velocity). `README.md` was re-rendered from it. No other public source (dashboard pages, FAQ, quiz, models, dashboard scripts) said that a repeat, forecast or test confirms; the premise was checked by searching them all for "confirm".
+- `glossary/terms.yml`: new terms TCE, Validated, Confirmed, Radial velocity, and "False-alarm and false-positive probability" (noise against an astrophysical impostor); the TOI entry now says that being listed, or a repeat, does not validate, and that the disposition is INDETERMINATE in this project; the Pre-registration entry says a correct prediction shows the forecast works, not that a planet is validated. The four glossary outputs were rebuilt.
+- `dashboard/lib/charts-predictions.js`: the first use of "pre-registered" in each of the two captions of the Predictions chart now links to the glossary term, as the other terms in those captions do (the column heads and legend already did).
+- TOI disposition: `plans/exofop_rows.csv` leaves it empty because the record's disposition sits in a separate list that was not kept (plan 0027). Nothing was fetched, so it is not filled; the README and the TOI glossary entry say it is INDETERMINATE and why.
+- Tests: `tests/testthat/test-candidate-wording.R` (new) fails when a public source says a repeat, forecast, test or Sector 110 confirms (judged before the allow-list, so the allow-list cannot excuse it), when any other use of "confirm" is not on `tests/candidate_wording_allow.csv` (every row has a reason; a row that matches nothing fails), when the ladder terms are missing, and when the Predictions captions do not link "pre-registration". Seen failing first (14 failed, 11 passed) and again after putting "could confirm" back into `README.qmd`.
+- `VERSION` 0.1.48 to 0.1.49 (patch).
+
+### Known Limitations
+- The reference links of the new glossary entries (Wikipedia pages) were not checked for reachability, because nothing may be fetched in this change; `scripts/check_glossary_links.R` does that.
+- The Models page still names the pipeline's repeat-search stages "confirmation" (`R/confirm.R`, `R/confirm_fresh.R`). They describe code, are on the allow-list with that reason, and were not renamed here.
+
 ## 2026-12-31 (a GitHub job that records each chunk and starts the next one by itself; refs GitHub #85)
 
 ### Completed
