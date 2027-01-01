@@ -74,11 +74,11 @@ eb_stage_outcome <- function(e_outcomes) {
 # centres are stepped by `secondary_scan_step` durations from `secondary_scan_exclude`
 # durations after the primary centre, and the last allowed centre (the same distance
 # before the next primary) is always added, so the grid reaches both ends. Per window,
-# depth and error as in window_depth(): the reference (median flux) and the scatter
-# (robust, over sqrt(n)) come from the points outside the primary window AND that
-# window, as fold_depths() does, so a secondary does not enter its own reference. A
-# window with fewer than `secondary_min_bins` points, or fewer than that many
-# reference points, or no scatter, is not valid.
+# the depth is computed as in window_depth(), but the error adds the reference median's
+# variance, spread * sqrt(1/n + (pi/2)/n_ref), so it differs from E2's error. The
+# reference and spread come from points outside both windows, as fold_depths() does,
+# so a secondary does not enter its own reference. A window with fewer than
+# `secondary_min_bins` points, or too few reference points, or no scatter, is not valid.
 #   time, flux    the binned light curve (as E2 uses it)
 #   primary_depth the primary depth (fraction of flux), from the stage's E2 columns
 #   th            inspect_thresholds(): the scan settings, secondary_sigma
