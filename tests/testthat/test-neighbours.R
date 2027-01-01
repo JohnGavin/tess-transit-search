@@ -163,6 +163,20 @@ test_that("an injected bright neighbour gives FLAG, the same cone without it doe
   expect_identical(clean$row$n_neighbours, 1L)
 })
 
+test_that("a neighbour brighter than the target is called brighter in the reason, with no negative number, and the signed value is kept", {
+  cone <- cone_without(NO_MAG)
+  g_target <- cone$data$phot_g_mean_mag[cone$data$source_id == TARGET]
+  cone$data$phot_g_mean_mag[cone$data$source_id == BRIGHT] <- g_target - 1.2
+  out <- verdict_of(cone = cone)
+  expect_identical(out$row$verdict, "FLAG")
+  expect_equal(out$row$brightest_cause_delta_mag, -1.2)
+  expect_match(out$row$reason, "1.20 mag brighter than the target", fixed = TRUE)
+  expect_no_match(out$row$reason, "-1.20", fixed = TRUE)
+  expect_no_match(out$row$reason, "fainter than the target", fixed = TRUE)
+  # a fainter neighbour keeps the old wording
+  expect_match(verdict_of()$row$reason, "1.50 mag fainter than the target", fixed = TRUE)
+})
+
 test_that("a neighbour that is too faint to cause the dip does not flag", {
   out <- verdict_of(cone = cone_without(c(BRIGHT, NO_MAG)))
   expect_identical(out$row$verdict, "PASS")
@@ -465,6 +479,40 @@ test_that("a run makes exactly the planned requests through the fetch function i
   expect_identical(slept, rep(ncfg$request_gap_s, 4L))
   # the addresses are the two of the settings, nothing else
   expect_setequal(unique(vapply(rec$calls, `[[`, "", "url")), c(RUN_CFG$tic_api_url, RUN_CFG$gaia_tap_url))
+})
+
+test_that("the attempts a request took are recorded in its query row, and a retried request still counts once", {
+  forbid_real_fetch()
+  rec <- recording_fetch()
+  fetch <- function(url, post = NULL, cfg) {
+    r <- rec$fn(url, post, cfg)
+    r$attempts <- 3L
+    r
+  }
+  out <- neighbour_run(run_stars(), fetch, RUN_CFG, ncfg, withr::local_tempdir(), sleep = function(s) NULL)
+  expect_true("attempts" %in% names(out$queries))
+  expect_identical(out$queries$attempts, rep(3L, 5L))
+  expect_identical(out$requests_made, 5L)
+})
+
+test_that("a cached reply has no attempts, and the record file and the printed line carry them", {
+  forbid_real_fetch()
+  cache <- withr::local_tempdir()
+  fetch <- function(url, post = NULL, cfg) {
+    r <- recording_fetch()$fn(url, post, cfg)
+    r$attempts <- 2L
+    r
+  }
+  neighbour_run(run_stars(), fetch, RUN_CFG, ncfg, cache, sleep = function(s) NULL)
+  second <- neighbour_run(run_stars(), fetch, RUN_CFG, ncfg, cache, sleep = function(s) NULL)
+  expect_true(all(is.na(second$queries$attempts)))
+  path <- withr::local_tempfile(fileext = ".csv")
+  first <- neighbour_run(run_stars(), fetch, RUN_CFG, ncfg, withr::local_tempdir(), sleep = function(s) NULL)
+  neighbour_append_queries(first$queries, "20270101T000000", path)
+  rec <- utils::read.csv(path)
+  expect_identical(rec$attempts, rep(2L, 5L))
+  expect_match(neighbour_requests_line(first, 31L), "5 of at most 31", fixed = TRUE)
+  expect_match(neighbour_requests_line(first, 31L), "10 HTTP attempts", fixed = TRUE)
 })
 
 test_that("a second run reads the cache and makes no request", {

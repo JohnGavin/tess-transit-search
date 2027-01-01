@@ -131,10 +131,11 @@ neighbour_verdict <- function(x, ncfg, fit) {
     if (is.na(x$ruwe_high)) undecided <- c(undecided, "RUWE is empty for the target")
     if (is.na(x$nss_eclipsing)) undecided <- c(undecided, "non_single_star is empty for the target")
     if (isTRUE(x$n_can_cause > 0L)) {
+      # the sign of delta_mag says which way: a negative value is a neighbour brighter than the target
       fired <- c(fired, sprintf(
-        "%d neighbour%s can cause a dip of this depth; the brightest is DR3 %s, %.1f arcsec away and %.2f mag fainter than the target (limit %.2f mag)",
+        "%d neighbour%s can cause a dip of this depth; the brightest is DR3 %s, %.1f arcsec away and %.2f mag %s than the target (limit %.2f mag)",
         x$n_can_cause, plural_s(x$n_can_cause), x$brightest_cause_id, x$brightest_cause_sep_arcsec,
-        x$brightest_cause_delta_mag, x$mag_limit))
+        abs(x$brightest_cause_delta_mag), if (x$brightest_cause_delta_mag < 0) "brighter" else "fainter", x$mag_limit))
     }
     if (isTRUE(x$ruwe_high)) {
       fired <- c(fired, sprintf("RUWE %.2f is above %s (the single-star fit is poor)", x$ruwe, format(fit$ruwe_max)))
@@ -380,7 +381,8 @@ neighbour_cache_key <- function(label, url, post) {
 #   cache_dir: where the replies are kept; a request whose reply is there is not made again
 #   sleep:  called with ncfg$request_gap_s between two requests that are made
 #   budget: the most requests made in one run; a request beyond it is an error, before it is made
-# Returns list(verdicts, neighbours, queries, requests_made). The TIC request comes first; then, for each star whose TIC row
+# Returns list(verdicts, neighbours, queries, requests_made, attempts_made): a request that was retried is one request against the
+# budget and one row of `queries`, whose `attempts` column says how many HTTP attempts it took. The TIC request comes first; then, for each star whose TIC row
 # has a Gaia DR2 id, the request for its DR3 id; then, for each star whose DR3 id and position are known, its cone.
 neighbour_run <- function(stars, fetch, cfg, ncfg, cache_dir, sleep = Sys.sleep,
                           budget = neighbour_request_budget(nrow(stars))) {
@@ -390,9 +392,13 @@ neighbour_run <- function(stars, fetch, cfg, ncfg, cache_dir, sleep = Sys.sleep,
   dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
   state <- new.env()
   state$made <- 0L
+  state$attempts <- 0L
   state$queries <- list()
-  add_query <- function(purpose, url, detail, http_status, status, message) {
-    state$queries[[length(state$queries) + 1L]] <- query_row(purpose, url, detail, http_status, status, message)
+  # `attempts`: the HTTP attempts one request took (NA for a reply read from the cache, which made none)
+  add_query <- function(purpose, url, detail, http_status, status, message, attempts = NA_integer_) {
+    q <- query_row(purpose, url, detail, http_status, status, message)
+    q$attempts <- as.integer(attempts)
+    state$queries[[length(state$queries) + 1L]] <- q
     length(state$queries)
   }
   ask <- function(label, purpose, url, post, detail) {
@@ -411,8 +417,10 @@ neighbour_run <- function(stars, fetch, cfg, ncfg, cache_dir, sleep = Sys.sleep,
     state$made <- state$made + 1L
     resp <- fetch(url, post, cfg)
     ok <- isTRUE(resp$ok)
+    tries <- if (is.null(resp$attempts)) NA_integer_ else resp$attempts
+    state$attempts <- state$attempts + if (is.na(tries)) 1L else as.integer(tries)
     list(ok = ok, text = resp$text, message = resp$message, cached = FALSE, path = path,
-         idx = add_query(purpose, url, detail, resp$http_status, if (ok) "ok" else "request_failed", resp$message))
+         idx = add_query(purpose, url, detail, resp$http_status, if (ok) "ok" else "request_failed", resp$message, tries))
   }
   # Records how a reply parsed; a reply that parsed as an answer is kept for the next run.
   settle <- function(a, status, message = NA_character_, n_rows = NA_integer_, keep = FALSE) {
@@ -480,8 +488,8 @@ neighbour_run <- function(stars, fetch, cfg, ncfg, cache_dir, sleep = Sys.sleep,
   })
   list(verdicts = dplyr::bind_rows(lapply(rows, `[[`, "row")),
        neighbours = dplyr::bind_rows(lapply(rows, `[[`, "neighbours")),
-       queries = dplyr::bind_rows(state$queries)[, QUERY_COLUMNS],
-       requests_made = state$made)
+       queries = dplyr::bind_rows(state$queries)[, c(QUERY_COLUMNS, "attempts")],
+       requests_made = state$made, attempts_made = state$attempts)
 }
 
 # The lines the script prints before it makes any request: the stars with their depth and magnitude limit, the cone radius and
@@ -506,15 +514,20 @@ neighbour_run_label <- function(now = Sys.time()) format(now, "%Y%m%dT%H%M%S", t
 neighbour_append_queries <- function(queries, run, path) {
   made <- queries[queries$status != "cached", , drop = FALSE]
   made$run <- rep(run, nrow(made))
-  text <- c("run", "purpose", "url", "detail", "status", "message")
+  text <- c("run", "purpose", "url", "detail", "status", "message")  # `attempts` is read as it comes (a number)
   old <- if (file.exists(path)) {
     utils::read.csv(path, stringsAsFactors = FALSE, colClasses = stats::setNames(rep("character", length(text)), text))
   }
   all <- dplyr::bind_rows(old, as.data.frame(made))
   all$run[is.na(all$run)] <- ""
   dir.create(dirname(path), showWarnings = FALSE, recursive = TRUE)
-  utils::write.csv(all[, c(QUERY_COLUMNS, "run")], path, row.names = FALSE, na = "")
+  utils::write.csv(all[, c(QUERY_COLUMNS, "attempts", "run")], path, row.names = FALSE, na = "")
   invisible(all)
+}
+
+# The last printed line: the requests made against the budget and the HTTP attempts they took (a retry is not a new request).
+neighbour_requests_line <- function(out, budget) {
+  sprintf("requests made: %d of at most %d (%d HTTP attempts, retries included)", out$requests_made, budget, out$attempts_made)
 }
 
 # What `neighbour_census.R --go` does, with the fetch function and the project folder handed in so a test makes no request.
@@ -540,6 +553,6 @@ neighbour_census_go <- function(root, stars, fetch, cfg, ncfg, run_cfg, git_sha,
                              git_sha = git_sha),
                  file.path(root, run_cfg$run_log_csv), file.path(root, run_cfg$data_dir))
   print(out$verdicts[, c("tic_id", "role", "verdict", "reason")], n = Inf, width = Inf)
-  cat(sprintf("requests made: %d of at most %d\n", out$requests_made, neighbour_request_budget(nrow(stars))))
+  cat(neighbour_requests_line(out, neighbour_request_budget(nrow(stars))), "\n", sep = "")
   list(status = if (any(out$verdicts$verdict == "INDETERMINATE")) 3L else 0L, out = out)
 }

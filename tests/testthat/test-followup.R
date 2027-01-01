@@ -114,6 +114,17 @@ test_that("followup_http reads a file:// address and reports a missing one inste
   expect_true(nzchar(gone$message))
 })
 
+test_that("followup_http reports how many attempts it made: one for a first success, all of them for a failure that is retried", {
+  f <- withr::local_tempfile(fileext = ".csv")
+  writeLines("a,b\n1,2", f)
+  expect_identical(followup_http(paste0("file://", f), NULL, fcfg())$attempts, 1L)
+  cfg <- fcfg()
+  cfg$followup_tries <- 3L
+  gone <- followup_http(paste0("file://", f, ".absent"), NULL, cfg)
+  expect_false(gone$ok)
+  expect_identical(gone$attempts, 3L)
+})
+
 test_that("parse_csv_reply separates a table, an empty table and an error page", {
   p <- parse_csv_reply("a,b\n1,2\n3,4", c("a", "b"))
   expect_identical(p$status, "ok")

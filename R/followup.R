@@ -48,11 +48,14 @@ QUERY_COLUMNS <- c("purpose", "url", "detail", "http_status", "status", "message
 # One request with retries. `post`: a named list of form fields (NULL = GET).
 # Retries on a network error, HTTP 5xx and 429; a client error will not change.
 # cfg: followup_tries, followup_retry_wait_s, download_timeout_s. Returns
-# list(ok, http_status, text, message).
+# list(ok, http_status, text, message, attempts): `attempts` is the number of HTTP attempts the call made (1 when the first
+# one answered); the other stages read the named fields they need and ignore it.
 followup_http <- function(url, post = NULL, cfg) {
   msg <- NA_character_
   code <- NA_integer_
+  attempts <- 0L
   for (i in seq_len(cfg$followup_tries)) {
+    attempts <- i
     h <- curl::new_handle(timeout = cfg$download_timeout_s, followlocation = TRUE)
     if (!is.null(post)) {
       body <- paste0(names(post), "=", vapply(post, curl::curl_escape, character(1)), collapse = "&")
@@ -70,10 +73,10 @@ followup_http <- function(url, post = NULL, cfg) {
         txt <- tryCatch(rawToChar(res$content), error = function(e) e)
         if (inherits(txt, "error")) {
           return(list(ok = FALSE, http_status = code, text = NA_character_,
-                      message = paste("reply is not text:", conditionMessage(txt))))
+                      message = paste("reply is not text:", conditionMessage(txt)), attempts = attempts))
         }
         Encoding(txt) <- "UTF-8"
-        return(list(ok = TRUE, http_status = code, text = txt, message = NA_character_))
+        return(list(ok = TRUE, http_status = code, text = txt, message = NA_character_, attempts = attempts))
       }
       msg <- paste("HTTP", code)
       retry <- code >= 500L || code == 429L
@@ -81,7 +84,7 @@ followup_http <- function(url, post = NULL, cfg) {
     if (!retry) break
     if (i < cfg$followup_tries) Sys.sleep(cfg$followup_retry_wait_s)
   }
-  list(ok = FALSE, http_status = code, text = NA_character_, message = msg)
+  list(ok = FALSE, http_status = code, text = NA_character_, message = msg, attempts = attempts)
 }
 
 query_row <- function(purpose, url, detail = NA_character_, http_status = NA_integer_,
