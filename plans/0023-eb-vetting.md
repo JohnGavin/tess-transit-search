@@ -342,3 +342,39 @@ script, it is now `tar_make()` alone.
 ## Note (2026-11-08): `scripts/render_plan_0023.R` moved into the pipeline
 
 Added after the sections above; nothing above was edited. The tables and the three sentences of the results section are now written by the file target `plan_0023` (`render_plan_eb_vetting()`, `R/plan_render.R`) from the `eb_out_*` file targets. It replaces only the lines between the BEGIN/END table markers; a test checks that every other byte of the plan is written back unchanged.
+
+## Note (2027-01-01): the secondary-eclipse scan at all phases (issue #121)
+
+Added after the sections above; nothing above was edited. Written and committed before the scan's code.
+
+- **What:** E2 looks for a secondary eclipse only at phase 0.5 (`fold_depths()`, `R/inspect.R`; the reasons at `R/eb_vetting.R` 262 and 267 say "at phase 0.5"). An eccentric eclipsing binary has its secondary elsewhere, so E2 passes it. A new scan looks at every phase outside the primary's window and reports the deepest secondary, its significance, and a depth limit.
+- **Why it matters:** a PASS of E2 on an eccentric binary is a false reassurance; the scan turns it into a FLAG, or says plainly that it could not decide.
+- **Committed verdicts:** none change. E2 keeps its phase-0.5 value, its columns and its place in `EB_CHECKS` and in `eb_outcome`. The scan is reported beside it, in new columns of the stage's wide star table (`eb_stars`), whose committed CSV (`plans/eb_vetting_stars.csv`) selects its columns and so is unchanged. `plans/eb_vetting_checks.csv` (one row per check) is unchanged because the scan is not a new row of `EB_CHECKS`. Folding the scan into `eb_outcome` would change committed values only for a star the scan FLAGs that E2 passed; which those are cannot be known without re-running the stage on the stored data, so that step is left for a later PR, after the rerun lists them.
+- **Status:** predictions below written before any code; tests written red first.
+
+### The scan
+
+1. Fold the binned light curve on the signal's period and epoch, as E2 does.
+2. Primary window: phase distance from the primary centre below `duration / 2`. It is never scanned.
+3. Candidate windows: width `duration` (E2's width), centres stepped by `secondary_scan_step` x `duration` days, and only centres at least `secondary_scan_exclude` x `duration` days from the primary centre (at 1 the window touches the primary window but does not overlap it). If the period leaves no such centre, or `duration` is not finite and positive, the result is INDETERMINATE.
+4. Per window: depth = reference minus mean flux of the points in it; reference = median flux outside the primary window; error = robust scatter (MAD) of the points outside the primary window over the square root of the number of points in the window; sigma = depth / error. A window with fewer than `secondary_min_bins` points or no scatter estimate is not valid (E2's own conditions).
+5. Reported: the deepest valid window that meets both FLAG conditions, else the deepest valid window: its phase (cycles, 0 to 1 from the primary centre), depth (ppm), sigma and number of bins. The depth limit is the largest over the valid windows of `depth + secondary_sigma x error` (ppm), the limit at the weakest-constrained phase; it is reported also as a fraction of the primary depth.
+6. Verdict:
+   - FLAG: some valid window has sigma at least `secondary_scan_sigma` AND depth at least `secondary_frac` x primary depth (E2's second condition, unchanged).
+   - PASS: at least one valid window, none meets both, and the primary depth is finite and positive.
+   - INDETERMINATE: no valid window, or the primary depth is not finite and positive, or the period leaves no room. Never a PASS.
+
+### Settings (config.R, stage group `inspect`, one home)
+
+- `inspect_secondary_scan_sigma = 4`. The scan tests many windows (about `period / (step x duration)`, several tens), so the single-window 3 of E2 would flag noise: at 4 sigma one window has a one-sided Gaussian tail of 3.2e-5, and about 100 windows give about 0.3% per star. Chosen before any run; not tuned on data.
+- `inspect_secondary_scan_step = 0.5`: half a window, so a secondary is never split across two windows by more than half of it.
+- `inspect_secondary_scan_exclude = 1`: as in step 3.
+- Reused unchanged: `secondary_sigma` (the limit's multiplier), `secondary_frac`, `secondary_min_bins`.
+
+### Predictions (stated before the tests)
+
+1. A synthetic eccentric binary with a V-shaped secondary at phase about 0.3: the scan FLAGs it and reports a phase within 0.02 of 0.3; E2 (phase 0.5) does not FLAG it.
+2. A circular binary with the secondary at 0.5: the scan and E2 both FLAG it, the scan at phase 0.5.
+3. A clean box transit: the scan PASSes with a finite depth limit.
+4. Too little data (fewer than `secondary_min_bins` points in every window): INDETERMINATE with no depth limit.
+5. Two mutations each turn a test red and are restored: (a) scanning only phase 0.5 (prediction 1 fails); (b) including the primary window in the scan (prediction 3 fails, a clean transit is then FLAGged by its own primary).
