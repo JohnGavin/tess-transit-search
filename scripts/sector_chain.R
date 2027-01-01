@@ -1,13 +1,16 @@
 # The two steps of the chunk chain that need R (plans/0049-sector-scale.md, last fold; GitHub #85), run by .github/workflows/sector-chain.yml in the
 # project's Nix shell. The rules are in R/sector_chain.R; this script only reads, calls them and writes the job outputs.
 #   Rscript --vanilla scripts/sector_chain.R --phase=identify --run-id=<run id>
-#       Which chunk was the finished run? Reads the run, its job list and the log of its preflight job with read-only `gh` calls. Outputs:
+#       Which chunk was the finished run? Reads the run, its job list and the log of its preflight job with read-only `gh` calls. A run that is
+#       still going (the chain was started by the hand-off job of that run, GitHub #85) is waited for, bounded by
+#       CONFIG_SECTOR$sector_chain_wait_limit_s and polled every CONFIG_SECTOR$sector_chain_wait_poll_s; past the limit: INDETERMINATE. Outputs:
 #       act (true when it is a chunk of an allowed stage, so it is to be recorded), stage, chunk, label, action (none or notice), state,
 #       reason, notice, exit.
 #   Rscript --vanilla scripts/sector_chain.R --phase=record --run-id=<run id> --stage=<key> --chunk=<n> --label=<label>
 #       Records the chunk with scripts/record_sector_gate.R (the recorder, unchanged), reads the verdict from the committed gate table, checks
 #       that only the recorder's own files changed, and decides what follows (R/sector_chain.R, sector_chain_decide()). Outputs: recorded
-#       (true when the tables are there and nothing else changed), resumed, verdict, action (dispatch, notice or none), state, reason, notice,
+#       (true when the tables are there and nothing else changed), resumed, verdict, action (dispatch, notice or none; none also when a run of
+#       the sector workflow already holds the next chunk's label: the second chain run for one chunk), state, reason, notice,
 #       next_stage, next_chunk, next_label, exit. It writes only the recorder's tables and the run log under plans/; it commits and pushes nothing.
 # The kill switch is the repository variable named by CONFIG_SECTOR$sector_chain_switch_var, passed as an environment variable of that name;
 # an unset or `true` value lets the chain act, any other stops it (nothing is read, nothing is recorded). The outputs go to the file named by
@@ -81,6 +84,20 @@ run_phase <- function() {
   read <- sector_chain_read_run(run_id, repo, sector_chain_gh_fn, tries, wait_s)
 
   if (identical(phase, "identify")) {
+    # GitHub #85: a chain started by the hand-off job of the run starts while that run is still going (the hand-off is its last job): wait, bounded,
+    # for the run to complete. A run that does not complete in time, or cannot be read, is INDETERMINATE and a person is told; nothing is started.
+    if (isTRUE(read$run$ok) && !identical(read$run$status, "completed")) {
+      w <- sector_chain_wait_completed(function() sector_chain_read_run(run_id, repo, sector_chain_gh_fn, tries, wait_s)$run,
+                                       CONFIG_SECTOR$sector_chain_wait_limit_s, CONFIG_SECTOR$sector_chain_wait_poll_s)
+      cat("wait for the run to finish: ", w$state, " after ", w$waited_s, " s ", w$reason, "\n", sep = "")
+      if (!identical(w$state, "PASS")) {
+        unknown <- list(state = "INDETERMINATE", reason = w$reason, stage = NA_character_, chunk = NA_integer_, label = NA_character_)
+        d <- sector_chain_decide(unknown, NULL, job_list, allowed, enabled, 0L, 0L, FALSE, FALSE, run_url)
+        emit(list(act = "false", stage = d$stage, chunk = d$chunk, label = d$label, action = d$action, state = d$state, reason = d$reason, notice = d$notice, exit = d$exit))
+        return(d$exit)
+      }
+      read <- sector_chain_read_run(run_id, repo, sector_chain_gh_fn, tries, wait_s) # the jobs of the finished run
+    }
     ident <- sector_chain_identify(read$run, read$states, read$log_fn, job_list, stages, allowed, workflow_path)
     if (identical(ident$state, "IDENTIFIED")) {
       emit(list(act = "true", stage = ident$stage, chunk = ident$chunk, label = ident$label, action = "", state = "IDENTIFIED", reason = "", notice = NA, exit = 0L))
@@ -129,12 +146,17 @@ run_phase <- function() {
   # what is going on beside this run, and whether the next chunk is already recorded or labelled; each is NA when it cannot be told
   nx <- sector_chain_next(job_list, stage, chunk)
   runs <- sector_gh_call(c("api", sprintf("repos/%s/actions/workflows/%s/runs?per_page=100", repo, CONFIG_SECTOR$sector_chain_run_workflow)), sector_chain_gh_fn, tries, wait_s)
-  state <- if (runs$ok && isTRUE(read$run$ok)) sector_chain_runs_state(runs$out, run_id, read$run$created_at) else list(ok = FALSE, busy = NA_integer_, newer = NA_integer_)
   has_next <- !is.na(nx$next_chunk)
+  # next_started: a run of the sector workflow already holds the next chunk's label (the second chain run for one chunk finds the chunk the first started)
+  state <- if (runs$ok && isTRUE(read$run$ok)) {
+    sector_chain_runs_state(runs$out, run_id, read$run$created_at, nx$next_label)
+  } else {
+    list(ok = FALSE, busy = NA_integer_, newer = NA_integer_, next_started = NA)
+  }
   next_recorded <- if (has_next) sector_chain_next_recorded(out_dir, stage, nx$next_chunk, stages) else FALSE
   label_used <- if (has_next) sector_chain_label_used(file.path(root, CONFIG$run_log_csv), nx$next_label) else FALSE
   d <- sector_chain_decide(ident, list(outcome = rec$verdict, reason_class = rec$reason), job_list, allowed, enabled, state$busy, state$newer, next_recorded,
-                           label_used, run_url)
+                           label_used, run_url, next_started = if (has_next) state$next_started else FALSE)
   emit(list(recorded = if (rec$recorded) "true" else "false", resumed = if (rec$resumed) "true" else "false", verdict = rec$verdict, action = d$action, state = d$state,
             reason = d$reason, notice = d$notice, next_stage = if (identical(d$action, "dispatch")) stage else NA, next_chunk = d$next_chunk, next_label = d$next_label,
             exit = d$exit))

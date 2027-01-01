@@ -204,7 +204,9 @@ test_that("every action is pinned to the same full commit as in the pilot workfl
   expect_true(all(mine %in% uses(pilot_wf())))
   perms <- unlist(read_wf()$permissions)
   expect_true(all(perms == "read"))
-  expect_true(all(vapply(read_wf()$jobs, function(j) all(unlist(j$permissions) == "read"), logical(1))))
+  # every job is read-only except the hand-off job (GitHub #85), whose one permission, `actions: write`, starts the chain (test-sector-chain-handoff.R)
+  expect_true(all(vapply(read_wf()$jobs[setdiff(names(read_wf()$jobs), "handoff")], function(j) all(unlist(j$permissions) == "read"), logical(1))))
+  expect_identical(unlist(read_wf()$jobs$handoff$permissions), c(actions = "write"))
   expect_true(any(names(perms) == "contents"))
 })
 
@@ -388,7 +390,7 @@ test_that("the star_index choice starts only its own job: not the preflight, not
   expect_true(gh_if(wf$jobs$card[["if"]] %||% "", SECTOR_CARD_STAGE))
   expect_null(wf$jobs$star_index$needs)
   expect_null(wf$jobs$star_index$strategy)
-  expect_identical(names(wf$jobs), c("preflight", "batch", "card", "star_index"))
+  expect_identical(names(wf$jobs), c("preflight", "batch", "card", "star_index", "handoff"))
 })
 
 test_that("the star index job: hosted runner, the budget comment, a timeout equal to the card's and the preflight's, read-only permissions, pinned actions, the cache restored and never saved", {
