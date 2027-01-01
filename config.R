@@ -592,14 +592,15 @@ CONFIG <- list(
 )
 
 # The secondary-eclipse scan at all phases (plans/0023-eb-vetting.md, note 2027-01-01, issue #121), reported
-# beside check E2. Three more `inspect_*` settings (stage group `inspect`, below), written in the plan before the
+# beside check E2. Four more `inspect_*` settings (stage group `inspect`, below), written in the plan before the
 # code and not tuned on data. They are added here, after the list above, not inside it: the raw-SQL commit gate
 # (git-hooks/lib/sql_gate.sh) treats the whole `CONFIG <- list(...)` call as one finding because it holds the Gaia
 # ADQL strings, so any edit inside the list reads as new SQL.
 CONFIG <- utils::modifyList(CONFIG, list(
-  inspect_secondary_scan_sigma = 4, # scan: FLAG at this sigma; above E2's 3 because some tens to about 100 windows are tested (one-sided tail of 4 sigma 3.2e-5, about 0.3% per star)
+  inspect_secondary_scan_sigma = 4, # scan: FLAG at this sigma; above E2's 3 because many windows are tested: about period / (step x duration), from 5.6 to 351 for the stars in plans/eb_vetting_stars.csv (one-sided tail of 4 sigma 3.2e-5: at the top of the range 1.1% of stars get a false alarm, at the bottom 0.02%); kept at 4, as about 1% at the worst star is acceptable for a flag a person reads (19608, 19609)
   inspect_secondary_scan_step = 0.5, # scan: window centres are stepped by this many durations (half a window)
-  inspect_secondary_scan_exclude = 1 # scan: centres at least this many durations from the primary centre (1: the window touches, does not overlap, the primary window)
+  inspect_secondary_scan_exclude = 1, # scan: centres at least this many durations from the primary centre (1: the window touches, does not overlap, the primary window)
+  inspect_secondary_scan_min_coverage = 0.5 # scan: without a FLAG, fewer than this share of the windows valid is INDETERMINATE (half: the phases not tested might hold the secondary; a FLAG stands whatever the coverage)
 ))
 
 # Which CONFIG settings each pipeline stage uses. _targets.R turns each entry
@@ -635,6 +636,7 @@ CONFIG_STAGES <- list(
               "inspect_null_excess_min", "inspect_flipped_snr_frac", "inspect_odd_even_sigma",
               "inspect_secondary_sigma", "inspect_secondary_frac", "inspect_secondary_min_bins",
               "inspect_secondary_scan_sigma", "inspect_secondary_scan_step", "inspect_secondary_scan_exclude",
+              "inspect_secondary_scan_min_coverage",
               "inspect_shape_min_duration_d", "inspect_v_ratio", "inspect_u_ratio",
               "inspect_rjup_max", "inspect_chisq_alpha", "inspect_top_share_max",
               "inspect_duration_factor", "inspect_min_events_planet"),

@@ -469,3 +469,72 @@ test_that("the stage reports the scan beside E2 and leaves E2 and the stage outc
   expect_true(is.na(eb_run(tb2)$secondary_scan_verdict) ||
                 eb_run(tb2)$secondary_scan_verdict == "INDETERMINATE")
 })
+
+# ---- roborev 19608 / 19609: the grid ends, the per-window reference, the coverage ----
+
+# Add a box dip of `depth` and width `width` days centred `at` days after the
+# primary centre (every orbit) to a scan_curve().
+add_dip <- function(cv, at, width, depth) {
+  i <- abs(fold_phase(cv$time, cv$P, cv$t0 + at)) < width / 2
+  cv$flux[i] <- cv$flux[i] - depth
+  cv
+}
+# Drop the points whose phase (cycles from the primary centre) is in [from, to).
+drop_phases <- function(cv, from, to) {
+  ph <- (fold_phase(cv$time, cv$P, cv$t0) / cv$P) %% 1
+  keep <- !(ph >= from & ph < to)
+  cv$time <- cv$time[keep]
+  cv$flux <- cv$flux[keep]
+  cv
+}
+
+test_that("the window centres reach both ends of the allowed range, so the strip before the next primary is scanned (19609 #1, 19608 #2)", {
+  # period 0.5628 d, duration 0.201 d: allowed centres 0.201 to 0.3618 d; a stepped grid
+  # of 0.1005 stops at 0.3015 and leaves phases 0.402 to 0.462 d in no window
+  cv <- add_dip(scan_curve(P = 0.5628, D = 0.201, t0 = 0.3), at = 0.43, width = 0.04, depth = 0.03)
+  r <- run_scan(cv)
+  expect_identical(r$verdict, "FLAG")
+  expect_lt(abs(r$phase * cv$P - 0.3618), 0.2)
+  expect_gte(r$n_total, 3L)
+})
+
+test_that("the reference and the scatter leave the window out, so a wide secondary is still found (19609 #2)", {
+  cv <- scan_curve(sec_phase = 0.5, P = 0.5628, D = 0.201)
+  r <- run_scan(cv)
+  expect_identical(r$verdict, "FLAG")
+  fd <- fold_depths(cv$time, cv$flux, cv$P, cv$t0, cv$D)
+  expect_gte(fd$secondary$depth / fd$secondary$err, CONFIG$inspect_secondary_sigma)
+  expect_gt(r$depth, 0.5 * 5e-3)
+  # a clean transit with the same period and duration still passes
+  clean <- run_scan(scan_curve(P = 0.5628, D = 0.201))
+  expect_identical(clean$verdict, "PASS")
+})
+
+test_that("the scan states how many windows were valid of how many, and low coverage is INDETERMINATE (19609 #3)", {
+  full <- run_scan(scan_curve())
+  expect_identical(full$n_valid, full$n_total)
+  expect_match(full$reason, sprintf("%d of %d", full$n_valid, full$n_total))
+  expect_true(CONFIG$inspect_secondary_scan_min_coverage > 0 && CONFIG$inspect_secondary_scan_min_coverage <= 1)
+  # a gap over part of the folded orbit: fewer valid than total windows, still decided
+  some <- run_scan(drop_phases(scan_curve(), 0.2, 0.3))
+  expect_lt(some$n_valid, some$n_total)
+  expect_gte(some$n_valid / some$n_total, CONFIG$inspect_secondary_scan_min_coverage)
+  expect_identical(some$verdict, "PASS")
+  expect_match(some$reason, sprintf("%d of %d", some$n_valid, some$n_total))
+  # most of the orbit missing: coverage below the share, not a PASS
+  low <- run_scan(drop_phases(scan_curve(), 0.15, 0.9))
+  expect_lt(low$n_valid / low$n_total, CONFIG$inspect_secondary_scan_min_coverage)
+  expect_identical(low$verdict, "INDETERMINATE")
+  expect_true(is.na(low$flag))
+  expect_match(low$reason, "coverage")
+  # a FLAG stands whatever the coverage
+  flagged <- run_scan(drop_phases(scan_curve(sec_phase = 0.3), 0.45, 0.95))
+  expect_lt(flagged$n_valid / flagged$n_total, 1)
+  expect_identical(flagged$verdict, "FLAG")
+})
+
+test_that("the counts are columns of the stage's star table (19609 #3)", {
+  b <- eb_run(eb_tables("box"))
+  expect_true(all(c("secondary_scan_n_valid", "secondary_scan_n_windows") %in% names(b)))
+  expect_lte(b$secondary_scan_n_valid, b$secondary_scan_n_windows)
+})
