@@ -2,7 +2,8 @@
 #
 #   Rscript scripts/neighbour_census.R          print the stars and the request plan; NO request is made
 #   Rscript scripts/neighbour_census.R --go     make the requests of the plan (at most 1 plus two per star), write
-#                                               the three tables of CONFIG_NEIGHBOURS and one row of plans/run_log.csv
+#                                               the three tables of CONFIG_NEIGHBOURS (the record of requests is appended to, with the
+#                                               label of each run) and one row of plans/run_log.csv (label: the UTC time of the run)
 #
 # `--go` is for after the owner has approved the request plan (a dated note in the plan quotes the approval). Without it this
 # script only reads the committed tables and prints. Replies are cached under data/neighbours/ (gitignored): a re-run reads
@@ -33,24 +34,6 @@ if (!go) {
 }
 
 cfg <- stage_cfg(CONFIG, CONFIG_STAGES$followup)
-started <- Sys.time()
-out <- neighbour_run(stars, followup_http, cfg, ncfg, file.path(root, ncfg$cache_dir))
-seconds <- as.numeric(difftime(Sys.time(), started, units = "secs"))
-
-write_table <- function(x, rel) {
-  utils::write.csv(as.data.frame(x), file.path(root, rel), row.names = FALSE, na = "")
-  file.path(root, rel)
-}
-written <- c(write_table(out$neighbours, ncfg$out_neighbours_csv),
-             write_table(out$verdicts, ncfg$out_verdicts_csv),
-             write_table(out$queries, ncfg$out_queries_csv))
-
 sha <- system2("git", c("-C", shQuote(root), "rev-parse", "--short=12", "HEAD"), stdout = TRUE)
-now <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-append_run_log(run_log_row("neighbours", format(Sys.Date()), "neighbour_census", nrow(stars), 1L, seconds,
-                           bytes_out = sum(file.size(written)), timestamp_utc = now, git_sha = sha),
-               CONFIG$run_log_csv, CONFIG$data_dir)
-
-print(out$verdicts[, c("tic_id", "role", "verdict", "reason")], n = Inf, width = Inf)
-cat(sprintf("requests made: %d of at most %d\n", out$requests_made, neighbour_request_budget(nrow(stars))))
-quit(status = if (any(out$verdicts$verdict == "INDETERMINATE")) 3L else 0L)
+res <- neighbour_census_go(root, stars, followup_http, cfg, ncfg, CONFIG, git_sha = sha)
+quit(status = res$status)

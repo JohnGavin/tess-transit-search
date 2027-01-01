@@ -494,3 +494,52 @@ neighbour_plan_lines <- function(stars, ncfg) {
     sprintf("TIC %.0f (%s): depth %s, magnitude limit %s (depth from %s)", stars$tic_id, stars$role,
             format(signif(stars$depth, 4)), format(round(neighbour_mag_limit(stars$depth), 2)), stars$depth_file))
 }
+
+# ---- the --go run: requests, the three tables, the record of requests and the run-log row ------------------------------------
+
+# The label of one --go run in plans/run_log.csv: the UTC time to the second, so two runs on one day (a retry of the replies
+# that failed) are two labels and append_run_log() never refuses the second.
+neighbour_run_label <- function(now = Sys.time()) format(now, "%Y%m%dT%H%M%S", tz = "UTC")
+
+# Appends the requests that were really made in this run to the record file, each with the label of its run. A reply read from
+# the cache is not a request and is not written, so the rows of earlier runs (a failed request included) are never replaced.
+neighbour_append_queries <- function(queries, run, path) {
+  made <- queries[queries$status != "cached", , drop = FALSE]
+  made$run <- rep(run, nrow(made))
+  text <- c("run", "purpose", "url", "detail", "status", "message")
+  old <- if (file.exists(path)) {
+    utils::read.csv(path, stringsAsFactors = FALSE, colClasses = stats::setNames(rep("character", length(text)), text))
+  }
+  all <- dplyr::bind_rows(old, as.data.frame(made))
+  all$run[is.na(all$run)] <- ""
+  dir.create(dirname(path), showWarnings = FALSE, recursive = TRUE)
+  utils::write.csv(all[, c(QUERY_COLUMNS, "run")], path, row.names = FALSE, na = "")
+  invisible(all)
+}
+
+# What `neighbour_census.R --go` does, with the fetch function and the project folder handed in so a test makes no request.
+# Writes the three tables (this run's verdicts and neighbours replace the old ones; the queries are appended), adds one row to
+# the run log, prints the verdicts and returns list(status, out) where status is the exit status: 0 when every star has a PASS or
+# FLAG verdict, 3 when at least one is INDETERMINATE.
+neighbour_census_go <- function(root, stars, fetch, cfg, ncfg, run_cfg, git_sha, now = Sys.time(), sleep = Sys.sleep) {
+  started <- Sys.time()
+  out <- neighbour_run(stars, fetch, cfg, ncfg, file.path(root, ncfg$cache_dir), sleep = sleep)
+  seconds <- as.numeric(difftime(Sys.time(), started, units = "secs"))
+  label <- neighbour_run_label(now)
+  write_table <- function(x, rel) {
+    dir.create(dirname(file.path(root, rel)), showWarnings = FALSE, recursive = TRUE)
+    utils::write.csv(as.data.frame(x), file.path(root, rel), row.names = FALSE, na = "")
+    file.path(root, rel)
+  }
+  written <- c(write_table(out$neighbours, ncfg$out_neighbours_csv),
+               write_table(out$verdicts, ncfg$out_verdicts_csv))
+  neighbour_append_queries(out$queries, label, file.path(root, ncfg$out_queries_csv))
+  written <- c(written, file.path(root, ncfg$out_queries_csv))
+  append_run_log(run_log_row("neighbours", label, "neighbour_census", nrow(stars), 1L, seconds,
+                             bytes_out = sum(file.size(written)), timestamp_utc = format(now, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+                             git_sha = git_sha),
+                 file.path(root, run_cfg$run_log_csv), file.path(root, run_cfg$data_dir))
+  print(out$verdicts[, c("tic_id", "role", "verdict", "reason")], n = Inf, width = Inf)
+  cat(sprintf("requests made: %d of at most %d\n", out$requests_made, neighbour_request_budget(nrow(stars))))
+  list(status = if (any(out$verdicts$verdict == "INDETERMINATE")) 3L else 0L, out = out)
+}

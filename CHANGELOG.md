@@ -10,6 +10,8 @@
 - `VERSION` 0.1.50 to 0.1.51 (patch, as for every earlier change to this project; 0.1.50 went to #127); `README.md` project-structure counts re-rendered from `README.qmd`.
 - Tests: `tests/testthat/test-neighbours.R` (new; a made-up cone under `tests/testthat/fixtures/neighbour_cone.csv`) and five tests added to `test-followup.R` (the shared function equals the code it replaced on a grid, and gives the committed outcome for TIC 713222452). Seen failing first (`failed=0 error=5`), and again after each of the mutations listed in the pull request.
 
+- Review fixes (roborev 19561, 19575): the `--go` run moved into `neighbour_census_go()` (`R/neighbours.R`) so a test can hand it a fetch function and a scratch project folder. Its run-log label is now the UTC time to the second (a second `--go` on one day used to stop at `append_run_log()` after overwriting the tables), and `plans/neighbour_census_queries.csv` is appended to with a `run` column, one row per request really made, so a fail-then-retry keeps the failed request (cached replies get no row). Plan 0055 has two dated notes (the record of requests; the pixel scale's home). Two tests seen failing first (`error=3`) and again under two mutations (date-only label `error=3`; record overwritten `failed=7`).
+
 ### Known Limitations
 - Nothing was fetched: the TIC column names `ra` and `dec`, and the shape of the three replies, are UNVERIFIED until the first run. A reply of another shape is `bad_reply` and gives INDETERMINATE, never PASS.
 - The Gaia G band is used for the target and its neighbours; the colour term to the TESS band is not applied. The cone is centred on the TIC position (year 2000), so a neighbour at the very edge of the cone of a star with large proper motion can be missed.

@@ -534,3 +534,64 @@ test_that("the plan is printed and the run is refused without --go: the script m
                                   env = c("R_PROFILE_USER=/dev/null")))
   expect_identical(attr(bad, "status"), 2L)
 })
+
+# ---- the --go run: its run-log label and its record of requests (roborev 19561, plan 0055 note of 2027-01-01) -------------
+
+# A scratch project root with the folders the --go run writes to; nothing of the real project is touched.
+scratch_root <- function(frame = parent.frame()) {
+  root <- withr::local_tempdir(.local_envir = frame)
+  dir.create(file.path(root, "plans"))
+  root
+}
+
+go_run <- function(root, fail_cone_for = NULL, now) {
+  forbid_real_fetch()
+  rec <- recording_fetch(fail_cone_for = fail_cone_for)
+  res <- NULL
+  utils::capture.output(
+    res <- neighbour_census_go(root, run_stars(), rec$fn, RUN_CFG, ncfg, CONFIG, git_sha = "abc123abc123",
+                               now = now, sleep = function(s) NULL))
+  res$calls <- length(rec$calls)
+  res
+}
+
+test_that("two --go runs in a row each add a run-log row, write the tables and give the documented exit status", {
+  root <- scratch_root()
+  first <- go_run(root, fail_cone_for = 111, now = as.POSIXct("2027-01-01 10:00:00", tz = "UTC"))
+  expect_identical(first$status, 3L) # one star has no decided verdict
+  second <- go_run(root, now = as.POSIXct("2027-01-01 10:05:00", tz = "UTC")) # the same day, the retry
+  expect_identical(second$status, 0L)
+  expect_identical(second$calls, 1L) # only the failed cone is asked for again
+  log <- utils::read.csv(file.path(root, CONFIG$run_log_csv), colClasses = "character")
+  expect_identical(nrow(log), 2L)
+  expect_identical(length(unique(log$run)), 2L)
+  expect_true(all(log$stage == "neighbours"))
+  expect_true(all(file.exists(file.path(root, c(ncfg$out_neighbours_csv, ncfg$out_verdicts_csv, ncfg$out_queries_csv)))))
+  verdicts <- utils::read.csv(file.path(root, ncfg$out_verdicts_csv))
+  expect_identical(verdicts$verdict, c("FLAG", "PASS"))
+})
+
+test_that("a fail-then-retry leaves every real request in the record, the failed one included, and no 'cached' rows", {
+  root <- scratch_root()
+  go_run(root, fail_cone_for = 111, now = as.POSIXct("2027-01-01 10:00:00", tz = "UTC"))
+  go_run(root, now = as.POSIXct("2027-01-01 10:05:00", tz = "UTC"))
+  q <- utils::read.csv(file.path(root, ncfg$out_queries_csv), colClasses = c(run = "character"))
+  expect_identical(nrow(q), 6L) # five requests of the first run (one failed) and the one retried
+  expect_false("cached" %in% q$status)
+  expect_identical(sum(q$status == "request_failed"), 1L)
+  expect_identical(q$http_status[q$status == "request_failed"], 503L)
+  expect_identical(sum(q$status == "ok"), 5L)
+  expect_true(all(!is.na(q$http_status)))
+  expect_identical(length(unique(q$run)), 2L)
+  expect_identical(q$run[q$status == "request_failed"], q$run[1L]) # the failed row keeps the stamp of its own run
+})
+
+test_that("a --go run that makes no request appends nothing to the record and still logs itself", {
+  root <- scratch_root()
+  go_run(root, now = as.POSIXct("2027-01-01 10:00:00", tz = "UTC"))
+  before <- utils::read.csv(file.path(root, ncfg$out_queries_csv))
+  again <- go_run(root, now = as.POSIXct("2027-01-01 10:05:00", tz = "UTC"))
+  expect_identical(again$calls, 0L)
+  expect_identical(utils::read.csv(file.path(root, ncfg$out_queries_csv)), before)
+  expect_identical(nrow(utils::read.csv(file.path(root, CONFIG$run_log_csv))), 2L)
+})
