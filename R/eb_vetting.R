@@ -155,9 +155,17 @@ eb_secondary_scan <- function(time, flux, period, t0, duration, primary_depth, t
   n_valid <- sum(valid)
   n_total <- length(centres)
   if (n_valid == 0L) {
-    return(eb_scan_result("INDETERMINATE", sprintf(
-      "fewer than %s bins in every window outside the primary window (0 of %d windows valid)",
-      eb_num(th$secondary_min_bins), n_total), n_total = n_total))
+    enough <- n >= th$secondary_min_bins
+    why <- if (!any(enough)) {
+      sprintf("fewer than %s bins in every window outside the primary window", eb_num(th$secondary_min_bins))
+    } else if (!any(enough & n_ref >= th$secondary_min_bins)) {
+      sprintf("fewer than %s reference points outside both windows in every window with enough bins",
+              eb_num(th$secondary_min_bins))
+    } else {
+      "no scatter estimate in any window with enough bins and reference points"
+    }
+    return(eb_scan_result("INDETERMINATE", sprintf("%s (0 of %d windows valid)", why, n_total),
+                          n_total = n_total))
   }
   sigma <- depth / err
   hit <- valid & sigma >= th$secondary_scan_sigma & depth >= th$secondary_frac * primary_depth

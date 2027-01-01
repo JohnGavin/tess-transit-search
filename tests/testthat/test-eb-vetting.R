@@ -448,6 +448,29 @@ test_that("too little data is INDETERMINATE with no limit, and so is an unusable
   expect_error(eb_secondary_scan(cv$time, cv$flux, cv$P, cv$t0, cv$D, cv$prim, list()), "secondary_scan")
 })
 
+test_that("with no valid window the reason names the real cause (roborev 19635)", {
+  th <- inspect_thresholds(cfg_i())
+  # too few bins in every window: the bins text stays
+  cv <- scan_curve(sec_phase = 0.3)
+  few <- eb_secondary_scan(cv$time[1:3], cv$flux[1:3], cv$P, cv$t0, cv$D, cv$prim, th)
+  expect_identical(few$verdict, "INDETERMINATE")
+  expect_match(few$reason, "fewer than 5 bins in every window")
+  # constant flux outside a box primary: plenty of bins and reference, no scatter
+  flat <- scan_curve()
+  flat$flux <- rep(1, length(flat$time))
+  flat$flux[abs(((flat$time - flat$t0 + flat$P / 2) %% flat$P) - flat$P / 2) < flat$D / 2] <- 1 - flat$prim
+  r <- run_scan(flat, th)
+  expect_identical(r$verdict, "INDETERMINATE")
+  expect_match(r$reason, "scatter")
+  expect_no_match(r$reason, "fewer than")
+  # period about twice the duration: the one window fills the orbit outside the primary
+  tight <- scan_curve(P = 0.24)
+  r2 <- run_scan(tight, th)
+  expect_identical(r2$verdict, "INDETERMINATE")
+  expect_match(r2$reason, "reference points")
+  expect_no_match(r2$reason, "fewer than 5 bins")
+})
+
 test_that("the stage reports the scan beside E2 and leaves E2 and the stage outcome as they were", {
   tb <- eb_tables("ecc")
   w <- eb_run(tb)
