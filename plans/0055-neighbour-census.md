@@ -67,3 +67,5 @@ Rules for all of them:
 ## Dated notes
 
 (none yet; a note is appended here before any request is made, with the approval quoted)
+
+- 2027-01-01 (review of the first two commits, roborev 19534): line 5 was written for the finished change; at the commit of this plan only the plan existed, and the code and tests came in the next two commits. The depth of every file is converted to a fraction before the minimum (`unit` of each entry of `depth_sources`, tested with a ppm row and the equal fraction). The pixel scale (21 arcseconds) is still typed twice, in `CONFIG_NEIGHBOURS` and in `CONFIG_FLIPPED_TAIL$ft_service$pixel_arcsec`; making the first read the second is ready as a patch but any edit of that list re-triggers the raw-SQL gate on its ADQL text, so it waits for the owner. No request has been made.

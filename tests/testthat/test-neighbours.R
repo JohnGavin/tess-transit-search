@@ -266,6 +266,9 @@ test_that("the smallest depth over every file that lists the star is used; a sta
   cfg$above_csv <- "plans/above.csv"
   cfg$depth_sources <- list(list(csv = "plans/a.csv", tic = "tic_id", depth = "depth_ppm", unit = "ppm"),
                             list(csv = "plans/b.csv", tic = "tic_id", depth = "depth", unit = "fraction"))
+  # the scratch sources really replaced the three production ones (else this test reads the wrong files)
+  expect_length(cfg$depth_sources, 2L)
+  expect_identical(cfg$depth_sources[[1]]$csv, "plans/a.csv")
   local_override("read_control_claims", function(path) tibble::tibble(tic_id = 11))
   st <- neighbour_stars(tmp, cfg)
   expect_setequal(st$tic_id, c(11, 21, 22))
@@ -279,6 +282,25 @@ test_that("the smallest depth over every file that lists the star is used; a sta
   expect_true(is.na(st2$depth[st2$tic_id == 23]))
   cfg$above_csv <- "plans/absent.csv"
   expect_error(neighbour_stars(tmp, cfg), "absent.csv")
+})
+
+test_that("a depth in ppm and the equal fraction give the same magnitude limit (units are converted before the minimum)", {
+  tmp <- withr::local_tempdir()
+  dir.create(file.path(tmp, "plans"))
+  dir.create(file.path(tmp, "controls"))
+  utils::write.csv(data.frame(tic_id = c(31, 32), above_vetted = TRUE), file.path(tmp, "plans", "above.csv"), row.names = FALSE)
+  utils::write.csv(data.frame(tic_id = 31, depth_ppm = 2500), file.path(tmp, "plans", "p.csv"), row.names = FALSE)
+  utils::write.csv(data.frame(tic_id = 32, depth = 0.0025), file.path(tmp, "plans", "f.csv"), row.names = FALSE)
+  cfg <- CONFIG_NEIGHBOURS
+  cfg$above_csv <- "plans/above.csv"
+  cfg$depth_sources <- list(list(csv = "plans/p.csv", tic = "tic_id", depth = "depth_ppm", unit = "ppm"),
+                            list(csv = "plans/f.csv", tic = "tic_id", depth = "depth", unit = "fraction"))
+  local_override("read_control_claims", function(path) tibble::tibble(tic_id = integer()))
+  st <- neighbour_stars(tmp, cfg)
+  lim <- neighbour_mag_limit(st$depth)
+  expect_equal(st$depth[st$tic_id == 31], st$depth[st$tic_id == 32])
+  expect_equal(lim[st$tic_id == 31], lim[st$tic_id == 32])
+  expect_equal(lim[st$tic_id == 31], -2.5 * log10(0.0025)) # about 6.5 mag, not the -11 of an unconverted ppm value
 })
 
 # ---- the requests and their parsers -------------------------------------------------------------------------------------
@@ -478,12 +500,15 @@ test_that("the plan is printed and the run is refused without --go: the script m
   skip_if(Sys.which("Rscript") == "", "no Rscript")
   script <- file.path(project_root, "scripts", "neighbour_census.R")
   expect_true(file.exists(script))
+  outs <- file.path(project_root, c(CONFIG_NEIGHBOURS$out_neighbours_csv, CONFIG_NEIGHBOURS$out_verdicts_csv,
+                                    CONFIG_NEIGHBOURS$out_queries_csv))
+  before <- unname(tools::md5sum(outs))
   out <- suppressWarnings(system2("Rscript", shQuote(script), stdout = TRUE, stderr = TRUE,
                                   env = c("R_PROFILE_USER=/dev/null")))
   expect_null(attr(out, "status"))
   expect_true(any(grepl("no request made", out, fixed = TRUE)))
   expect_true(any(grepl("31 requests", out, fixed = TRUE)))
-  expect_false(file.exists(file.path(project_root, "plans", "neighbour_census_verdicts.csv")))
+  expect_identical(unname(tools::md5sum(outs)), before) # an absent file stays absent (NA), an existing one stays identical
   bad <- suppressWarnings(system2("Rscript", c(shQuote(script), "--nonsense"), stdout = TRUE, stderr = TRUE,
                                   env = c("R_PROFILE_USER=/dev/null")))
   expect_identical(attr(bad, "status"), 2L)
