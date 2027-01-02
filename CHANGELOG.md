@@ -18,6 +18,16 @@
 - The stage was not re-run (no data fetched, no `tar_make()`): the `secondary_scan_*` columns exist in the code and tests, not yet in any stored table. Left for #121: the rerun, and the decision whether a scan FLAG joins `eb_outcome`.
 - The 4-sigma threshold is a stated choice from the number of windows, not a measured false-alarm rate on real light curves.
 
+## 2027-01-01 (two follow-ups of the chunk chain: the run log is appended to, not rewritten; two notice-text faults; fixes GitHub #124, #125)
+
+### Completed
+- GitHub #124: `append_run_log()` (used by `scripts/record_sector_gate.R`) rewrote the whole run log, which on 2026-12-31 turned the bare empty last field of 14 older rows into `""` (commit c6ca14e on `sector-records`). It now appends only the new rows, after the last line break, when the file has the run-log columns; a missing log, or one with other columns, is still written whole. The bytes of every existing row are unchanged.
+- GitHub #125 (1): when the chunk was judged but `Commit and push the records` failed, the issue no longer says the chain "stopped before it could decide". It says the chunk was judged (with its verdict), its records were NOT pushed, nothing was started, and to run the chain again with the run number; after a FAIL or the last chunk the same sentence is added to the notice. The `after` job gets the push step's outcome, the verdict and the run number.
+- GitHub #125 (2): a records pull request is asked for only when the records branch differs from main. The pull request step compares the branch with main first (`differs` output), opens nothing when they are equal, and the notice leaves the request out then.
+- Tests: `test-runlog.R` (two new), `test-sector-chain-fixes.R` (five new; `fx_notice()` takes `push`, `differs`, `verdict`, `run_id`). Seen failing first (runlog failed=3; chain-fixes failed=17), and one mutation per fix made to fail on purpose and restored (push outcome never read: failed=7; branch difference ignored: failed=2).
+- roborev job 19607 (Low): the early exit of the pull request step was tested only by a text match. `test-sector-chain-fixes.R` (two new) now runs that step's script in a scratch git repository with a stand-in `gh`: branch equal to main writes `differs=false` and calls no `gh`; a changed records file writes `differs=true` and calls `gh pr create` when no pull request is open. Seen failing on purpose: inverted condition failed=5, `exit 0` dropped failed=2, both restored. No workflow change.
+- `VERSION` 0.1.50 to 0.1.52 (patch; 0.1.51 is taken by open PR #128).
+
 ## 2027-01-01 (a census of neighbouring stars and one shared set of fit-quality checks; refs GitHub #115)
 
 ### Completed
