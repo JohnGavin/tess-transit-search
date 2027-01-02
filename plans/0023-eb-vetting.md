@@ -342,3 +342,55 @@ script, it is now `tar_make()` alone.
 ## Note (2026-11-08): `scripts/render_plan_0023.R` moved into the pipeline
 
 Added after the sections above; nothing above was edited. The tables and the three sentences of the results section are now written by the file target `plan_0023` (`render_plan_eb_vetting()`, `R/plan_render.R`) from the `eb_out_*` file targets. It replaces only the lines between the BEGIN/END table markers; a test checks that every other byte of the plan is written back unchanged.
+
+## Note (2027-01-01): the secondary-eclipse scan at all phases (issue #121)
+
+Added after the sections above; nothing above was edited. Written and committed before the scan's code.
+
+- **What:** E2 looks for a secondary eclipse only at phase 0.5 (`fold_depths()`, `R/inspect.R`; the reasons at `R/eb_vetting.R` 262 and 267 say "at phase 0.5"). An eccentric eclipsing binary has its secondary elsewhere, so E2 passes it. A new scan looks at every phase outside the primary's window and reports the deepest secondary, its significance, and a depth limit.
+- **Why it matters:** a PASS of E2 on an eccentric binary is a false reassurance; the scan turns it into a FLAG, or says plainly that it could not decide.
+- **Committed verdicts:** none change. E2 keeps its phase-0.5 value, its columns and its place in `EB_CHECKS` and in `eb_outcome`. The scan is reported beside it, in new columns of the stage's wide star table (`eb_stars`), whose committed CSV (`plans/eb_vetting_stars.csv`) selects its columns and so is unchanged. `plans/eb_vetting_checks.csv` (one row per check) is unchanged because the scan is not a new row of `EB_CHECKS`. Folding the scan into `eb_outcome` would change committed values only for a star the scan FLAGs that E2 passed; which those are cannot be known without re-running the stage on the stored data, so that step is left for a later PR, after the rerun lists them.
+- **Status:** predictions below written before any code; tests written red first.
+
+### The scan
+
+1. Fold the binned light curve on the signal's period and epoch, as E2 does.
+2. Primary window: phase distance from the primary centre below `duration / 2`. It is never scanned.
+3. Candidate windows: width `duration` (E2's width), centres stepped by `secondary_scan_step` x `duration` days, and only centres at least `secondary_scan_exclude` x `duration` days from the primary centre (at 1 the window touches the primary window but does not overlap it). If the period leaves no such centre, or `duration` is not finite and positive, the result is INDETERMINATE.
+4. Per window: depth = reference minus mean flux of the points in it; reference = median flux outside the primary window; error = robust scatter (MAD) of the points outside the primary window over the square root of the number of points in the window; sigma = depth / error. A window with fewer than `secondary_min_bins` points or no scatter estimate is not valid (E2's own conditions).
+5. Reported: the deepest valid window that meets both FLAG conditions, else the deepest valid window: its phase (cycles, 0 to 1 from the primary centre), depth (ppm), sigma and number of bins. The depth limit is the largest over the valid windows of `depth + secondary_sigma x error` (ppm), the limit at the weakest-constrained phase; it is reported also as a fraction of the primary depth.
+6. Verdict:
+   - FLAG: some valid window has sigma at least `secondary_scan_sigma` AND depth at least `secondary_frac` x primary depth (E2's second condition, unchanged).
+   - PASS: at least one valid window, none meets both, and the primary depth is finite and positive.
+   - INDETERMINATE: no valid window, or the primary depth is not finite and positive, or the period leaves no room. Never a PASS.
+
+### Settings (config.R, stage group `inspect`, one home)
+
+- `inspect_secondary_scan_sigma = 4`. The scan tests many windows (about `period / (step x duration)`, several tens), so the single-window 3 of E2 would flag noise: at 4 sigma one window has a one-sided Gaussian tail of 3.2e-5, and about 100 windows give about 0.3% per star. Chosen before any run; not tuned on data.
+- `inspect_secondary_scan_step = 0.5`: half a window, so a secondary is never split across two windows by more than half of it.
+- `inspect_secondary_scan_exclude = 1`: as in step 3.
+- Reused unchanged: `secondary_sigma` (the limit's multiplier), `secondary_frac`, `secondary_min_bins`.
+
+### Predictions (stated before the tests)
+
+1. A synthetic eccentric binary with a V-shaped secondary at phase about 0.3: the scan FLAGs it and reports a phase within 0.02 of 0.3; E2 (phase 0.5) does not FLAG it.
+2. A circular binary with the secondary at 0.5: the scan and E2 both FLAG it, the scan at phase 0.5.
+3. A clean box transit: the scan PASSes with a finite depth limit.
+4. Too little data (fewer than `secondary_min_bins` points in every window): INDETERMINATE with no depth limit.
+5. Two mutations each turn a test red and are restored: (a) scanning only phase 0.5 (prediction 1 fails); (b) including the primary window in the scan (prediction 3 fails, a clean transit is then FLAGged by its own primary).
+
+## Note (2027-01-01, after review): corrections to the scan note above (issue #121; roborev 19608 and 19609)
+
+Added after the sections above; nothing above was edited. The dated text above stays as written; where it differs, this note governs.
+
+- **Grid (step 3):** the grid covers both ends. The centres are stepped by `secondary_scan_step` x `duration` from `secondary_scan_exclude` x `duration`, and the last allowed centre (`period - secondary_scan_exclude` x `duration`) is always added. Stepping alone stopped short: for period 0.5628 d and duration 0.201 d the allowed centres run 0.201 to 0.3618 d, the stepped grid has 0.201 and 0.3015 d, and phases 0.402 to 0.462 d (about 11% of the orbit) were in no window. Every phase outside the primary window now lies in at least one window. The primary window is still excluded.
+- **Reference and error (step 4):** per window, the reference (median flux) and the scatter come from the points outside the primary window AND that window, as `fold_depths()` does, not from all points outside the primary. A secondary as wide as the duration fills about half of the orbit outside the primary when the duration is a large share of the period (55% for period 0.5628 d, duration 0.201 d), and then dragged the reference to its own level. A window with fewer than `secondary_min_bins` reference points is not valid.
+- **Coverage (step 6):** the valid and the total window counts are reported (`secondary_scan_n_valid`, `secondary_scan_n_windows`) and stated in every reason. Without a FLAG, a share of valid windows below the new setting `inspect_secondary_scan_min_coverage` (0.5: the untested phases might hold the secondary) is INDETERMINATE, not PASS. A FLAG stands whatever the coverage.
+- **False-alarm arithmetic (settings):** the window count is about `period / (step x duration)`, which is 5.6 to 351 for the ten stars of `plans/eb_vetting_stars.csv` (computed from its `period_d` and `duration_d` columns), not "several tens". One window at 4 sigma has a one-sided tail of 3.2e-5, so the chance of at least one false alarm per star is 0.02% at 5.6 windows and 1.1% at 351 windows (TIC 139670098, 14.20 d, 0.081 d). The 0.3% in the text above is the value for about 100 windows, and is not the worst case. The threshold stays at 4: about 1% at the star with the most windows is acceptable for a flag a person reads, and raising it costs sensitivity to shallow secondaries that the depth limit would then report. It is still a stated choice, not a measured rate.
+
+## Note (2027-01-01, second correction): the scan's error and the false-alarm figures (issue #121; roborev 19613)
+
+Added after the notes above; nothing above was edited. Where it differs, this note governs.
+
+- **Error (step 4):** the window error was `spread / sqrt(n)`, which ignores the uncertainty of the reference median. With the window left out of the reference, a short period leaves fewer reference points than window points (TIC 140899863: 0.201 d window, about 0.161 d of reference), and the reported sigma was too large by a factor of about 1.7 (a reported 4 sigma was about 2.3). The error is now `spread * sqrt(1 / n + (pi / 2) / n_ref)`: the window mean's variance plus the large-sample variance of a median of normal data, (pi / 2) spread^2 / n_ref. Tested on 300 pure-noise curves (period 0.5628 d, duration 0.201 d, one window): the standard deviation of depth / err was 1.75 with the old formula and is within 0.85 to 1.15 with the new one (`tests/testthat/test-eb-vetting.R`).
+- **False-alarm figures, recomputed by code from `plans/eb_vetting_stars.csv` and the grid itself** (first centre at the exclusion, step 0.5 durations, last allowed centre added): the windows per star are 3 (TIC 140899863) to 348 (TIC 139670098), not the 5.6 to 351 of the note above, which counted `period / (step x duration)` and ignored the exclusion at both ends. With a one-sided tail of 3.167e-5 per window at 4 sigma, at least one false alarm per star has chance 0.0095% (3 windows) to 1.1% (348 windows); the "0.02% for the 5.6-window star" is replaced by 0.01%. These figures hold only with the corrected error above, and are upper figures because neighbouring windows overlap. The threshold stays at 4; it is a stated choice, not a measured rate.
