@@ -200,7 +200,7 @@ tracked files below each folder.
     bench/  (1 file)
     browser/  (1 file)
     controls/  (1 file)
-    dashboard/  (65 files)
+    dashboard/  (63 files)
     faq/  (4 files)
     glossary/  (6 files)
     issues/  (6 files)
