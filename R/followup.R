@@ -48,11 +48,14 @@ QUERY_COLUMNS <- c("purpose", "url", "detail", "http_status", "status", "message
 # One request with retries. `post`: a named list of form fields (NULL = GET).
 # Retries on a network error, HTTP 5xx and 429; a client error will not change.
 # cfg: followup_tries, followup_retry_wait_s, download_timeout_s. Returns
-# list(ok, http_status, text, message).
+# list(ok, http_status, text, message, attempts): `attempts` is the number of HTTP attempts the call made (1 when the first
+# one answered); the other stages read the named fields they need and ignore it.
 followup_http <- function(url, post = NULL, cfg) {
   msg <- NA_character_
   code <- NA_integer_
+  attempts <- 0L
   for (i in seq_len(cfg$followup_tries)) {
+    attempts <- i
     h <- curl::new_handle(timeout = cfg$download_timeout_s, followlocation = TRUE)
     if (!is.null(post)) {
       body <- paste0(names(post), "=", vapply(post, curl::curl_escape, character(1)), collapse = "&")
@@ -70,10 +73,10 @@ followup_http <- function(url, post = NULL, cfg) {
         txt <- tryCatch(rawToChar(res$content), error = function(e) e)
         if (inherits(txt, "error")) {
           return(list(ok = FALSE, http_status = code, text = NA_character_,
-                      message = paste("reply is not text:", conditionMessage(txt))))
+                      message = paste("reply is not text:", conditionMessage(txt)), attempts = attempts))
         }
         Encoding(txt) <- "UTF-8"
-        return(list(ok = TRUE, http_status = code, text = txt, message = NA_character_))
+        return(list(ok = TRUE, http_status = code, text = txt, message = NA_character_, attempts = attempts))
       }
       msg <- paste("HTTP", code)
       retry <- code >= 500L || code == 429L
@@ -81,7 +84,7 @@ followup_http <- function(url, post = NULL, cfg) {
     if (!retry) break
     if (i < cfg$followup_tries) Sys.sleep(cfg$followup_retry_wait_s)
   }
-  list(ok = FALSE, http_status = code, text = NA_character_, message = msg)
+  list(ok = FALSE, http_status = code, text = NA_character_, message = msg, attempts = attempts)
 }
 
 query_row <- function(purpose, url, detail = NA_character_, http_status = NA_integer_,
@@ -453,6 +456,32 @@ followup_verdict <- function(f) {
   )
 }
 
+# ---- the fit-quality checks, for one star or a list of them ----------------------------------
+# The three checks that say whether a star's Gaia solution and TIC row can be trusted as a single, undiluted star
+# (plans/0055, GitHub #115; before that they were written inline in build_followup_row()):
+#   ruwe_high         RUWE above cfg$ruwe_max: the single-star astrometric fit is poor (NA when RUWE is empty)
+#   nss_eclipsing     bit cfg$eb_bit of Gaia's non_single_star flag is set: an eclipsing binary (NA when the flag is empty)
+#   dilution_applied  the TIC contamination ratio is a number of 0 or more, so the depth is scaled by dilution_scale = 1 + ratio
+# The inputs are parallel vectors, one entry per star; the result has one row per star in the same order. `cfg` is FOLLOWUP.
+fit_quality_checks <- function(ruwe, non_single_star, contratio, cfg = FOLLOWUP) {
+  n <- length(ruwe)
+  if (length(non_single_star) != n || length(contratio) != n) {
+    cli::cli_abort(c("x" = "{.arg ruwe}, {.arg non_single_star} and {.arg contratio} must have the same length.",
+                     "i" = "lengths: {n}, {length(non_single_star)}, {length(contratio)}"))
+  }
+  has_ruwe <- is.finite(ruwe)
+  has_nss <- is.finite(non_single_star)
+  ruwe_high <- rep(NA, n)
+  ruwe_high[has_ruwe] <- ruwe[has_ruwe] > cfg$ruwe_max
+  nss_eclipsing <- rep(NA, n)
+  nss_eclipsing[has_nss] <- bitwAnd(as.integer(non_single_star[has_nss]), cfg$eb_bit) > 0L
+  dilution <- is.finite(contratio) & contratio >= 0
+  scale <- rep(1, n)
+  scale[dilution] <- 1 + contratio[dilution]
+  tibble::tibble(ruwe_high = ruwe_high, nss_eclipsing = nss_eclipsing,
+                 dilution_applied = dilution, dilution_scale = scale)
+}
+
 # ---- the table ------------------------------------------------------------------------------
 # One row: the measured signal, the catalogue facts (each with its query
 # status), the derived companion and the verdict. tic: fetch_tic_stellar()'s
@@ -469,8 +498,9 @@ build_followup_row <- function(signal, tic, ids, params, vari, exofop) {
 
   rs <- followup_star_radius(tic, params)
   c_ratio <- tic$tic_contratio
-  dilution <- is.finite(c_ratio) && c_ratio >= 0
-  scale <- if (dilution) 1 + c_ratio else 1
+  fq <- fit_quality_checks(params$ruwe, nss, c_ratio, FOLLOWUP)
+  dilution <- fq$dilution_applied
+  scale <- fq$dilution_scale
   depth_c <- signal$depth * scale
   depth_err_c <- signal$depth_err * scale
   core <- radius_from_depth(depth_c, depth_err_c, rs$radius, rs$err)
@@ -510,7 +540,7 @@ build_followup_row <- function(signal, tic, ids, params, vari, exofop) {
     radius_gspphot = params$radius_gspphot, radius_gspphot_lower = params$radius_gspphot_lower,
     radius_gspphot_upper = params$radius_gspphot_upper,
     eb_status = st(eb), in_gaia_eb = if (nrow(eb) == 0 || eb$status[1] %in% FOLLOWUP_FAIL) NA else eb$status[1] == "ok",
-    nss_eclipsing = if (is.finite(nss)) bitwAnd(as.integer(nss), FOLLOWUP$eb_bit) > 0L else NA,
+    nss_eclipsing = fq$nss_eclipsing,
     vari_tables = vari_text, vari_classes = if (length(classes) == 0) NA_character_ else paste(classes, collapse = ";"),
     toi_status = st(toi), in_toi = if (nrow(toi) == 0) NA else toi$in_list[1],
     toi_name = if (nrow(toi) == 0) NA_character_ else toi$name[1],
@@ -535,7 +565,7 @@ build_followup_row <- function(signal, tic, ids, params, vari, exofop) {
     crude_duration_d = central_duration_d(signal$period_d, rs$radius),
     rstar_max_planet_rsun = rmax,
     abs_mag_g = mg$mag, abs_mag_g_err = mg$err, lum_g_lsun = lum_g, teff_needed_k = t_need,
-    ruwe_high = if (is.finite(params$ruwe)) params$ruwe > FOLLOWUP$ruwe_max else NA
+    ruwe_high = fq$ruwe_high
   )
   v <- followup_verdict(as.list(row))
   row$verdict <- v$verdict

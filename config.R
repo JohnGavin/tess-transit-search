@@ -821,6 +821,50 @@ CONFIG_V_MINUS_T_CHECK <- list(
   v_scatter = 0.046
 )
 
+# The census of neighbouring stars (plans/0055-neighbour-census.md, GitHub #115; R/neighbours.R, scripts/neighbour_census.R,
+# tests/testthat/test-neighbours.R). A separate list, as CONFIG_V_MINUS_T_CHECK is: no target reads it, so no stage setting of
+# CONFIG changes. The network settings (tic_api_url, gaia_tap_url, followup_tries, followup_retry_wait_s, download_timeout_s) are
+# CONFIG's, read through the follow-up stage (CONFIG_STAGES$followup); the fit-quality limits are FOLLOWUP's (R/followup.R).
+# The ADQL cone query of the census, kept apart from the list below on purpose: the commit gate for raw SQL hashes the outermost
+# call holding the query as one finding, so while it sat inside CONFIG_NEIGHBOURS any edit to that list was a new finding. Source:
+# plans/0055-neighbour-census.md ("Request plan"); {ra}, {dec} and {radius_deg} are filled by R/neighbours.R after it checks them.
+NEIGHBOUR_ADQL_CONE <- paste(
+  "SELECT source_id, ra, dec, phot_g_mean_mag, ruwe, non_single_star FROM gaiadr3.gaia_source",
+  "WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', {ra}, {dec}, {radius_deg}))"
+)
+CONFIG_NEIGHBOURS <- list(
+  # How far to look: three TESS pixels.
+  # The pixel scale is not typed here: it is read from its one home, CONFIG_FLIPPED_TAIL$ft_service$pixel_arcsec, after that list.
+  cone_pixels = 3, # MANUAL, WAIVER (2026-12-31, #115): Source: GitHub #115 and plans/0055-neighbour-census.md ("within three TESS pixels"). Reason: a choice of how wide to look, not a measurement.
+  arcsec_per_degree = 3600, # unit conversion: arcseconds in a degree
+  ppm_per_unit = 1e6, # unit conversion: parts per million in a depth written as a fraction
+  # The politeness of the run: one request at a time, at least this long apart (the rule of plans/0027-exofop-request.md).
+  request_gap_s = 5, # MANUAL, WAIVER (2026-12-31, #115): Source: plans/0027-exofop-request.md ("at least 5 s apart"), repeated in plans/0055. Reason: a courtesy to the archives, not a measurement.
+  # The stars: the positive control and every star above the cutoff. Both lists are read from their own homes.
+  control_claims_file = CONFIG$control_claims_file, # derived: the control's one home (its tic_id)
+  above_csv = "plans/min_events_above.csv", # plans/0013: one row per star, above_vetted says it is above the cutoff
+  above_tic_col = "tic_id",
+  above_flag_col = "above_vetted",
+  # Where each star's depth is: the smallest depth over every file that lists the star is the widest test. `unit` is ppm or fraction.
+  depth_sources = list(
+    list(csv = "plans/edge_trim_above_new.csv", tic = "tic_id", depth = "depth_ppm", unit = "ppm"),
+    list(csv = "plans/inspect_six_checks.csv", tic = "tic_id", depth = "depth_ppm", unit = "ppm"),
+    list(csv = "plans/control_signals.csv", tic = "tic_id", depth = "depth", unit = "fraction")
+  ),
+  # The requests (plans/0055, "Request plan"). The DR3 id of each star is asked with the query of CONFIG$gaia_adql_dr3_id (the
+  # follow-up stage's), one request per star; only the cone query is new. {ra}, {dec} and {radius_deg} are filled by
+  # R/neighbours.R after it checks they are finite numbers in range, so a reply cannot inject query text.
+  tic_columns = "ID,version,GAIA,ra,dec,Tmag,contratio",
+  adql_cone = NEIGHBOUR_ADQL_CONE, # the cone query: its own top-level assignment above, so an edit to this list does not touch it
+  cone_columns = c("source_id", "ra", "dec", "phot_g_mean_mag", "ruwe", "non_single_star"),
+  # Where the replies are kept (gitignored data/) and the tables a run writes (plans/0055, "Outputs of the run").
+  cache_dir = "data/neighbours",
+  out_neighbours_csv = "plans/neighbour_census_neighbours.csv",
+  out_verdicts_csv = "plans/neighbour_census_verdicts.csv",
+  out_queries_csv = "plans/neighbour_census_queries.csv"
+)
+# (CONFIG_NEIGHBOURS$pixel_scale_arcsec and $cone_radius_arcsec are set after CONFIG_FLIPPED_TAIL below, which holds the pixel scale.)
+
 # The Models page (plans/0045-models-faq-asteroid-slice.md, GitHub #73): where its inputs and output are, and the layout of its two
 # plots. The words are in models/models.yml; every value on the page is read by code from its own home (the settings from
 # CONFIG_FLIPPED_TAIL above, the results from the committed tables below), none is typed. R/models.R and R/models_plot.R take this
@@ -1390,6 +1434,9 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     explained_bar = 0.5 # asteroids "explain at least half" of the answered top windows: the share the statement tests
   )
 ))
+# The census of neighbouring stars (CONFIG_NEIGHBOURS above) reads the TESS pixel scale from its one home, ft_service$pixel_arcsec.
+CONFIG_NEIGHBOURS$pixel_scale_arcsec <- CONFIG_FLIPPED_TAIL$ft_service$pixel_arcsec # derived: the one home of the pixel scale, never typed twice
+CONFIG_NEIGHBOURS$cone_radius_arcsec <- CONFIG_NEIGHBOURS$cone_pixels * CONFIG_NEIGHBOURS$pixel_scale_arcsec # derived: three pixels at the pixel scale, never typed
 # Which settings each stage of the flipped-tail project uses (the same idea as CONFIG_STAGES: a
 # stage's targets receive ONLY that list, so changing a limit outdates only the stage that uses it).
 CONFIG_STAGES_FLIPPED_TAIL <- list(
