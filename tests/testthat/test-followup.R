@@ -114,6 +114,17 @@ test_that("followup_http reads a file:// address and reports a missing one inste
   expect_true(nzchar(gone$message))
 })
 
+test_that("followup_http reports how many attempts it made: one for a first success, all of them for a failure that is retried", {
+  f <- withr::local_tempfile(fileext = ".csv")
+  writeLines("a,b\n1,2", f)
+  expect_identical(followup_http(paste0("file://", f), NULL, fcfg())$attempts, 1L)
+  cfg <- fcfg()
+  cfg$followup_tries <- 3L
+  gone <- followup_http(paste0("file://", f, ".absent"), NULL, cfg)
+  expect_false(gone$ok)
+  expect_identical(gone$attempts, 3L)
+})
+
 test_that("parse_csv_reply separates a table, an empty table and an error page", {
   p <- parse_csv_reply("a,b\n1,2\n3,4", c("a", "b"))
   expect_identical(p$status, "ok")
@@ -485,4 +496,79 @@ test_that("rec_followup_csvs writes the result, verdict and queries tables of th
   expect_identical(names(utils::read.csv(paths[3])), c("purpose", "url", "http_status", "status", "n_rows", "message"))
   expect_true(is.na(utils::read.csv(paths[3])$n_rows[2])) # an empty cell reads back as missing
   expect_error(rec_followup_csvs(pr, pq, out_dir, r$tic_id + 1), "not those of TIC")
+})
+
+# ---- the fit-quality checks as one function applied to a list of stars (plans/0055, GitHub #115) ------------------
+# The three checks (RUWE, the eclipsing-binary bit of non_single_star, the dilution from the TIC contamination ratio) were written
+# inline in build_followup_row(); fit_quality_checks() is that code made callable for many stars. OLD_FIT_QUALITY is the inline
+# code as it was before, kept here so the two are compared on a grid; it is the only copy outside R/followup.R.
+old_fit_quality <- function(ruwe, nss, c_ratio) {
+  dilution <- is.finite(c_ratio) && c_ratio >= 0
+  list(ruwe_high = if (is.finite(ruwe)) ruwe > FOLLOWUP$ruwe_max else NA,
+       nss_eclipsing = if (is.finite(nss)) bitwAnd(as.integer(nss), FOLLOWUP$eb_bit) > 0L else NA,
+       dilution_applied = dilution,
+       dilution_scale = if (dilution) 1 + c_ratio else 1)
+}
+
+test_that("fit_quality_checks gives exactly what the inline code of build_followup_row gave, for every combination of inputs", {
+  grid <- expand.grid(ruwe = c(0.9, 1.4, 1.4000001, 1.63037, 5, NA, Inf),
+                      nss = c(0, 1, 3, 4, 5, 8, 16, NA),
+                      c_ratio = c(NA, -1, 0, 0.05, 2, Inf))
+  got <- fit_quality_checks(grid$ruwe, grid$nss, grid$c_ratio, FOLLOWUP)
+  expect_identical(nrow(got), nrow(grid))
+  expect_named(got, c("ruwe_high", "nss_eclipsing", "dilution_applied", "dilution_scale"))
+  for (i in seq_len(nrow(grid))) {
+    old <- old_fit_quality(grid$ruwe[i], grid$nss[i], grid$c_ratio[i])
+    expect_identical(as.list(got[i, ]), old, info = paste(grid[i, ], collapse = " "))
+  }
+})
+
+test_that("TIC 713222452: the recorded outcome of the three checks is unchanged", {
+  rec <- utils::read.csv(file.path(project_root, "plans", "tic_713222452_result.csv"), stringsAsFactors = FALSE,
+                         colClasses = "character", na.strings = character())
+  value <- function(q) rec$value[rec$quantity == q]
+  # what the committed result says (the run of plans/0016)
+  expect_identical(value("ruwe"), "1.63037")
+  expect_identical(value("ruwe_high"), "TRUE")
+  expect_identical(value("non_single_star"), "0")
+  expect_identical(value("nss_eclipsing"), "FALSE")
+  expect_identical(value("dilution_applied"), "FALSE")
+  # the shared function, given that star's inputs (the contamination ratio is empty in its TIC row)
+  got <- fit_quality_checks(as.numeric(value("ruwe")), as.numeric(value("non_single_star")), NA_real_, FOLLOWUP)
+  expect_identical(as.character(got$ruwe_high), value("ruwe_high"))
+  expect_identical(as.character(got$nss_eclipsing), value("nss_eclipsing"))
+  expect_identical(as.character(got$dilution_applied), value("dilution_applied"))
+  expect_equal(got$dilution_scale, 1)
+  # and the follow-up row built from the same inputs, through build_followup_row()
+  r <- row_of(params = params_of(ruwe = 1.63037, non_single_star = 0))
+  expect_true(r$ruwe_high)
+  expect_false(r$nss_eclipsing)
+  expect_false(r$dilution_applied)
+  expect_equal(r$depth_used, r$depth)
+})
+
+test_that("applied to a list of stars it gives one row per star in the order given, and a star's row does not depend on the others", {
+  ruwe <- c(1.0, 2.0, NA)
+  nss <- c(0, 4, 0)
+  cr <- c(NA, 0.1, 0.3)
+  both <- fit_quality_checks(ruwe, nss, cr, FOLLOWUP)
+  expect_identical(both$ruwe_high, c(FALSE, TRUE, NA))
+  expect_identical(both$nss_eclipsing, c(FALSE, TRUE, FALSE))
+  expect_identical(both$dilution_applied, c(FALSE, TRUE, TRUE))
+  expect_equal(both$dilution_scale, c(1, 1.1, 1.3))
+  for (i in 1:3) {
+    one <- fit_quality_checks(ruwe[i], nss[i], cr[i], FOLLOWUP)
+    expect_identical(one, both[i, ])
+  }
+  expect_identical(nrow(fit_quality_checks(numeric(), numeric(), numeric(), FOLLOWUP)), 0L)
+  expect_error(fit_quality_checks(1:2, 1:3, 1:2, FOLLOWUP), "same length")
+})
+
+test_that("the eclipsing-binary bit and the RUWE limit come from FOLLOWUP, not from the function", {
+  low <- utils::modifyList(FOLLOWUP, list(ruwe_max = 1.0))
+  expect_true(fit_quality_checks(1.1, 0, NA_real_, low)$ruwe_high)
+  expect_false(fit_quality_checks(1.1, 0, NA_real_, FOLLOWUP)$ruwe_high)
+  other_bit <- utils::modifyList(FOLLOWUP, list(eb_bit = 1L))
+  expect_true(fit_quality_checks(1, 1, NA_real_, other_bit)$nss_eclipsing)
+  expect_false(fit_quality_checks(1, 1, NA_real_, FOLLOWUP)$nss_eclipsing)
 })

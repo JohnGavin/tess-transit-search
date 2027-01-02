@@ -1,5 +1,23 @@
 # Changelog
 
+## 2027-01-01 (a census of neighbouring stars and one shared set of fit-quality checks; refs GitHub #115)
+
+### Completed
+- `plans/0055-neighbour-census.md` (new, written before the code): for the positive control and the 14 stars above the cutoff (15 stars, read by code from `controls/article_claims.csv` and `plans/min_events_above.csv`), list the stars within three TESS pixels that are bright enough to cause the dip, and give each star a verdict PASS, FLAG or INDETERMINATE with its reason. It holds the request plan: at most one TIC request plus two per star, the DR3 id and the cone (31 for 15 stars), each made once, cached, with a budget the code enforces. **No request was made by this change.**
+- `R/neighbours.R` (new): the magnitude limit (`neighbour_mag_limit()`, `-2.5 log10(depth)`), the neighbours of a cone, the verdict, the parsers of the three replies (TIC rows, DR3 id, cone), the request builders and `neighbour_run()`, which makes requests only through a fetch function it is given. `scripts/neighbour_census.R` prints the plan, and makes the requests only with `--go`.
+- `fit_quality_checks()` (`R/followup.R`): the RUWE, non-single-star (eclipsing-binary bit) and contamination (dilution) checks, which were written inline in `build_followup_row()`, as one function over a list of stars. `build_followup_row()` calls it; the existing snapshot of the follow-up result is unchanged.
+- `config.R`: `CONFIG_NEIGHBOURS` (a separate list, so no stage setting and no config snapshot changes). The cone radius is derived from the pixel count and the pixel scale; the pixel scale is read from its one home (`CONFIG_FLIPPED_TAIL$ft_service$pixel_arcsec`); the pixel count and the gap between requests each carry a waiver line naming #115; the cone query sits in its own setting `NEIGHBOUR_ADQL_CONE`.
+- `VERSION` 0.1.50 to 0.1.51 (patch, as for every earlier change to this project; 0.1.50 went to #127); `README.md` project-structure counts re-rendered from `README.qmd`.
+- Tests: `tests/testthat/test-neighbours.R` (new; a made-up cone under `tests/testthat/fixtures/neighbour_cone.csv`) and five tests added to `test-followup.R` (the shared function equals the code it replaced on a grid, and gives the committed outcome for TIC 713222452). Seen failing first (`failed=0 error=5`), and again after each of the mutations listed in the pull request.
+
+- Review fixes (roborev 19561, 19575): the `--go` run moved into `neighbour_census_go()` (`R/neighbours.R`) so a test can hand it a fetch function and a scratch project folder. Its run-log label is now the UTC time to the second (a second `--go` on one day used to stop at `append_run_log()` after overwriting the tables), and `plans/neighbour_census_queries.csv` is appended to with a `run` column, one row per request really made, so a fail-then-retry keeps the failed request (cached replies get no row). Plan 0055 has two dated notes (the record of requests; the pixel scale's home). Two tests seen failing first (`error=3`) and again under two mutations (date-only label `error=3`; record overwritten `failed=7`).
+- Review fixes (roborev 19601): the FLAG reason says "brighter" or "fainter" by the sign of the magnitude difference and prints its absolute value (the signed value stays in `brightest_cause_delta_mag`); `followup_http()` also returns `attempts` (additive, the other stages read named fields only), recorded as an `attempts` column of `plans/neighbour_census_queries.csv` and in the last printed line, a retried request still counting once against the budget. Both tests seen failing first (`failed=8 error=1`).
+
+### Known Limitations
+- Nothing was fetched: the TIC column names `ra` and `dec`, and the shape of the three replies, are UNVERIFIED until the first run. A reply of another shape is `bad_reply` and gives INDETERMINATE, never PASS.
+- The Gaia G band is used for the target and its neighbours; the colour term to the TESS band is not applied. The cone is centred on the TIC position (year 2000), so a neighbour at the very edge of the cone of a star with large proper motion can be missed.
+- Left for #115: running the requests (after the request plan is approved) and recording the census.
+
 ## 2027-01-01 (the chunk chain could not continue past one automatic hop: a job at the end of each chunk now starts it; refs GitHub #85)
 
 ### Completed
