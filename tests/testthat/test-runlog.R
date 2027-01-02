@@ -76,3 +76,43 @@ test_that("append_run_log keeps earlier rows and refuses to overwrite", {
   expect_equal(nrow(nanoparquet::read_parquet(file.path(d, "run_log.parquet"))),
                nrow(all))
 })
+
+# GitHub #124: the recorder (R/sector_record.R) appends through append_run_log(); it must not rewrite the rows already in the file. On 2026-12-31 a
+# rewrite turned the bare empty last field of 14 older rows into "" (same content, different bytes), which a merge=union merge of the run log cannot tell
+# from a change to those rows.
+test_that("append_run_log leaves the bytes of every row already in the file unchanged", {
+  d <- withr::local_tempdir()
+  csv <- file.path(d, "run_log.csv")
+  hdr <- paste0("\"", paste(RUN_LOG_COLUMNS, collapse = "\",\""), "\"")
+  old <- c(hdr,
+           "\"sector-gate\",\"one-detector-1\",\"startup\",27279,10,809967,29.6919608490047,,,\"2026-12-26T09:43:16Z\",\"969a2c159a9b\",\"\"",
+           "\"sector-gate\",\"one-detector-fill-1\",\"setup\",,10,66.4406414031982,,,,\"2026-12-27T23:51:44Z\",\"f70ad87f5160\",",
+           "\"sector-gate\",\"one-detector-fill-1\",\"upload\",,10,53.362,,,6937,\"2026-12-27T23:51:44Z\",\"f70ad87f5160\",")
+  writeLines(old, csv)
+  before <- readBin(csv, "raw", file.size(csv))
+  new <- run_log_row("sector-gate", "one-camera-1", "setup", 20000L, 80L, 763.9, timestamp_utc = "2026-12-31T19:26:02Z", git_sha = "bbe4adda047d")
+  all <- append_run_log(new, csv, d)
+  after <- readBin(csv, "raw", file.size(csv))
+  expect_identical(after[seq_along(before)], before)
+  lines <- readLines(csv)
+  expect_identical(lines[seq_along(old)], old)
+  expect_length(lines, length(old) + 1L)
+  expect_identical(lines[length(lines)], "\"sector-gate\",\"one-camera-1\",\"setup\",20000,80,763.9,0.038195,,,\"2026-12-31T19:26:02Z\",\"bbe4adda047d\",")
+  expect_identical(nrow(all), 4L)
+  expect_identical(nrow(nanoparquet::read_parquet(file.path(d, "run_log.parquet"))), 4L)
+})
+
+test_that("append_run_log ends a last row that has no line break before it appends, and still refuses a repeat", {
+  d <- withr::local_tempdir()
+  csv <- file.path(d, "run_log.csv")
+  hdr <- paste0("\"", paste(RUN_LOG_COLUMNS, collapse = "\",\""), "\"")
+  row <- "\"a\",\"r1\",\"setup\",1,1,1,1,,,\"2026-12-26T09:43:16Z\",\"abc\","
+  writeBin(charToRaw(paste0(hdr, "\n", row)), csv) # no final line break
+  new <- run_log_row("a", "r2", "setup", 1L, 1L, 2, timestamp_utc = "2026-12-27T09:43:16Z", git_sha = "abc")
+  expect_warning(append_run_log(new, csv, d), "incomplete final line") # reading the file as it was, before the row is added
+  lines <- readLines(csv)
+  expect_identical(lines[1:2], c(hdr, row))
+  expect_length(lines, 3L)
+  expect_error(append_run_log(new, csv, d), "never overwritten")
+  expect_length(readLines(csv), 3L)
+})

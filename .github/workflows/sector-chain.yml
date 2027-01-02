@@ -81,6 +81,9 @@ jobs:
       next_chunk: ${{ steps.record.outputs.next_chunk }}
       next_label: ${{ steps.record.outputs.next_label }}
       pr: ${{ steps.pr.outcome }}
+      push: ${{ steps.push.outcome }}
+      differs: ${{ steps.pr.outputs.differs }}
+      verdict: ${{ steps.record.outputs.verdict }}
     steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -183,6 +186,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # GitHub #125: a records branch that equals main (the chunk was recorded and merged before) has nothing to show, and no pull request can be opened
+          if git diff --quiet origin/main HEAD; then
+            echo "differs=false" >> "$GITHUB_OUTPUT"
+            echo "the records branch equals main: no pull request to open"
+            exit 0
+          fi
+          echo "differs=true" >> "$GITHUB_OUTPUT"
           open_prs=$(gh pr list --head "$SECTOR_CHAIN_BRANCH" --base main --state open --json number --jq 'length')
           if [ "$open_prs" = "0" ]; then
             body=$(mktemp)
@@ -247,6 +257,10 @@ jobs:
           NOTICE: ${{ needs.record.outputs.notice }}
           RECORD_RESULT: ${{ needs.record.result }}
           PR_OUTCOME: ${{ needs.record.outputs.pr }}
+          PUSH_OUTCOME: ${{ needs.record.outputs.push }}
+          BRANCH_DIFFERS: ${{ needs.record.outputs.differs }}
+          VERDICT: ${{ needs.record.outputs.verdict }}
+          SECTOR_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
           ACTION: ${{ needs.record.outputs.action }}
           DISPATCH_OUTCOME: ${{ steps.start.outcome }}
           NEXT_CHUNK: ${{ needs.record.outputs.next_chunk }}
@@ -256,13 +270,20 @@ jobs:
           set -euo pipefail
           record_bad=false
           if [ "$RECORD_RESULT" = "failure" ] || [ "$RECORD_RESULT" = "cancelled" ]; then record_bad=true; fi
-          if [ "$ACTION" != "notice" ] && [ "$record_bad" = "false" ] && [ "$PR_OUTCOME" != "failure" ] && [ "$DISPATCH_OUTCOME" != "failure" ]; then
+          # a pull request is asked for only when the records branch differs from main (GitHub #125)
+          pr_bad=false
+          if [ "$PR_OUTCOME" = "failure" ] && [ "$BRANCH_DIFFERS" != "false" ]; then pr_bad=true; fi
+          push_bad=false
+          if [ "$PUSH_OUTCOME" = "failure" ]; then push_bad=true; fi
+          if [ "$ACTION" != "notice" ] && [ "$record_bad" = "false" ] && [ "$pr_bad" = "false" ] && [ "$DISPATCH_OUTCOME" != "failure" ]; then
             echo "nothing to tell"
             exit 0
           fi
           body=$(mktemp)
           if [ -n "$NOTICE" ]; then
             printf '%s\n' "$NOTICE" > "$body"
+          elif [ "$push_bad" = "true" ]; then
+            printf '%s\n' "The sector chain stopped and needs a person." "why: the chunk was judged (verdict ${VERDICT:-unknown}) but the job that records it ended with ${RECORD_RESULT}: its records were NOT pushed; nothing was started." "run: $RUN_URL" > "$body"
           elif [ "$record_bad" = "true" ]; then
             printf '%s\n' "The sector chain stopped and needs a person." "why: the job that records the chunk ended with ${RECORD_RESULT} and stopped before it could decide; nothing was started." "run: $RUN_URL" > "$body"
           elif [ "$DISPATCH_OUTCOME" = "failure" ]; then
@@ -270,7 +291,10 @@ jobs:
           else
             printf '%s\n' "The sector chain needs a person for one thing." "run: $RUN_URL" > "$body"
           fi
-          if [ "$PR_OUTCOME" = "failure" ]; then
+          if [ "$push_bad" = "true" ]; then
+            printf '%s\n' "" "The records were NOT pushed to the records branch, and nothing was started. To go on, run the chain again with the run number ${SECTOR_RUN_ID} (the sector-chain workflow, by hand, with that number)." >> "$body"
+          fi
+          if [ "$pr_bad" = "true" ]; then
             printf '%s\n' "" "The records were pushed to the records branch, but the pull request that shows them could not be opened. Open one from that branch to the default branch by hand, or allow Actions to open pull requests in the repository settings." >> "$body"
           fi
           if [ "$ACTION" = "dispatch" ]; then

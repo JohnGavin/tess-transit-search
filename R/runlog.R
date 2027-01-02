@@ -114,10 +114,22 @@ append_run_log <- function(rows, csv, parquet_dir) {
       "i" = "Rows are appended, never overwritten; use a new run label."
     ))
   }
-  all <- dplyr::bind_rows(old, as.data.frame(rows))
+  new <- as.data.frame(rows)[, RUN_LOG_COLUMNS]
+  all <- dplyr::bind_rows(old, new)
   all <- all[, RUN_LOG_COLUMNS]
   dir.create(dirname(csv), showWarnings = FALSE, recursive = TRUE)
-  utils::write.csv(all, csv, row.names = FALSE, na = "")
+  if (!is.null(old) && identical(names(old), RUN_LOG_COLUMNS)) {
+    # GitHub #124: the rows already in the file are left as they are, byte for byte (a rewrite once changed a bare empty last field to "" in
+    # 14 older rows, which a merge=union merge of the log cannot tell from an edit). Only the new rows are written, after the last line break.
+    bytes <- readBin(csv, "raw", file.size(csv))
+    if (length(bytes) > 0L && bytes[length(bytes)] != as.raw(10L)) {
+      cat("\n", file = csv, append = TRUE)
+    }
+    utils::write.table(new, csv, append = TRUE, sep = ",", qmethod = "double", row.names = FALSE, col.names = FALSE, na = "")
+  } else {
+    # no log yet, or one with other columns (older than source_hash): written whole, in the one form write.csv() gives
+    utils::write.csv(all, csv, row.names = FALSE, na = "")
+  }
   dir.create(parquet_dir, showWarnings = FALSE, recursive = TRUE)
   nanoparquet::write_parquet(as.data.frame(all),
                              file.path(parquet_dir, "run_log.parquet"))

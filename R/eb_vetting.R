@@ -66,6 +66,148 @@ eb_stage_outcome <- function(e_outcomes) {
   }
 }
 
+# ---- the secondary-eclipse scan at all phases ----------------------------------
+# E2 looks at phase 0.5 only, so an eccentric binary passes it. This scan
+# (plans/0023-eb-vetting.md, notes 2027-01-01, issue #121) looks at every phase
+# outside the primary's window and is reported beside E2; it does not change E2,
+# `EB_CHECKS` or `eb_outcome`. Windows have E2's width (`duration`); their
+# centres are stepped by `secondary_scan_step` durations from `secondary_scan_exclude`
+# durations after the primary centre, and the last allowed centre (the same distance
+# before the next primary) is always added, so the grid reaches both ends. Per window,
+# the depth is computed as in window_depth(), but the error adds the reference median's
+# variance, spread * sqrt(1/n + (pi/2)/n_ref), so it differs from E2's error. The
+# reference and spread come from points outside both windows, as fold_depths() does,
+# so a secondary does not enter its own reference. A window with fewer than
+# `secondary_min_bins` points, or too few reference points, or no scatter, is not valid.
+#   time, flux    the binned light curve (as E2 uses it)
+#   primary_depth the primary depth (fraction of flux), from the stage's E2 columns
+#   th            inspect_thresholds(): the scan settings, secondary_sigma
+#                 (the limit's multiplier), secondary_frac, secondary_min_bins
+# Returns verdict (FLAG / PASS / INDETERMINATE, never NA), flag, phase (cycles
+# from the primary centre), depth, err, sigma, n_bins of the reported window, the
+# depth limit (largest depth + secondary_sigma x err over the valid windows), it
+# over the primary depth, the number of valid windows (n_valid), the number of
+# windows (n_total) and a reason. A FLAG stands whatever the coverage; without one,
+# coverage (n_valid / n_total) below `secondary_scan_min_coverage` is INDETERMINATE,
+# because the phases that were not tested might hold the secondary.
+EB_SCAN_THRESHOLDS <- c("secondary_sigma", "secondary_frac", "secondary_min_bins",
+                        "secondary_scan_sigma", "secondary_scan_step", "secondary_scan_exclude",
+                        "secondary_scan_min_coverage")
+
+eb_scan_result <- function(verdict, reason, n_valid = 0L, n_total = 0L, phase = NA_real_,
+                           depth = NA_real_, err = NA_real_, sigma = NA_real_,
+                           n_bins = NA_integer_, limit = NA_real_, primary = NA_real_) {
+  list(verdict = verdict, flag = if (verdict == "INDETERMINATE") NA else verdict == "FLAG",
+       phase = phase, depth = depth, err = err, sigma = sigma, n_bins = n_bins,
+       limit_depth = limit, limit_over_primary = limit / primary,
+       n_valid = as.integer(n_valid), n_total = as.integer(n_total), reason = reason)
+}
+
+eb_secondary_scan <- function(time, flux, period, t0, duration, primary_depth, th) {
+  absent <- setdiff(EB_SCAN_THRESHOLDS, names(th))
+  if (length(absent) > 0L) {
+    cli::cli_abort(c(
+      "x" = "Missing scan threshold{?s}: {absent}.",
+      "i" = "They live in config.R as inspect_* (stage group `inspect`)."
+    ))
+  }
+  if (!all(is.finite(c(period, t0, duration))) || period <= 0 || duration <= 0) {
+    return(eb_scan_result("INDETERMINATE", "the period, epoch or duration is not a finite positive number"))
+  }
+  if (!is.finite(primary_depth) || primary_depth <= 0) {
+    return(eb_scan_result("INDETERMINATE",
+                          "the primary depth is not positive, so a secondary cannot be compared with it"))
+  }
+  half <- duration / 2
+  first <- th$secondary_scan_exclude * duration
+  last <- period - first
+  if (last < first) {
+    return(eb_scan_result("INDETERMINATE", "the period leaves no room outside the primary window"))
+  }
+  centres <- unique(c(seq(first, last, by = th$secondary_scan_step * duration), last))
+  use <- is.finite(time) & is.finite(flux)
+  time <- time[use]
+  flux <- flux[use]
+  in_primary <- abs(fold_phase(time, period, t0)) < half
+  n <- integer(length(centres))
+  n_ref <- integer(length(centres))
+  depth <- rep(NA_real_, length(centres))
+  err <- rep(NA_real_, length(centres))
+  for (k in seq_along(centres)) {
+    inw <- !in_primary & abs(fold_phase(time, period, t0 + centres[k])) < half
+    excl <- in_primary | inw
+    n[k] <- sum(inw)
+    n_ref[k] <- sum(!excl)
+    if (n[k] > 0L && n_ref[k] >= th$secondary_min_bins) {
+      ref <- stats::median(flux[!excl])
+      spread <- robust_sd(flux[!excl])
+      if (is.finite(ref) && is.finite(spread) && spread > 0) {
+        depth[k] <- ref - mean(flux[inw])
+        # the window mean's variance is spread^2 / n; the reference median adds
+        # (pi / 2) spread^2 / n_ref (the large-sample variance of a median of
+        # normal data). The window is left out of the reference, so for a short
+        # period n_ref can be smaller than n and the second term matters.
+        err[k] <- spread * sqrt(1 / n[k] + (pi / 2) / n_ref[k])
+      }
+    }
+  }
+  valid <- n >= th$secondary_min_bins & is.finite(depth) & is.finite(err)
+  n_valid <- sum(valid)
+  n_total <- length(centres)
+  if (n_valid == 0L) {
+    enough <- n >= th$secondary_min_bins
+    why <- if (!any(enough)) {
+      sprintf("fewer than %s bins in every window outside the primary window", eb_num(th$secondary_min_bins))
+    } else if (!any(enough & n_ref >= th$secondary_min_bins)) {
+      sprintf("fewer than %s reference points outside both windows in every window with enough bins",
+              eb_num(th$secondary_min_bins))
+    } else {
+      "no scatter estimate in any window with enough bins and reference points"
+    }
+    return(eb_scan_result("INDETERMINATE", sprintf("%s (0 of %d windows valid)", why, n_total),
+                          n_total = n_total))
+  }
+  sigma <- depth / err
+  hit <- valid & sigma >= th$secondary_scan_sigma & depth >= th$secondary_frac * primary_depth
+  pool <- if (any(hit)) hit else valid
+  pick <- which(pool)[which.max(depth[pool])]
+  limit <- max(depth[valid] + th$secondary_sigma * err[valid])
+  coverage <- n_valid / n_total
+  verdict <- if (any(hit)) "FLAG" else if (coverage < th$secondary_scan_min_coverage) "INDETERMINATE" else "PASS"
+  reason <- if (any(hit)) {
+    sprintf("a secondary at least as deep and significant as the thresholds (%d of %d windows valid)",
+            n_valid, n_total)
+  } else if (verdict == "INDETERMINATE") {
+    sprintf("coverage too low to call it clear: %d of %d windows valid, below the share %s",
+            n_valid, n_total, eb_num(th$secondary_scan_min_coverage))
+  } else {
+    sprintf("no window outside the primary meets both thresholds (%d of %d windows valid)",
+            n_valid, n_total)
+  }
+  eb_scan_result(
+    verdict, reason, n_valid = n_valid, n_total = n_total,
+    phase = (centres[pick] / period) %% 1, depth = depth[pick],
+    err = err[pick], sigma = sigma[pick], n_bins = n[pick], limit = limit, primary = primary_depth
+  )
+}
+
+# The scan as columns of the stage's wide star table (appended; the columns
+# before them are unchanged).
+eb_scan_columns <- function(scan) {
+  tibble::tibble(
+    secondary_scan_verdict = scan$verdict,
+    secondary_scan_phase = scan$phase,
+    secondary_scan_depth_ppm = scan$depth * 1e6,
+    secondary_scan_sigma = scan$sigma,
+    secondary_scan_n_bins = as.integer(scan$n_bins),
+    secondary_scan_limit_ppm = scan$limit_depth * 1e6,
+    secondary_scan_limit_over_primary = scan$limit_over_primary,
+    secondary_scan_n_valid = scan$n_valid,
+    secondary_scan_n_windows = scan$n_total,
+    secondary_scan_reason = scan$reason
+  )
+}
+
 # ---- which stars ------------------------------------------------------------
 
 # The signal to check for every star whose best passing signal is above the
@@ -117,7 +259,7 @@ eb_vet_unknown_row <- function(star, sig, ev, status) {
   out <- dplyr::bind_cols(out, tibble::as_tibble(chk))
   out$rule_verdict <- inspect_rule_verdict(out)
   out$prep_status <- status
-  out
+  dplyr::bind_cols(out, eb_scan_columns(eb_scan_result("INDETERMINATE", status)))
 }
 
 # One star's checks. `sel` row picks (tic_id, rank); `stars`, `signals`,
@@ -166,7 +308,9 @@ eb_vet_one <- function(tic, rk, stars, signals, events, flipped, cadences, ctx, 
   )
   out <- inspect_star_checks(inp, th)
   out$prep_status <- "ok"
-  out
+  scan <- eb_secondary_scan(prep$binned$time, prep$binned$flux, sig$period, sig$t0,
+                            sig$duration, out$primary_depth_ppm / 1e6, th)
+  dplyr::bind_cols(out, eb_scan_columns(scan))
 }
 
 # The checks of every (tic_id, rank) in `sel`, with the stage outcome of E1 to

@@ -56,16 +56,21 @@ test_that("the stage outcome never calls an unknown a pass", {
 # 27 d of 200 s cadences in one segment. "box": 2000 ppm box dips of 0.08 d every
 # 3.18 d. "eb": V-shaped dips of 0.12 d, alternating depth (2% and 1%), and an
 # equal-depth V at phase 0.5 (a secondary): an eclipsing binary.
-eb_cadences <- function(kind = c("box", "eb"), tic = 1, seed = 11) {
+eb_cadences <- function(kind = c("box", "eb", "ecc"), tic = 1, seed = 11) {
   kind <- match.arg(kind)
   P <- 3.18
   t_start <- 3990
   t0 <- t_start + 1.5
   time <- t_start + seq(0, 27, by = 200 / 86400)
   flux <- withr::with_seed(seed, 1 + stats::rnorm(length(time), 0, 1e-3))
-  if (kind == "box") {
+  if (kind %in% c("box", "ecc")) {
     ph <- time - t0 - round((time - t0) / P) * P
     flux[abs(ph) < 0.04] <- flux[abs(ph) < 0.04] - 2e-3
+    if (kind == "ecc") {
+      # an eccentric binary: a 1000 ppm box secondary at phase 0.3, not 0.5
+      ph3 <- time - t0 - 0.3 * P - round((time - t0 - 0.3 * P) / P) * P
+      flux[abs(ph3) < 0.04] <- flux[abs(ph3) < 0.04] - 1e-3
+    }
   } else {
     half <- 0.06
     k <- round((time - t0) / P)
@@ -85,7 +90,7 @@ eb_cadences <- function(kind = c("box", "eb"), tic = 1, seed = 11) {
 eb_tables <- function(kind, tic = 1, radius = 1, camera = 1L, duration = NULL) {
   cad <- eb_cadences(kind, tic)
   prep <- inspect_prepare(cad, cfg_s())
-  D <- if (!is.null(duration)) duration else if (kind == "box") 0.08 else 0.12
+  D <- if (!is.null(duration)) duration else if (kind %in% c("box", "ecc")) 0.08 else 0.12
   P <- 3.18
   t0 <- 3991.5
   ev <- transit_events(prep$binned$time, prep$binned$flux, P, t0, D)
@@ -96,7 +101,7 @@ eb_tables <- function(kind, tic = 1, radius = 1, camera = 1L, duration = NULL) {
     stars = tibble::tibble(tic_id = tic, camera = camera, ccd = 1L, tessmag = 10,
                            radius = radius, teff = 5800),
     signals = tibble::tibble(tic_id = tic, rank = 1L, period = P, t0 = t0, duration = D,
-                             snr = 20, depth = if (kind == "box") 2e-3 else 7.5e-3,
+                             snr = 20, depth = if (kind %in% c("box", "ecc")) 2e-3 else 7.5e-3,
                              odd_even_sigma = NA_real_),
     events = ev,
     flipped = tibble::tibble(tic_id = numeric(), rank = integer(), period = numeric(),
@@ -362,4 +367,222 @@ test_that("editing an inspect threshold outdates the stage and nothing before it
              file.path(scratch, "config.R"))
   out <- withr::with_dir(scratch, targets::tar_outdated(callr_function = callr::r))
   expect_setequal(out, c("cfg_inspect", "eb_vet_stage"))
+})
+
+# ---- the secondary-eclipse scan at all phases (plans/0023-eb-vetting.md, note 2027-01-01, issue #121) ----
+
+# A binned light curve of 27 d (10 min bins), noise 5e-4. Box primary of depth
+# `prim` and width D at t0 every P; an optional box secondary of depth `sec` at
+# phase `sec_phase` (cycles from the primary).
+scan_curve <- function(sec_phase = NULL, sec = 5e-3, prim = 1e-2, P = 3.18, D = 0.12,
+                       t0 = 1.5, span = 27, seed = 5) {
+  time <- seq(0, span, by = 600 / 86400)
+  flux <- withr::with_seed(seed, 1 + stats::rnorm(length(time), 0, 5e-4))
+  dist <- function(centre) abs(((time - centre + P / 2) %% P) - P / 2)
+  flux[dist(t0) < D / 2] <- flux[dist(t0) < D / 2] - prim
+  if (!is.null(sec_phase)) {
+    i <- dist(t0 + sec_phase * P) < D / 2
+    flux[i] <- flux[i] - sec
+  }
+  list(time = time, flux = flux, P = P, D = D, t0 = t0, prim = prim)
+}
+run_scan <- function(cv, th = inspect_thresholds(cfg_i())) {
+  eb_secondary_scan(cv$time, cv$flux, cv$P, cv$t0, cv$D, cv$prim, th)
+}
+# The phase distance between two phases in cycles, modulo 1.
+phase_gap <- function(a, b) abs(((a - b + 0.5) %% 1) - 0.5)
+
+test_that("the scan's settings are inspect thresholds with their one home in config.R", {
+  expect_true(all(c("secondary_scan_sigma", "secondary_scan_step", "secondary_scan_exclude") %in%
+                    INSPECT_THRESHOLD_NAMES))
+  expect_identical(inspect_thresholds(cfg_i())$secondary_scan_sigma, CONFIG$inspect_secondary_scan_sigma)
+  expect_gt(CONFIG$inspect_secondary_scan_sigma, CONFIG$inspect_secondary_sigma)
+})
+
+test_that("an eccentric binary with its secondary at phase 0.3 is FLAGged by the scan and missed at 0.5 only", {
+  cv <- scan_curve(sec_phase = 0.3)
+  r <- run_scan(cv)
+  expect_identical(r$verdict, "FLAG")
+  expect_lt(phase_gap(r$phase, 0.3), 0.02)
+  expect_gte(r$sigma, CONFIG$inspect_secondary_scan_sigma)
+  expect_equal(r$depth, 5e-3, tolerance = 0.2)
+  # E2 looks at phase 0.5 only and finds nothing there
+  fd <- fold_depths(cv$time, cv$flux, cv$P, cv$t0, cv$D)
+  expect_lt(fd$secondary$depth / fd$secondary$err, CONFIG$inspect_secondary_sigma)
+})
+
+test_that("a circular binary with its secondary at 0.5 is found by both the scan and E2", {
+  cv <- scan_curve(sec_phase = 0.5)
+  r <- run_scan(cv)
+  expect_identical(r$verdict, "FLAG")
+  expect_lt(phase_gap(r$phase, 0.5), 0.02)
+  fd <- fold_depths(cv$time, cv$flux, cv$P, cv$t0, cv$D)
+  expect_gte(fd$secondary$depth / fd$secondary$err, CONFIG$inspect_secondary_sigma)
+})
+
+test_that("a clean transit PASSes with a finite depth limit below the primary depth", {
+  cv <- scan_curve(sec_phase = NULL)
+  r <- run_scan(cv)
+  expect_identical(r$verdict, "PASS")
+  expect_true(is.finite(r$limit_depth))
+  expect_gt(r$limit_depth, 0)
+  expect_lt(r$limit_depth, cv$prim * CONFIG$inspect_secondary_frac)
+  expect_equal(r$limit_over_primary, r$limit_depth / cv$prim)
+  expect_lt(r$sigma, CONFIG$inspect_secondary_scan_sigma)
+})
+
+test_that("too little data is INDETERMINATE with no limit, and so is an unusable primary", {
+  cv <- scan_curve(sec_phase = 0.3)
+  few <- eb_secondary_scan(cv$time[1:3], cv$flux[1:3], cv$P, cv$t0, cv$D, cv$prim,
+                           inspect_thresholds(cfg_i()))
+  expect_identical(few$verdict, "INDETERMINATE")
+  expect_true(is.na(few$limit_depth))
+  expect_match(few$reason, "bins|window", ignore.case = TRUE)
+  # a primary depth that is not positive cannot be compared with
+  np <- eb_secondary_scan(cv$time, cv$flux, cv$P, cv$t0, cv$D, -1e-3, inspect_thresholds(cfg_i()))
+  expect_identical(np$verdict, "INDETERMINATE")
+  expect_match(np$reason, "primary")
+  # a period too short to leave room outside the primary window
+  short <- eb_secondary_scan(cv$time, cv$flux, 0.2, cv$t0, cv$D, cv$prim, inspect_thresholds(cfg_i()))
+  expect_identical(short$verdict, "INDETERMINATE")
+  expect_error(eb_secondary_scan(cv$time, cv$flux, cv$P, cv$t0, cv$D, cv$prim, list()), "secondary_scan")
+})
+
+test_that("with no valid window the reason names the real cause (roborev 19635)", {
+  th <- inspect_thresholds(cfg_i())
+  # too few bins in every window: the bins text stays
+  cv <- scan_curve(sec_phase = 0.3)
+  few <- eb_secondary_scan(cv$time[1:3], cv$flux[1:3], cv$P, cv$t0, cv$D, cv$prim, th)
+  expect_identical(few$verdict, "INDETERMINATE")
+  expect_match(few$reason, "fewer than 5 bins in every window")
+  # constant flux outside a box primary: plenty of bins and reference, no scatter
+  flat <- scan_curve()
+  flat$flux <- rep(1, length(flat$time))
+  flat$flux[abs(((flat$time - flat$t0 + flat$P / 2) %% flat$P) - flat$P / 2) < flat$D / 2] <- 1 - flat$prim
+  r <- run_scan(flat, th)
+  expect_identical(r$verdict, "INDETERMINATE")
+  expect_match(r$reason, "scatter")
+  expect_no_match(r$reason, "fewer than")
+  # period about twice the duration: the one window fills the orbit outside the primary
+  tight <- scan_curve(P = 0.24)
+  r2 <- run_scan(tight, th)
+  expect_identical(r2$verdict, "INDETERMINATE")
+  expect_match(r2$reason, "reference points")
+  expect_no_match(r2$reason, "fewer than 5 bins")
+})
+
+test_that("the stage reports the scan beside E2 and leaves E2 and the stage outcome as they were", {
+  tb <- eb_tables("ecc")
+  w <- eb_run(tb)
+  expect_identical(w$prep_status, "ok")
+  expect_identical(w$secondary_scan_verdict, "FLAG")
+  expect_lt(phase_gap(w$secondary_scan_phase, 0.3), 0.03)
+  long <- eb_vet_long(w, cfg_i())
+  # E2 (phase 0.5) does not see it, and the committed per-check rows are unchanged
+  expect_identical(outcome_of(long, "E2_secondary"), "PASS")
+  expect_equal(nrow(long), nrow(EB_CHECKS))
+  expect_identical(w$eb_outcome, "PASS")
+  # a clean box transit: PASS with a finite limit
+  b <- eb_run(eb_tables("box"))
+  expect_identical(b$secondary_scan_verdict, "PASS")
+  expect_true(is.finite(b$secondary_scan_limit_ppm))
+  # a star whose checks could not run has an unknown scan, not a pass
+  tb2 <- eb_tables("box")
+  tb2$cad <- tb2$cad[0, ]
+  expect_true(is.na(eb_run(tb2)$secondary_scan_verdict) ||
+                eb_run(tb2)$secondary_scan_verdict == "INDETERMINATE")
+})
+
+# ---- roborev 19608 / 19609: the grid ends, the per-window reference, the coverage ----
+
+# Add a box dip of `depth` and width `width` days centred `at` days after the
+# primary centre (every orbit) to a scan_curve().
+add_dip <- function(cv, at, width, depth) {
+  i <- abs(fold_phase(cv$time, cv$P, cv$t0 + at)) < width / 2
+  cv$flux[i] <- cv$flux[i] - depth
+  cv
+}
+# Drop the points whose phase (cycles from the primary centre) is in [from, to).
+drop_phases <- function(cv, from, to) {
+  ph <- (fold_phase(cv$time, cv$P, cv$t0) / cv$P) %% 1
+  keep <- !(ph >= from & ph < to)
+  cv$time <- cv$time[keep]
+  cv$flux <- cv$flux[keep]
+  cv
+}
+
+test_that("the window centres reach both ends of the allowed range, so the strip before the next primary is scanned (19609 #1, 19608 #2)", {
+  # period 0.5628 d, duration 0.201 d: allowed centres 0.201 to 0.3618 d; a stepped grid
+  # of 0.1005 stops at 0.3015 and leaves phases 0.402 to 0.462 d in no window
+  cv <- add_dip(scan_curve(P = 0.5628, D = 0.201, t0 = 0.3), at = 0.43, width = 0.04, depth = 0.03)
+  r <- run_scan(cv)
+  expect_identical(r$verdict, "FLAG")
+  # the window that holds the dip is the one centred on the added last centre; the
+  # centre before it (0.3015 d) ends at 0.402 d, before the dip starts (0.41 d)
+  th <- inspect_thresholds(cfg_i())
+  centre <- r$phase * cv$P
+  expect_equal(centre, cv$P - th$secondary_scan_exclude * cv$D, tolerance = 1e-8)
+  expect_lt(abs(centre - 0.43), cv$D / 2 - 0.02)
+  expect_gte(r$n_total, 3L)
+})
+
+test_that("the scan's error includes the reference median's uncertainty, so sigma on pure noise has unit spread (19613 #2)", {
+  # One window only (exclude = P / (2 D) puts first = last = P / 2): the window is 0.201 d
+  # of the 0.5628 d orbit and, with the window and the primary left out, the reference
+  # holds only 0.161 d. depth / err on pure noise should then have a standard deviation
+  # of 1 (the old spread / sqrt(n) gives about 1.7). 300 curves: the standard error of a
+  # standard deviation is about 1 / sqrt(2 x 300) = 4%, so 0.85 to 1.15 is about 3.5 of them.
+  P <- 0.5628
+  D <- 0.201
+  th <- inspect_thresholds(cfg_i())
+  th$secondary_scan_exclude <- P / (2 * D)
+  sig <- vapply(seq_len(300L), function(s) {
+    cv <- scan_curve(prim = 0, P = P, D = D, t0 = 0.3, span = 27, seed = 1000L + s)
+    r <- eb_secondary_scan(cv$time, cv$flux, P, cv$t0, D, 1e-2, th)
+    r$sigma
+  }, numeric(1))
+  expect_false(anyNA(sig))
+  expect_gt(stats::sd(sig), 0.85)
+  expect_lt(stats::sd(sig), 1.15)
+})
+
+test_that("the reference and the scatter leave the window out, so a wide secondary is still found (19609 #2)", {
+  cv <- scan_curve(sec_phase = 0.5, P = 0.5628, D = 0.201)
+  r <- run_scan(cv)
+  expect_identical(r$verdict, "FLAG")
+  fd <- fold_depths(cv$time, cv$flux, cv$P, cv$t0, cv$D)
+  expect_gte(fd$secondary$depth / fd$secondary$err, CONFIG$inspect_secondary_sigma)
+  expect_gt(r$depth, 0.5 * 5e-3)
+  # a clean transit with the same period and duration still passes
+  clean <- run_scan(scan_curve(P = 0.5628, D = 0.201))
+  expect_identical(clean$verdict, "PASS")
+})
+
+test_that("the scan states how many windows were valid of how many, and low coverage is INDETERMINATE (19609 #3)", {
+  full <- run_scan(scan_curve())
+  expect_identical(full$n_valid, full$n_total)
+  expect_match(full$reason, sprintf("%d of %d", full$n_valid, full$n_total))
+  expect_true(CONFIG$inspect_secondary_scan_min_coverage > 0 && CONFIG$inspect_secondary_scan_min_coverage <= 1)
+  # a gap over part of the folded orbit: fewer valid than total windows, still decided
+  some <- run_scan(drop_phases(scan_curve(), 0.2, 0.3))
+  expect_lt(some$n_valid, some$n_total)
+  expect_gte(some$n_valid / some$n_total, CONFIG$inspect_secondary_scan_min_coverage)
+  expect_identical(some$verdict, "PASS")
+  expect_match(some$reason, sprintf("%d of %d", some$n_valid, some$n_total))
+  # most of the orbit missing: coverage below the share, not a PASS
+  low <- run_scan(drop_phases(scan_curve(), 0.15, 0.9))
+  expect_lt(low$n_valid / low$n_total, CONFIG$inspect_secondary_scan_min_coverage)
+  expect_identical(low$verdict, "INDETERMINATE")
+  expect_true(is.na(low$flag))
+  expect_match(low$reason, "coverage")
+  # a FLAG stands whatever the coverage
+  flagged <- run_scan(drop_phases(scan_curve(sec_phase = 0.3), 0.4, 0.95))
+  expect_lt(flagged$n_valid / flagged$n_total, CONFIG$inspect_secondary_scan_min_coverage)
+  expect_identical(flagged$verdict, "FLAG")
+})
+
+test_that("the counts are columns of the stage's star table (19609 #3)", {
+  b <- eb_run(eb_tables("box"))
+  expect_true(all(c("secondary_scan_n_valid", "secondary_scan_n_windows") %in% names(b)))
+  expect_lte(b$secondary_scan_n_valid, b$secondary_scan_n_windows)
 })
